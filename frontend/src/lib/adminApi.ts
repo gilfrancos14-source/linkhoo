@@ -229,6 +229,10 @@ export interface AdminGerant {
   signup_country?: string | null;
   signup_country_name?: string | null;
   ip_market_mismatch?: boolean;
+  /** Vérification multi-signaux du pays déclaré à l'inscription. */
+  geo_status?: 'ok' | 'review' | 'blocked';
+  geo_confidence?: 'high' | 'medium' | 'low';
+  geo_reasons?: string[];
   is_premium: boolean;
   premium_expires_at: string | null;
   /** Coordonnées de reversement déclarées par le gérant (phase 4). */

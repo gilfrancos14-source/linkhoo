@@ -13,6 +13,8 @@
  *    marché bloque l'accès, un null est traité en fail-open et journalisé.
  */
 
+import { lookupLocal } from './geoVerification';
+
 export interface GeoResult {
   countryCode: string;
   country: string;
@@ -37,6 +39,18 @@ export async function countryOfIp(ip: string | null | undefined): Promise<GeoRes
   if (cache.has(ip)) return cache.get(ip) ?? null;
 
   let result: GeoResult | null = null;
+
+  // Base locale CC0 d'abord (aucun réseau). Le service public reste en repli.
+  const local = await lookupLocal(ip);
+  if (local.countryCode) {
+    result = {
+      countryCode: local.countryCode,
+      country: local.country ?? local.countryCode,
+    };
+    cache.set(ip, result);
+    return result;
+  }
+
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);

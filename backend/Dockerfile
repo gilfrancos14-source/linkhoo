@@ -38,6 +38,11 @@ COPY --from=build /app/dist ./dist
 COPY supabase ./supabase
 # Gabarit HTML du reçu de paiement (lu à l'exécution par src/routes/receipts.ts).
 COPY templates ./templates
+# Base GeoIP CC0 (pays + traits VPN/proxy) : téléchargée au build, aucun appel
+# réseau au démarrage. `npm run geo:update` permet de la rafraîchir en cron.
+COPY scripts/updateGeoDb.mjs ./scripts/updateGeoDb.mjs
+ENV GEOIP_DB_PATH=/app/data/geoip.mmdb
+RUN mkdir -p /app/data && npm run geo:update
 
 # Le stockage des fichiers (photos, documents de vérification) est un volume.
 RUN mkdir -p /app/storage && chown -R node:node /app/storage

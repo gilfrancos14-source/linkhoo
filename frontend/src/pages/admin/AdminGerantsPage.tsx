@@ -245,6 +245,15 @@ export default function AdminGerantsPage() {
                           ) : (
                             <span style={{ color: 'var(--admin-ink-soft)' }}>—</span>
                           )}
+                          {gerant.geo_status && gerant.geo_status !== 'ok' && (
+                            <span
+                              className={`admin-badge ${gerant.geo_status === 'blocked' ? 'admin-badge--danger' : 'admin-badge--warning'}`}
+                              title={(gerant.geo_reasons ?? []).join(', ')}
+                              style={{ marginLeft: 6 }}
+                            >
+                              {gerant.geo_status === 'blocked' ? 'Géo bloqué' : 'Géo à vérifier'}
+                            </span>
+                          )}
                         </td>
                         <td style={{ fontSize: '13px', color: 'var(--admin-ink-soft)' }}>
                           {formatDate(gerant.created_at)}

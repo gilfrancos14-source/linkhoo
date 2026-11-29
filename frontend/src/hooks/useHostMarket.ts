@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
-import { isMarketCode, marketBySlug, type MarketCode } from '../config/markets';
-import { marketSlugFromPath } from '../contexts/MarketContext';
+import { isMarketCode, type MarketCode } from '../config/markets';
 import { apiDiscover, type DetectedMarketResponse } from '../lib/api';
 
 /**
@@ -23,7 +21,14 @@ export function useDetectedMarket(enabled = true): MarketCode | null {
 
     detect()
       .then((data: DetectedMarketResponse) => {
-        if (alive) setMarket(isMarketCode(data?.market) ? data.market : null);
+        // Une IP anonymisée ou incohérente ne présélectionne aucun marché :
+        // le visiteur choisit explicitement son pays.
+        if (!alive) return;
+        if (data?.status === 'review') {
+          setMarket(null);
+          return;
+        }
+        setMarket(isMarketCode(data?.market) ? data.market : null);
       })
       .catch(() => {
         // Détection non bloquante : l'appelant garde son marché de repli.
@@ -38,18 +43,12 @@ export function useDetectedMarket(enabled = true): MarketCode | null {
 }
 
 /**
- * Marché à utiliser pour les liens de compte (connexion, inscription,
- * « Devenir hôte »).
+ * Marché des liens de compte (connexion, inscription, « Devenir hôte »).
  *
- * - Sur une page de marché (/bj/chambre/…, /sn/recherche…), l'URL fait foi ;
- * - à la racine (accueil, /a-propos, /contact), aucun marché n'est choisi : on
- *   prend le pays où se trouve le visiteur, détecté par son IP ;
- * - repli CI le temps de la détection ou si elle échoue (comportement initial).
+ * L'IP du visiteur fait toujours foi — même si l'on browse /ci ou /bj : c'est
+ * le comportement attendu en production, indépendamment du marché affiché.
+ * Repli CI pendant la détection ou si elle échoue (comportement initial).
  */
 export function useHostMarket(): MarketCode {
-  const { pathname } = useLocation();
-  const slug = marketSlugFromPath(pathname);
-  const fromUrl = slug ? marketBySlug(slug)?.code ?? null : null;
-  const detected = useDetectedMarket(!fromUrl);
-  return fromUrl ?? detected ?? 'CI';
+  return useDetectedMarket() ?? 'CI';
 }

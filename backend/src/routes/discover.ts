@@ -71,11 +71,11 @@ router.get('/market', discoverLimiter, async (req: Request, res: Response, next:
     if (process.env.NODE_ENV !== 'production' && parsed.data.market) {
       const code = parsed.data.market.toUpperCase();
       if (!isMarketCode(code)) return res.status(400).json({ error: 'Marché inconnu' });
-      return res.json({ market: code, countryCode: code });
+      return res.json({ market: code, countryCode: code, status: 'unknown' });
     }
 
-    const { market, countryCode } = await marketFromRequest(req);
-    return res.json({ market, countryCode });
+    const { market, countryCode, status } = await marketFromRequest(req);
+    return res.json({ market, countryCode, status });
   } catch (err) {
     next(err);
   }

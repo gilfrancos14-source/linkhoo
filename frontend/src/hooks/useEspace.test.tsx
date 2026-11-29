@@ -246,7 +246,9 @@ describe('repli sur les métadonnées Clerk', () => {
     await resolveEspaceWithFakeTimers(2000);
 
     expect(mocks.bootstrap).toHaveBeenCalledTimes(1);
-    expect(mocks.bootstrap).toHaveBeenCalledWith({ role: 'gerant', market: 'CI' });
+    expect(mocks.bootstrap).toHaveBeenCalledWith(
+      expect.objectContaining({ role: 'gerant', market: 'CI' }),
+    );
     expect(mocks.navigate).toHaveBeenCalledWith('/ci/gerant', { replace: true });
   });
 
@@ -257,7 +259,9 @@ describe('repli sur les métadonnées Clerk', () => {
     renderHook('/ci/espace');
     await resolveEspaceWithFakeTimers(2000);
 
-    expect(mocks.bootstrap).toHaveBeenCalledWith({ role: 'gerant', market: 'CI' });
+    expect(mocks.bootstrap).toHaveBeenCalledWith(
+      expect.objectContaining({ role: 'gerant', market: 'CI' }),
+    );
     expect(mocks.navigate).toHaveBeenCalledWith('/ci/gerant', { replace: true });
   });
 
@@ -268,7 +272,9 @@ describe('repli sur les métadonnées Clerk', () => {
     renderHook('/ci/espace');
     await resolveEspace();
 
-    expect(mocks.bootstrap).toHaveBeenCalledWith({ role: 'client', market: 'CI' });
+    expect(mocks.bootstrap).toHaveBeenCalledWith(
+      expect.objectContaining({ role: 'client', market: 'CI' }),
+    );
     expect(mocks.navigate).toHaveBeenCalledWith('/ci/compte', { replace: true });
   });
 
@@ -290,7 +296,9 @@ describe('repli sur les métadonnées Clerk', () => {
     renderHook('/bj/espace');
     await resolveEspaceWithFakeTimers(2000);
 
-    expect(mocks.bootstrap).toHaveBeenCalledWith({ role: 'gerant', market: 'BJ' });
+    expect(mocks.bootstrap).toHaveBeenCalledWith(
+      expect.objectContaining({ role: 'gerant', market: 'BJ' }),
+    );
     expect(mocks.navigate).toHaveBeenCalledWith('/bj/gerant', { replace: true });
   });
 

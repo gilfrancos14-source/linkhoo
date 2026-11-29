@@ -184,6 +184,11 @@ function AuthenticatedGuard({
         const result = await apiAuth.bootstrap({
           role: expectedRole,
           market: isMarketCode(marketCode) ? marketCode : 'CI',
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          languages:
+            typeof navigator !== 'undefined'
+              ? navigator.languages?.join(',') || navigator.language
+              : undefined,
         });
         if (cancelled) return;
         setAttempt({

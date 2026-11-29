@@ -451,7 +451,9 @@ describe('RegisterRolePage — bootstrap d’un utilisateur connecté', () => {
     renderPage('/ci/inscription/client');
 
     expect(await screen.findByTestId('home')).toBeInTheDocument();
-    expect(mocks.bootstrap).toHaveBeenCalledWith({ role: 'client', market: 'CI' });
+    expect(mocks.bootstrap).toHaveBeenCalledWith(
+      expect.objectContaining({ role: 'client', market: 'CI' }),
+    );
     expect(screen.getByTestId('pathname')).toHaveTextContent(/^\/ci$/);
   });
 
@@ -462,7 +464,9 @@ describe('RegisterRolePage — bootstrap d’un utilisateur connecté', () => {
     renderPage('/bj/inscription/gerant');
 
     expect(await screen.findByTestId('gerant-home')).toBeInTheDocument();
-    expect(mocks.bootstrap).toHaveBeenCalledWith({ role: 'gerant', market: 'BJ' });
+    expect(mocks.bootstrap).toHaveBeenCalledWith(
+      expect.objectContaining({ role: 'gerant', market: 'BJ' }),
+    );
     expect(screen.getByTestId('pathname')).toHaveTextContent('/bj/gerant');
   });
 

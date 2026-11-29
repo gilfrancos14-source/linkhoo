@@ -57,6 +57,11 @@ export function useEspace() {
             await apiAuth.bootstrap({
               role,
               market,
+              timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+              languages:
+                typeof navigator !== 'undefined'
+                  ? navigator.languages?.join(',') || navigator.language
+                  : undefined,
             });
           } catch {
             // le guard de destination retentera le bootstrap

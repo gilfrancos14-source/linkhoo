@@ -1,7 +1,9 @@
 /**
  * Géolocalisation « pays » à partir de l'IP du visiteur.
  *
- * - aucune clé API, aucun service payant : `ipwho.is` (HTTPS, réponse JSON) ;
+ * - deux services gratuits en secours (ipwho.is puis ipapi.co) : si le
+ *   premier est indisponible ou rate-limité, on essaie le second plutôt que
+ *   de renvoyer « pays inconnu » et de retomber sur CI ;
  * - l'IP n'est jamais stockée en clair : seule son empreinte SHA-256 sert de
  *   clé de cache (24 h), conformément à la règle « pas de PII dans le cache » ;
  * - les IP privées/loopback (développement, tests, proxys internes) sont
@@ -16,8 +18,8 @@ import type { Request } from 'express';
 import { SecureCache } from '../utils/SecureCache';
 import { MARKETS, type MarketCode } from '../config/markets';
 import { logger } from '../lib/logger';
+import { lookupLocal } from '../utils/geoVerification';
 
-const GEO_URL = 'https://ipwho.is';
 const GEO_TIMEOUT_MS = 4_000;
 const CACHE_TTL_SECONDS = 24 * 60 * 60;
 
@@ -38,33 +40,123 @@ function isPrivate(ip: string): boolean {
   return false;
 }
 
-/** IP du visiteur, telle que résolue par Express (TRUST_PROXY=1 en prod). */
+function headerValue(value: string | string[] | undefined): string | null {
+  if (Array.isArray(value)) return value[0] ?? null;
+  return value ?? null;
+}
+
+/**
+ * IP du visiteur, cherchée dans les en-têtes posés par nos proxys puis dans
+ * `req.ip` (Express, `TRUST_PROXY=1` en prod).
+ *
+ * Plusieurs sources sont nécessaires : derrière nginx + CDN, `req.ip` peut
+ * être l'IP du CDN (dans un pays hors marché) alors que `CF-Connecting-IP` ou
+ * `X-Real-IP` portent l'IP réelle du téléphone. Les IP privées/loopback sont
+ * ignorées : on ne peut pas en déduire un pays.
+ */
 export function clientIp(req: Request): string | null {
-  const raw = req.ip || req.socket.remoteAddress || '';
-  // Express peut renvoyer une adresse IPv4 mappée IPv6 : ::ffff:1.2.3.4.
-  const ip = raw.replace(/^::ffff:/i, '').trim();
-  if (!ip || isIP(ip) === 0 || isPrivate(ip)) return null;
-  return ip;
+  const headers = req.headers ?? {};
+  const forwarded = headerValue(headers['x-forwarded-for']);
+  const candidates = [
+    // Quand un CDN est devant nginx, $remote_addr (donc X-Real-IP) est l'IP
+    // du CDN : CF-Connecting-IP est la seule à porter l'IP du téléphone.
+    headerValue(headers['cf-connecting-ip']),
+    // Sinon, nginx l'a posé avec $remote_addr (l'en-tête entrant est écrasé).
+    headerValue(headers['x-real-ip']),
+    forwarded ? forwarded.split(',')[0]?.trim() : null,
+    req.ip || req.socket.remoteAddress || '',
+  ];
+
+  for (const raw of candidates) {
+    // Express peut renvoyer une adresse IPv4 mappée IPv6 : ::ffff:1.2.3.4.
+    const ip = (raw ?? '').replace(/^::ffff:/i, '').trim();
+    if (ip && isIP(ip) !== 0 && !isPrivate(ip)) return ip;
+  }
+  return null;
 }
 
 function cacheKey(ip: string): string {
   return `geo:${createHash('sha256').update(ip).digest('hex')}`;
 }
 
-interface GeoResponse {
-  readonly success?: boolean;
-  readonly country_code?: string;
-  readonly latitude?: number;
-  readonly longitude?: number;
+type GeoBody = Record<string, unknown>;
+
+interface GeoProvider {
+  readonly name: string;
+  readonly url: (ip: string) => string;
+  readonly parse: (body: GeoBody) => GeoInfo | null;
 }
 
 export interface GeoInfo {
   readonly countryCode: string | null;
   readonly latitude: number | null;
   readonly longitude: number | null;
+  readonly country?: string | null;
+  readonly city?: string | null;
+  readonly timezone?: string | null;
+  readonly suspicious?: boolean;
+  readonly status?: 'ok' | 'review' | 'unknown';
 }
 
-const EMPTY_GEO: GeoInfo = { countryCode: null, latitude: null, longitude: null };
+const EMPTY_GEO: GeoInfo = {
+  countryCode: null,
+  latitude: null,
+  longitude: null,
+  status: 'unknown',
+};
+
+function coordinate(value: unknown): number | null {
+  if (value === undefined || value === null || value === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function geoInfo(countryCode: unknown, latitude: unknown, longitude: unknown): GeoInfo | null {
+  if (typeof countryCode !== 'string' || !countryCode.trim()) return null;
+  return {
+    countryCode: countryCode.trim().toUpperCase(),
+    latitude: coordinate(latitude),
+    longitude: coordinate(longitude),
+  };
+}
+
+/**
+ * Deux services gratuits : si le premier est en panne, rate-limité ou renvoie
+ * un pays inconnu, on essaie le second. Sans ce secours, une panne du service
+ * unique faisait retomber TOUS les visiteurs sur le marché CI.
+ */
+const GEO_PROVIDERS: readonly GeoProvider[] = [
+  {
+    name: 'ipwho.is',
+    url: (ip) => `https://ipwho.is/${encodeURIComponent(ip)}`,
+    parse: (body) =>
+      body.success === true
+        ? geoInfo(body.country_code, body.latitude, body.longitude)
+        : null,
+  },
+  {
+    name: 'ipapi.co',
+    url: (ip) => `https://ipapi.co/${encodeURIComponent(ip)}/json/`,
+    parse: (body) => geoInfo(body.country_code, body.latitude, body.longitude),
+  },
+];
+
+async function lookupWith(provider: GeoProvider, ip: string): Promise<GeoInfo | null> {
+  try {
+    const res = await fetch(provider.url(ip), {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(GEO_TIMEOUT_MS),
+    });
+    if (!res.ok) return null;
+    return provider.parse((await res.json()) as GeoBody);
+  } catch (error) {
+    logger.warn('[geoip] fournisseur indisponible (non bloquant)', {
+      provider: provider.name,
+      error: error instanceof Error ? error.message : error,
+    });
+    return null;
+  }
+}
 
 /** Pays + coordonnées de l'IP, mis en cache sous l'IP hachée. */
 export async function lookupGeo(ip: string): Promise<GeoInfo> {
@@ -72,31 +164,30 @@ export async function lookupGeo(ip: string): Promise<GeoInfo> {
   const cached = geoCache.get<GeoInfo>(key);
   if (cached !== undefined) return cached;
 
-  let info: GeoInfo = EMPTY_GEO;
-  try {
-    const res = await fetch(`${GEO_URL}/${encodeURIComponent(ip)}`, {
-      headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(GEO_TIMEOUT_MS),
-    });
-    if (res.ok) {
-      const body = (await res.json()) as GeoResponse;
-      if (body.success) {
-        const lat = Number(body.latitude);
-        const lng = Number(body.longitude);
-        info = {
-          countryCode:
-            typeof body.country_code === 'string'
-              ? body.country_code.trim().toUpperCase()
-              : null,
-          latitude: body.latitude !== undefined && Number.isFinite(lat) ? lat : null,
-          longitude: body.longitude !== undefined && Number.isFinite(lng) ? lng : null,
-        };
-      }
+  // Source primaire : base MMDB locale (CC0, openipdata.org) — aucun appel
+  // réseau et aucun quota. Les API publiques ne servent plus que de repli.
+  const local = await lookupLocal(ip);
+  let info: GeoInfo =
+    local.countryCode !== null
+      ? {
+          countryCode: local.countryCode,
+          latitude: local.latitude,
+          longitude: local.longitude,
+          country: local.country,
+          city: local.city,
+          timezone: local.timezone,
+          suspicious: local.suspicious,
+          status: local.suspicious ? 'review' : 'ok',
+        }
+      : EMPTY_GEO;
+
+  for (const provider of GEO_PROVIDERS) {
+    if (info.countryCode) break;
+    const result = await lookupWith(provider, ip);
+    if (result) {
+      info = result;
+      break;
     }
-  } catch (error) {
-    logger.warn('[geoip] lookup indisponible (non bloquant)', {
-      error: error instanceof Error ? error.message : error,
-    });
   }
 
   // Un échec réseau ne doit pas masquer la section pendant 24 h : on retente
@@ -182,24 +273,42 @@ export async function nearestMarketFromRequest(req: Request): Promise<{
  * que la section landing soit visible immédiatement sur localhost, on prend
  * le marché CI. Jamais en production, ni dans les tests (NODE_ENV=test).
  */
-function devFallback(): { market: MarketCode | null; countryCode: string | null } {
+function devFallback(): {
+  market: MarketCode | null;
+  countryCode: string | null;
+  status: 'ok' | 'review' | 'unknown';
+} {
   const env = process.env.NODE_ENV;
-  if (!env || env === 'development') return { market: 'CI', countryCode: 'CI' };
-  return { market: null, countryCode: null };
+  if (!env || env === 'development') return { market: 'CI', countryCode: 'CI', status: 'unknown' };
+  return { market: null, countryCode: null, status: 'unknown' };
 }
 
 /** Résout le marché Linkhoo correspondant au pays du visiteur. */
 export async function marketFromRequest(req: Request): Promise<{
   market: MarketCode | null;
   countryCode: string | null;
+  status: 'ok' | 'review' | 'unknown';
 }> {
   const ip = clientIp(req);
-  if (!ip) return devFallback();
+  if (!ip) {
+    // En production, une IP introuvable signifie presque toujours un proxy
+    // mal déclaré (TRUST_PROXY / X-Real-IP) : on le trace sans logger l'IP.
+    if (process.env.NODE_ENV === 'production') {
+      logger.warn('[geoip] IP visiteur introuvable : vérifier TRUST_PROXY / X-Real-IP');
+    }
+    return devFallback();
+  }
 
-  const countryCode = await lookupCountry(ip);
+  const geo = await lookupGeo(ip);
+  const countryCode = geo.countryCode;
   const market = countryCode ? COUNTRY_TO_MARKET[countryCode] ?? null : null;
-  if (market) return { countryCode, market };
+  const status = geo.status ?? 'unknown';
+  if (market) return { countryCode, market, status };
+
+  // Trace utile en production : distingue « pays non résolu » (panne geoIP)
+  // de « pays résolu mais hors marché » (mauvais IP de proxy par exemple).
+  logger.warn('[geoip] marché indéterminé', { countryCode });
   // Pays connu mais hors marché : on garde le code pays (utile au debug), le
   // marché reste nul sauf en développement où l'on force l'aperçu CI.
-  return { countryCode, market: devFallback().market };
+  return { countryCode, market: devFallback().market, status };
 }

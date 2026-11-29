@@ -3,6 +3,9 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     environment: 'node',
+    // Les tests geoIP existants mockent les fournisseurs HTTP : la base MMDB
+    // locale reste désactivée sauf dans les tests dédiés à la vérification.
+    env: { GEOIP_DISABLE_LOCAL: '1' },
     include: ['src/**/*.test.ts'],
     // La suite importe l'application complète (routes, Clerk, pawaPay, modèle
     // d'analyse d'images) et touche bcrypt : sur une machine chargée, les

@@ -9,6 +9,7 @@
     "start": "node dist/index.js",
     "seed": "tsx src/seed.ts",
     "migrate": "tsx src/db/migrateCli.ts",
+    "geo:update": "node scripts/updateGeoDb.mjs",
     "migrate:check": "tsx src/db/migrateCli.ts --check",
     "migrate:audit": "tsx src/db/auditConstraints.ts",
     "migrate:security": "tsx scripts/migrate-reservation-security.ts",
@@ -30,6 +31,7 @@
   "dependencies": {
     "@clerk/backend": "^3.27.0",
     "@huggingface/transformers": "^4.3.1",
+    "@maxmind/geoip2-node": "^7.1.0",
     "@supabase/supabase-js": "^2.49.1",
     "bcrypt": "^6.0.0",
     "compression": "^1.8.2",

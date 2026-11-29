@@ -62,6 +62,11 @@ export default function RegisterRolePage() {
         const result = await apiAuth.bootstrap({
           role,
           market: marketCode,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          languages:
+            typeof navigator !== 'undefined'
+              ? navigator.languages?.join(',') || navigator.language
+              : undefined,
           ...(role === 'gerant' && phone.trim() ? { phone: phone.trim() } : {}),
         });
         if (cancelled) return;

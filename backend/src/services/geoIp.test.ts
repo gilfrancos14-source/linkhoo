@@ -35,6 +35,39 @@ describe('geoIp', () => {
     expect(clientIp(reqWithIp('::ffff:123.45.67.89'))).toBe('123.45.67.89');
   });
 
+  it("lit l'IP réelle dans X-Real-IP quand req.ip est celle du proxy", () => {
+    const req = {
+      ip: '172.18.0.5',
+      socket: { remoteAddress: '172.18.0.5' },
+      headers: { 'x-real-ip': '123.45.67.90' },
+    } as unknown as Request;
+
+    expect(clientIp(req)).toBe('123.45.67.90');
+  });
+
+  it('préfère CF-Connecting-IP à X-Real-IP quand un CDN est devant nginx', () => {
+    const req = {
+      ip: '172.18.0.5',
+      socket: { remoteAddress: '172.18.0.5' },
+      headers: {
+        'x-real-ip': '123.45.67.200', // IP du CDN
+        'cf-connecting-ip': '123.45.67.201', // IP du visiteur
+      },
+    } as unknown as Request;
+
+    expect(clientIp(req)).toBe('123.45.67.201');
+  });
+
+  it('lit le premier X-Forwarded-For public quand les autres sources sont privées', () => {
+    const req = {
+      ip: '127.0.0.1',
+      socket: { remoteAddress: '127.0.0.1' },
+      headers: { 'x-forwarded-for': '123.45.67.91, 172.18.0.5' },
+    } as unknown as Request;
+
+    expect(clientIp(req)).toBe('123.45.67.91');
+  });
+
   it('résout le pays via ipwho.is puis le marché', async () => {
     fetchMock.mockResolvedValue({
       ok: true,
@@ -45,7 +78,7 @@ describe('geoIp', () => {
     const result = await marketFromRequest(reqWithIp('123.45.67.89'));
 
     expect(country).toBe('CI');
-    expect(result).toEqual({ countryCode: 'CI', market: 'CI' });
+    expect(result).toEqual({ countryCode: 'CI', market: 'CI', status: 'unknown' });
   });
 
   it('ne renvoie aucun marché pour un pays non couvert', async () => {
@@ -57,6 +90,7 @@ describe('geoIp', () => {
     expect(await marketFromRequest(reqWithIp('8.8.8.8'))).toEqual({
       countryCode: 'US',
       market: null,
+      status: 'unknown',
     });
   });
 
@@ -66,7 +100,37 @@ describe('geoIp', () => {
     expect(await marketFromRequest(reqWithIp('127.0.0.1'))).toEqual({
       market: 'CI',
       countryCode: 'CI',
+      status: 'unknown',
     });
+  });
+
+  it('reprend le second fournisseur quand le premier est indisponible', async () => {
+    fetchMock.mockImplementation((url: string) =>
+      url.includes('ipwho.is')
+        ? Promise.resolve({ ok: false })
+        : Promise.resolve({ ok: true, json: async () => ({ country_code: 'bj' }) }),
+    );
+
+    expect(await lookupCountry('123.45.67.100')).toBe('BJ');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("détecte le Bénin via X-Real-IP derrière un proxy", async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ success: true, country_code: 'BJ' }),
+    });
+    const req = {
+      ip: '172.18.0.5',
+      socket: { remoteAddress: '172.18.0.5' },
+      headers: { 'x-real-ip': '123.45.67.101' },
+    } as unknown as Request;
+
+    expect(await marketFromRequest(req)).toEqual({ countryCode: 'BJ', market: 'BJ', status: 'unknown' });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://ipwho.is/123.45.67.101',
+      expect.anything(),
+    );
   });
 
   it('ne bloque pas si le service est indisponible', async () => {
@@ -76,6 +140,7 @@ describe('geoIp', () => {
     expect(await marketFromRequest(reqWithIp('123.45.67.99'))).toEqual({
       countryCode: null,
       market: null,
+      status: 'unknown',
     });
   });
 });

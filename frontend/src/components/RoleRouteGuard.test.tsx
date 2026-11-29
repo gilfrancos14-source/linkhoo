@@ -7,7 +7,12 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import RoleRouteGuard, { resetAuthRedirectBudget, resolveDestination } from './RoleRouteGuard';
 import { ApiError, type AuthRole } from '../lib/api';
 
-type BootstrapArgs = { role: AuthRole; market?: MarketCode };
+type BootstrapArgs = {
+  role: AuthRole;
+  market?: MarketCode;
+  timezone?: string;
+  languages?: string;
+};
 
 const mocks = vi.hoisted(() => ({
   bootstrap: vi.fn<(args: { role: 'client' | 'gerant'; market?: MarketCode }) => Promise<{
@@ -126,7 +131,10 @@ describe('RoleRouteGuard', () => {
     renderGuard('client', '/ci/protege');
 
     expect(await screen.findByText('Contenu protégé')).toBeInTheDocument();
-    expect(bootstrapArgsAt(0)).toEqual({ role: 'client', market: 'CI' });
+    expect(bootstrapArgsAt(0)).toEqual(
+      expect.objectContaining({ role: 'client', market: 'CI' }),
+    );
+    expect(bootstrapArgsAt(0).timezone).toBeTruthy();
   });
 
   it('rend les children quand le gérant est connecté et que le rôle correspond', async () => {
@@ -136,7 +144,10 @@ describe('RoleRouteGuard', () => {
     renderGuard('gerant', '/bj/protege');
 
     expect(await screen.findByText('Contenu protégé')).toBeInTheDocument();
-    expect(bootstrapArgsAt(0)).toEqual({ role: 'gerant', market: 'BJ' });
+    expect(bootstrapArgsAt(0)).toEqual(
+      expect.objectContaining({ role: 'gerant', market: 'BJ' }),
+    );
+    expect(bootstrapArgsAt(0).timezone).toBeTruthy();
   });
 
   it("redirige un client connecté dont le bootstrap renvoie un autre rôle vers /ci/gerant", async () => {

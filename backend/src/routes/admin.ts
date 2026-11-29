@@ -503,7 +503,7 @@ router.get('/gerants', requireAdminAuth, requirePermission('gerants'), async (re
     const runQuery = (from: number, to: number) => {
       let query = supabaseAdmin
         .from('gerants')
-        .select('id, email, nom, prenom, phone, market, signup_country, signup_country_name, is_verified, verified_at, verification_requested_at, verification_status, verification_rejection_reason, verification_submitted_at, verification_reviewed_at, is_premium, property_maps_url, property_lat, property_lng, payout_method, payout_phone, payout_provider, payout_bank_code, payout_bank_name, payout_account_number, payout_holder_name, payout_verified_at, created_at')
+        .select('id, email, nom, prenom, phone, market, signup_country, signup_country_name, geo_status, geo_confidence, geo_reasons, is_verified, verified_at, verification_requested_at, verification_status, verification_rejection_reason, verification_submitted_at, verification_reviewed_at, is_premium, property_maps_url, property_lat, property_lng, payout_method, payout_phone, payout_provider, payout_bank_code, payout_bank_name, payout_account_number, payout_holder_name, payout_verified_at, created_at')
         .order('created_at', { ascending: false })
         // created_at n'est pas unique : sans second critère, deux pages
         // peuvent se chevaucher ou se sauter des lignes.

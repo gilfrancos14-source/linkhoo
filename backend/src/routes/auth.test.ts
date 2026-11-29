@@ -18,7 +18,10 @@ const clerkUsers = vi.hoisted(() => ({
   updateUser: vi.fn(),
 }));
 
-const geoMock = vi.hoisted(() => ({ countryOfIp: vi.fn() }));
+const geoMock = vi.hoisted(() => ({
+  countryOfIp: vi.fn(),
+  verifyCountry: vi.fn(),
+}));
 
 vi.mock('../config/supabase', async () => {
   const helper = await import('../testHelpers/supertestApp');
@@ -31,6 +34,7 @@ vi.mock('@clerk/backend', () => ({
 }));
 
 vi.mock('../utils/geoIp', () => ({ countryOfIp: geoMock.countryOfIp }));
+vi.mock('../utils/geoVerification', () => ({ verifyCountry: geoMock.verifyCountry }));
 
 const app = buildTestApp('/api/auth', authRouter, {
   middlewares: [requireClerkAuth],
@@ -57,6 +61,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   // Par défaut : pays inconnu → contrôle ignoré (fail-open).
   geoMock.countryOfIp.mockResolvedValue(null);
+  geoMock.verifyCountry.mockResolvedValue({
+    status: 'review',
+    confidence: 'low',
+    countryCode: null,
+    reasons: ['ip_inconnue'],
+  });
   vi.mocked(verifyToken).mockImplementation(defaultVerifyToken);
   clerkUsers.getUser.mockResolvedValue(clerkUser);
   clerkUsers.updateUser.mockResolvedValue({});
@@ -347,7 +357,12 @@ describe('POST /api/auth/bootstrap', () => {
 
   describe('contrôle géographique par IP', () => {
     it('403 si le pays de l’IP ne correspond pas au marché à l’inscription', async () => {
-      geoMock.countryOfIp.mockResolvedValue({ countryCode: 'BJ', country: 'Bénin' });
+      geoMock.verifyCountry.mockResolvedValue({
+        status: 'blocked',
+        confidence: 'high',
+        countryCode: 'BJ',
+        reasons: ['ip_pays:BJ'],
+      });
       const roleCheck = fakeChain({ data: null, error: null });
       const existing = fakeChain({ data: null, error: null });
       const inserted = fakeChain({ data: null, error: null });
@@ -368,7 +383,12 @@ describe('POST /api/auth/bootstrap', () => {
     });
 
     it('403 si le pays de l’IP ne correspond pas au marché du profil existant', async () => {
-      geoMock.countryOfIp.mockResolvedValue({ countryCode: 'SN', country: 'Sénégal' });
+      geoMock.verifyCountry.mockResolvedValue({
+        status: 'blocked',
+        confidence: 'high',
+        countryCode: 'SN',
+        reasons: ['ip_pays:SN'],
+      });
       const roleCheck = fakeChain({ data: { id: 'g1' }, error: null });
       const existing = fakeChain({ data: { id: 'g1', market: 'CI' }, error: null });
       stubTables({ gerants: [roleCheck, existing] });

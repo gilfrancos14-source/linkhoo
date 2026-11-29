@@ -5,6 +5,8 @@ import { bootstrapSchema, type AuthRole } from '../validations/auth';
 import { emailSchema } from '../validations/common';
 import { phoneMatchesMarket } from '../utils/phoneMarket';
 import { countryOfIp, type GeoResult } from '../utils/geoIp';
+import { clientIp } from '../services/geoIp';
+import { verifyCountry, type GeoVerification } from '../utils/geoVerification';
 
 const router = Router();
 
@@ -24,29 +26,41 @@ async function gerantCountryAllowed(
   req: Request,
   res: Response,
   market: string,
-): Promise<{ allowed: boolean; geo: GeoResult | null }> {
-  const ip = req.ip ?? null;
-  const geo = await countryOfIp(ip);
+  signals: { timezone?: string; languages?: string } = {},
+): Promise<{ allowed: boolean; geo: GeoResult | null; verification: GeoVerification }> {
+  const ip = clientIp(req) ?? req.ip ?? null;
+  const verification = await verifyCountry({
+    ip,
+    declaredCountry: market,
+    timezone: signals.timezone,
+    languages: signals.languages,
+  });
 
-  if (!geo) {
-    console.warn(`[geo] Contrôle ignoré : pays inconnu pour ${ip ?? 'IP absente'} (marché ${market}).`);
-    return { allowed: true, geo: null };
-  }
-
-  if (geo.countryCode.toUpperCase() !== market.toUpperCase()) {
+  // Pays IP incohérent avec le marché déclaré : blocage (signal fort).
+  if (verification.status === 'blocked') {
     console.warn(
-      `[geo] Accès refusé : IP ${ip ?? '?'} localisée en ${geo.countryCode} alors que le marché est ${market}.`,
+      `[geo] Accès refusé : IP ${ip ?? '?'} localisée en ${verification.countryCode} alors que le marché est ${market}.`,
     );
     res.status(403).json({
-      error: `Accès refusé : votre position (${geo.country}) ne correspond pas au marché ${market}. Connectez-vous depuis le pays de votre marché.`,
+      error: `Accès refusé : votre position (${verification.countryCode}) ne correspond pas au marché ${market}. Connectez-vous depuis le pays de votre marché.`,
       code: 'GERANT_COUNTRY_MARKET_MISMATCH',
-      country: geo.countryCode,
+      country: verification.countryCode,
       market,
     });
-    return { allowed: false, geo };
+    return { allowed: false, geo: null, verification };
   }
 
-  return { allowed: true, geo };
+  // Les cas « review » (VPN, hébergement, fuseau/langue incohérents ou IP
+  // inconnue) restent autorisés mais sont marqués : le KYC administratif
+  // décidera. On ne prétend jamais que la position est vérifiée.
+  if (verification.status === 'review') {
+    console.warn(`[geo] À étudier pour ${market} : ${verification.reasons.join(', ')}`);
+  }
+
+  const geo: GeoResult | null = verification.countryCode
+    ? { countryCode: verification.countryCode, country: verification.countryCode }
+    : await countryOfIp(ip);
+  return { allowed: true, geo, verification };
 }
 
 function getClerkClient() {
@@ -226,7 +240,10 @@ router.post('/bootstrap', async (req: Request, res: Response, next: NextFunction
       // Le pays de l'IP doit correspondre au marché déclaré (nouvelle inscription).
       // Le résultat est persisté ici : l'administration n'aura aucun appel
       // geoIP à faire lors de l'affichage de la liste des gérants.
-      const countryCheck = await gerantCountryAllowed(req, res, market);
+      const countryCheck = await gerantCountryAllowed(req, res, market, {
+        timezone: parsed.data.timezone,
+        languages: parsed.data.languages,
+      });
       if (!countryCheck.allowed) return;
 
       const { error } = await supabaseAdmin.from('gerants').insert({
@@ -239,6 +256,9 @@ router.post('/bootstrap', async (req: Request, res: Response, next: NextFunction
         signup_ip: req.ip ?? null,
         signup_country: countryCheck.geo?.countryCode ?? null,
         signup_country_name: countryCheck.geo?.country ?? null,
+        geo_status: countryCheck.verification.status,
+        geo_confidence: countryCheck.verification.confidence,
+        geo_reasons: countryCheck.verification.reasons,
       });
       if (error) throw error;
     } else if (existing.market !== market) {
@@ -253,7 +273,20 @@ router.post('/bootstrap', async (req: Request, res: Response, next: NextFunction
     } else {
       // Gérant existant : on compare au marché du profil (source de vérité),
       // pas seulement à celui de l'URL.
-      if (!(await gerantCountryAllowed(req, res, existing.market)).allowed) return;
+      const recheck = await gerantCountryAllowed(req, res, existing.market, {
+        timezone: parsed.data.timezone,
+        languages: parsed.data.languages,
+      });
+      if (!recheck.allowed) return;
+      const { error: geoUpdateError } = await supabaseAdmin
+        .from('gerants')
+        .update({
+          geo_status: recheck.verification.status,
+          geo_confidence: recheck.verification.confidence,
+          geo_reasons: recheck.verification.reasons,
+        })
+        .eq('clerk_user_id', authUserId);
+      if (geoUpdateError) throw geoUpdateError;
     }
 
     await setClerkRole(identity.clerk, authUserId, 'gerant');

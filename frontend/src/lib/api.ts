@@ -384,6 +384,8 @@ export interface LocalRoomsResponse {
 export interface DetectedMarketResponse {
   market: MarketCode | null;
   countryCode: string | null;
+  /** 'review' = IP anonymisée/incohérente : ne pas auto-sélectionner le marché. */
+  status?: 'ok' | 'review' | 'unknown';
 }
 
 /**
@@ -1004,7 +1006,7 @@ export interface AuthBootstrapResponse {
 
 export const apiAuth = {
   me: () => request<AuthBootstrapResponse>('/auth/me'),
-  bootstrap: (data: { role: AuthRole; market?: MarketCode }) =>
+  bootstrap: (data: { role: AuthRole; market?: MarketCode; timezone?: string; languages?: string }) =>
     request<AuthBootstrapResponse>('/auth/bootstrap', {
       method: 'POST',
       body: JSON.stringify(data),

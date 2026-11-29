@@ -43,7 +43,7 @@ describe('GET /api/discover/local-rooms', () => {
   });
 
   it('renvoie une liste vide si le pays est inconnu', async () => {
-    vi.mocked(marketFromRequest).mockResolvedValue({ market: null, countryCode: null });
+    vi.mocked(marketFromRequest).mockResolvedValue({ market: null, countryCode: null, status: 'unknown' });
 
     const res = await request(app).get('/api/discover/local-rooms');
 
@@ -53,7 +53,7 @@ describe('GET /api/discover/local-rooms', () => {
   });
 
   it('renvoie les chambres du marché détecté', async () => {
-    vi.mocked(marketFromRequest).mockResolvedValue({ market: 'CI', countryCode: 'CI' });
+    vi.mocked(marketFromRequest).mockResolvedValue({ market: 'CI', countryCode: 'CI', status: 'ok' });
 
     const res = await request(app).get('/api/discover/local-rooms?limit=2');
 
@@ -75,29 +75,29 @@ describe('GET /api/discover/market', () => {
   });
 
   it('renvoie le marché détecté sans interroger Supabase', async () => {
-    vi.mocked(marketFromRequest).mockResolvedValue({ market: 'BJ', countryCode: 'BJ' });
+    vi.mocked(marketFromRequest).mockResolvedValue({ market: 'BJ', countryCode: 'BJ', status: 'ok' });
 
     const res = await request(app).get('/api/discover/market');
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ market: 'BJ', countryCode: 'BJ' });
+    expect(res.body).toMatchObject({ market: 'BJ', countryCode: 'BJ' });
     expect(supabasePublic.from).not.toHaveBeenCalled();
   });
 
   it('renvoie null quand le pays est inconnu', async () => {
-    vi.mocked(marketFromRequest).mockResolvedValue({ market: null, countryCode: null });
+    vi.mocked(marketFromRequest).mockResolvedValue({ market: null, countryCode: null, status: 'unknown' });
 
     const res = await request(app).get('/api/discover/market');
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ market: null, countryCode: null });
+    expect(res.body).toMatchObject({ market: null, countryCode: null });
   });
 
   it('honore ?market= hors production pour simuler un visiteur', async () => {
     const res = await request(app).get('/api/discover/market?market=sn');
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ market: 'SN', countryCode: 'SN' });
+    expect(res.body).toEqual({ market: 'SN', countryCode: 'SN', status: 'unknown' });
     expect(marketFromRequest).not.toHaveBeenCalled();
   });
 
