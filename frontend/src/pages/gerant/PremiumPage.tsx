@@ -288,7 +288,7 @@ export default function PremiumPage() {
   };
 
   return (
-    <div className={`gerant-maq1 premium-maq min-h-screen bg-[#f5f8fc] text-[#0b1b3f] antialiased${themeClass}`}>
+    <div className={`gerant-maq1 premium-maq gerant-studio min-h-screen bg-[#f5f6fa] text-[#0b1b3f] antialiased${themeClass}`}>
       <div className="flex min-h-screen">
         {/* ============ SIDEBAR ============ */}
         {mobileOpen && <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={closeMobile} />}

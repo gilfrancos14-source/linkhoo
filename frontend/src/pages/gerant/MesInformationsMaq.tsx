@@ -84,7 +84,7 @@ export default function MesInformationsMaq() {
 
   if (!gerant) {
     return (
-      <div className="verif-maq flex min-h-screen">
+      <div className="verif-maq gerant-studio flex min-h-screen">
         <GerantSidebar />
         <div className="min-w-0 flex-1">
           <ProfileHeader userName="Chargement…" onOpenMobile={openMobile} />
@@ -148,7 +148,7 @@ export default function MesInformationsMaq() {
   };
 
   return (
-    <div className="verif-maq flex min-h-screen">
+    <div className="verif-maq gerant-studio flex min-h-screen">
       {mobileOpen && <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={closeMobile} />}
       <div className={`${mobileOpen ? 'fixed inset-y-0 left-0 z-50 lg:static' : 'hidden lg:block'}`}>
         <GerantSidebar className={mobileOpen ? '!flex' : ''} />
