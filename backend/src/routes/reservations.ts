@@ -5,7 +5,8 @@ import { publishNotificationChanged } from '../utils/realtime';
 import { requireClerkAuth, requireClerkOrAdminAuth } from '../middleware/clerkAuth';
 import { idParamsSchema } from '../validations/common';
 import { createClientLimiter } from '../utils/rateLimiters';
-import { isQualifiedGerantUser } from '../utils/gerantAccess';
+import { isGerantUser } from '../utils/gerantAccess';
+import { hideClientPhone } from '../utils/clientIdentity';
 import { isPremiumActive } from '../utils/premium';
 import { fetchAllRows } from '../utils/fetchAll';
 import { unitFromPriceUnit } from '../utils/duration';
@@ -175,8 +176,8 @@ router.get('/', requireClerkAuth, async (req: Request, res: Response, next: Next
       return res.status(401).json({ error: 'Non autorisé' });
     }
 
-    if (!(await isQualifiedGerantUser(authUserId))) {
-      return res.status(403).json({ error: "Réservations gérées par l'administrateur" });
+    if (!(await isGerantUser(authUserId))) {
+      return res.status(403).json({ error: 'Profil gérant introuvable' });
     }
 
     const roomIds = await fetchAllRows<{ id: string }>((from, to) =>
@@ -200,7 +201,8 @@ router.get('/', requireClerkAuth, async (req: Request, res: Response, next: Next
         .order('created_at', { ascending: false })
         .order('id', { ascending: true })
         .range(from, to));
-    res.json(data);
+    // Le gérant ne reçoit jamais le numéro du client.
+    res.json((data ?? []).map(hideClientPhone));
   } catch (err) {
     next(err);
   }
@@ -434,8 +436,8 @@ router.patch('/:id', requireClerkAuth, async (req: Request, res: Response, next:
       return res.status(401).json({ error: 'Non autorisé' });
     }
 
-    if (!(await isQualifiedGerantUser(authUserId))) {
-      return res.status(403).json({ error: "Réservations gérées par l'administrateur" });
+    if (!(await isGerantUser(authUserId))) {
+      return res.status(403).json({ error: 'Profil gérant introuvable' });
     }
 
     const { data: currentReservation, error: fetchError } = await supabaseAdmin
@@ -530,7 +532,7 @@ router.patch('/:id', requireClerkAuth, async (req: Request, res: Response, next:
       .eq('clerk_user_id', room.gerant_id)
       .maybeSingle();
 
-    res.json({ ...data, gerant_phone: gerantData?.phone || null, gerant_nom: gerantData?.nom || null, gerant_prenom: gerantData?.prenom || null, gerant_is_verified: gerantData?.is_verified || false, gerant_is_premium: isPremiumActive(gerantData), ...(refund ? { refund } : {}) });
+    res.json(hideClientPhone({ ...data, gerant_phone: gerantData?.phone || null, gerant_nom: gerantData?.nom || null, gerant_prenom: gerantData?.prenom || null, gerant_is_verified: gerantData?.is_verified || false, gerant_is_premium: isPremiumActive(gerantData), ...(refund ? { refund } : {}) }));
   } catch (err) {
     next(err);
   }
@@ -708,7 +710,7 @@ router.get('/gerant-pending', requireClerkAuth, async (req: Request, res: Respon
   try {
     const authUserId = req.auth?.userId;
     if (!authUserId) return res.status(401).json({ error: 'Non autorisé' });
-    if (!(await isQualifiedGerantUser(authUserId))) {
+    if (!(await isGerantUser(authUserId))) {
       return res.json({ count: 0 });
     }
 
@@ -815,7 +817,8 @@ router.get('/:id', requireClerkOrAdminAuth, async (req: Request, res: Response, 
       throw error;
     }
 
-    res.json(data);
+    // Admin : numéro conservé. Tout autre appelant (gérant inclus) : masqué.
+    res.json(req.admin ? data : hideClientPhone(data as Record<string, unknown>));
   } catch (err) {
     console.error('Erreur dans la route /:id:', err);
     next(err);

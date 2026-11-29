@@ -109,7 +109,8 @@ beforeAll(async () => {
   // Ce hook importe toute l'application Express : sous charge (suite complète,
   // workers parallèles) l'import dépasse facilement 20 s. Le test reste isolé
   // et rapide ; on laisse une marge confortable sans masquer un vrai blocage.
-}, 60000);
+  // 120 s : sous une suite complète à 8 workers, l'import a déjà dépassé 60 s.
+}, 120000);
 
 afterAll(() => {
   vi.restoreAllMocks();

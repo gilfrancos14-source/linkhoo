@@ -8,8 +8,7 @@ import { createClientLimiter } from '../utils/rateLimiters';
 import { clientNotificationCreateSchema } from '../validations/notification';
 import { clientReservationQuerySchema } from '../validations/reservation';
 import { fetchAllRows } from '../utils/fetchAll';
-import { isQualifiedGerantUser } from '../utils/gerantAccess';
-import { maskClientIdentity } from '../utils/clientIdentity';
+import { hideClientPhone } from '../utils/clientIdentity';
 import { CLIENT_NOTIFICATION_COLUMNS, NOTIFICATION_COLUMNS } from '../utils/selects';
 
 const router = Router();
@@ -79,12 +78,9 @@ router.get('/', requireClerkAuth, async (req: Request, res: Response, next: Next
       return a.id < b.id ? -1 : 1;
     });
 
-    // Identité du client : cette route est la seule à renvoyer des données de
-    // réservation à un gérant **non vérifié** (les routes réservations sont en
-    // 403). Masquage sauf gérant vérifié — règle identique à celle des listes
-    // de réservation.
-    const qualified = await isQualifiedGerantUser(authUserId);
-    res.json(qualified ? data : data.map((row) => maskClientIdentity(row)));
+    // Le gérant gère ses réservations (nom et e-mail visibles) mais ne reçoit
+    // jamais le numéro du client, même via le fil de notifications.
+    res.json(data.map(hideClientPhone));
   } catch (err) {
     next(err);
   }
@@ -138,7 +134,9 @@ router.patch('/:id/read', requireClerkAuth, async (req: Request, res: Response, 
       .maybeSingle();
     if (error) throw error;
     if (!data) return res.status(404).json({ error: 'Notification introuvable' });
-    res.json(data);
+    // Même porte que GET / : la réponse de PATCH ne doit pas réintroduire le
+    // numéro du client que le gérant ne voit jamais ailleurs.
+    res.json(hideClientPhone(data));
   } catch (err) {
     next(err);
   }

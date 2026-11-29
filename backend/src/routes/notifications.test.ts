@@ -138,7 +138,7 @@ describe('GET /api/notifications', () => {
     date: '2026-01-05T00:00:00Z',
   };
 
-  it("200 : masque l'identité du client pour un gérant non vérifié", async () => {
+  it("200 : identité du client visible mais téléphone masqué pour un gérant non vérifié", async () => {
     rooms = fakeChain({ data: [{ id: 'room-1' }], error: null });
     notifications = fakeChain({ data: [reservationNotification], error: null });
     stubTables();
@@ -150,26 +150,15 @@ describe('GET /api/notifications', () => {
     expect(res.status).toBe(200);
     expect(res.body[0]).toMatchObject({
       id: 'n1',
-      type: 'reservation',
-      client_name: null,
-      client_email: null,
-      client_phone: null,
-      message: null,
+      client_name: 'Jean Koffi',
+      client_email: 'jean@example.ci',
+      message: 'Arrivée vers 18h',
     });
+    expect(res.body[0]).not.toHaveProperty('client_phone');
   });
 
-  it('200 : révèle l’identité à un gérant vérifié, sans premium requis', async () => {
+  it('200 : téléphone masqué même pour un gérant vérifié', async () => {
     rooms = fakeChain({ data: [{ id: 'room-1' }], error: null });
-    gerants = fakeChain(
-      {
-        data: {
-          is_verified: true,
-          is_premium: false,
-          premium_expires_at: null,
-        },
-        error: null,
-      },
-    );
     notifications = fakeChain({ data: [reservationNotification], error: null });
     stubTables();
 
@@ -181,9 +170,9 @@ describe('GET /api/notifications', () => {
     expect(res.body[0]).toMatchObject({
       client_name: 'Jean Koffi',
       client_email: 'jean@example.ci',
-      client_phone: '+225 07 00 00 00 00',
       message: 'Arrivée vers 18h',
     });
+    expect(res.body[0]).not.toHaveProperty('client_phone');
   });
 
   it("200 : non vérifié → le texte des notifications de vérification reste lisible", async () => {
@@ -264,6 +253,35 @@ describe('PATCH /api/notifications/:id/read', () => {
 
     expect(res.status).toBe(200);
     expect(updated.update).toHaveBeenCalledWith({ read: true });
+  });
+
+  it('200 : la réponse de lecture ne renvoie pas le téléphone du client', async () => {
+    const fetched = fakeChain({ data: { id: 'n1', gerant_id: 'user_1', room_id: null }, error: null });
+    const updated = fakeChain({
+      data: {
+        id: 'n1',
+        type: 'reservation',
+        room_title: 'Studio Cocody',
+        room_id: 'room-1',
+        client_name: 'Jean Koffi',
+        client_email: 'jean@example.ci',
+        client_phone: '+225 07 00 00 00 00',
+        message: 'Arrivée vers 18h',
+        reservation_id: 'resa-1',
+        date: '2026-01-05T00:00:00Z',
+        read: true,
+      },
+      error: null,
+    });
+    stubTables({ notifications: [fetched, updated] });
+
+    const res = await request(app)
+      .patch('/api/notifications/n1/read')
+      .set('Authorization', clerkBearer('user_1'));
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id: 'n1', read: true, client_name: 'Jean Koffi' });
+    expect(res.body).not.toHaveProperty('client_phone');
   });
 
   it('200 : propriétaire via sa chambre', async () => {

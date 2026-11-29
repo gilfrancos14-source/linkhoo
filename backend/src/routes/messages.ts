@@ -78,14 +78,11 @@ async function isGerantVerified(gerantClerkUserId: string): Promise<boolean> {
   return Boolean(data?.is_verified);
 }
 
-// Un gérant non vérifié n'est pas joignable : ses réservations sont gérées par
-// l'administrateur. On ne peut donc ni lui ouvrir une conversation, ni laisser
-// un numéro transiter dans le fil tant qu'il n'est pas vérifié (le contourner
-// reviendrait à court-circuiter la règle admin). Une fois vérifié — condition
-// qui régit déjà l'affichage de son numéro de profil — l'échange redevient
-// libre. La règle est alignée sur l'affichage, qui dépend de `is_verified` seul.
-const GERANT_UNVERIFIED_ERROR =
-  "Ce gérant n'est pas encore vérifié : les réservations sont gérées par l'administrateur.";
+// Les gérants gèrent leurs réservations dès l'inscription, vérifiés ou non :
+// un client peut donc toujours ouvrir une conversation avec le gérant d'une
+// chambre. Le filtre sur les numéros reste, lui, une règle de protection des
+// coordonnées : tant que le gérant n'est pas vérifié, l'échange passe par la
+// messagerie de la plateforme plutôt que par un numéro échangé en clair.
 const PHONE_IN_MESSAGE_ERROR =
   "Les numéros de téléphone ne sont pas autorisés tant que le gérant n'est pas vérifié : le contact passe par la messagerie de la plateforme.";
 
@@ -228,10 +225,6 @@ router.post(
       if (!room.gerant_id) {
         return res.status(400).json({ error: 'Cette chambre n\'a pas encore de gérant joignable' });
       }
-      if (!(await isGerantVerified(room.gerant_id))) {
-        return res.status(403).json({ error: GERANT_UNVERIFIED_ERROR });
-      }
-
       const { data: existing, error: existingError } = await supabaseAdmin
         .from('conversations')
         .select(
@@ -379,8 +372,7 @@ router.post(
       }
 
       // Filtre numéro tant que le gérant n'est pas vérifié, des deux côtés :
-      // ni le client ni le gérant ne peuvent échanger de coordonnées en
-      // contournement de la gestion admin.
+      // ni le client ni le gérant ne peuvent échanger de coordonnées en clair.
       if (
         !(await isGerantVerified(conversation.gerant_id)) &&
         containsPhoneNumber(parsedBody.data.body)

@@ -389,11 +389,36 @@ describe('GET /api/reservations', () => {
     expect(res.status).toBe(401);
   });
 
-  it('403 pour un gérant non vérifié', async () => {
+  it('403 sans profil gérant', async () => {
     const res = await request(app)
       .get('/api/reservations')
       .set('Authorization', clerkBearer('user_1'));
     expect(res.status).toBe(403);
+  });
+
+  it('200 pour un gérant non vérifié, sans téléphone du client', async () => {
+    gerants = fakeChain({ data: { is_verified: false }, error: null });
+    rooms = fakeChain({ data: [{ id: 'room-1' }], error: null });
+    reservations = fakeChain({
+      data: [
+        {
+          id: 'resa-1',
+          room_id: 'room-1',
+          client_name: 'Jean Koffi',
+          client_phone: '+2250700000000',
+        },
+      ],
+      error: null,
+    });
+    stubTables({});
+
+    const res = await request(app)
+      .get('/api/reservations')
+      .set('Authorization', clerkBearer('user_1'));
+
+    expect(res.status).toBe(200);
+    expect(res.body[0]).toMatchObject({ id: 'resa-1', client_name: 'Jean Koffi' });
+    expect(res.body[0]).not.toHaveProperty('client_phone');
   });
 
   it('200 pour un gérant vérifié', async () => {
@@ -525,12 +550,34 @@ describe('PATCH /api/reservations/:id', () => {
     expect(res.status).toBe(400);
   });
 
-  it('403 pour un gérant non vérifié', async () => {
+  it('403 sans profil gérant', async () => {
     const res = await request(app)
       .patch('/api/reservations/r1')
       .set('Authorization', clerkBearer('user_1'))
       .send({ statut: 'annulee' });
     expect(res.status).toBe(403);
+  });
+
+  it('200 : un gérant non vérifié peut confirmer une réservation de sa chambre', async () => {
+    const gerantInfo = fakeChain({ data: { nom: 'Aya', phone: '+2250700000000' }, error: null });
+    gerants = fakeChain({ data: { is_verified: false }, error: null });
+    reservations = fakeChain({
+      data: { id: 'r1', room_id: 'room-1', statut: 'en_attente' },
+      error: null,
+    });
+    rooms = fakeChain({ data: { gerant_id: 'user_1' }, error: null });
+    stubTables({ gerants: [gerants, gerantInfo] });
+    mockRpc([{ data: [{ id: 'r1', statut: 'confirmee' }], error: null }]);
+
+    const res = await request(app)
+      .patch('/api/reservations/r1')
+      .set('Authorization', clerkBearer('user_1'))
+      .send({ statut: 'confirmee' });
+
+    expect(res.status).toBe(200);
+    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('confirm_reservation_checked', {
+      p_reservation_id: 'r1',
+    });
   });
 
   it('404 si la réservation n’existe pas', async () => {
@@ -588,7 +635,10 @@ describe('PATCH /api/reservations/:id', () => {
     });
     rooms = fakeChain({ data: { gerant_id: 'user_1' }, error: null });
     stubTables({ gerants: [gerants, gerantInfo] });
-    mockRpc([{ data: [{ id: 'r1', statut: 'confirmee' }], error: null }]);
+    mockRpc([{
+      data: [{ id: 'r1', statut: 'confirmee', client_phone: '+2250700000000' }],
+      error: null,
+    }]);
 
     const res = await request(app)
       .patch('/api/reservations/r1')
@@ -602,6 +652,7 @@ describe('PATCH /api/reservations/:id', () => {
     expect(res.body).toEqual(
       expect.objectContaining({ id: 'r1', statut: 'confirmee', gerant_prenom: null }),
     );
+    expect(res.body).not.toHaveProperty('client_phone');
   });
 
   it('409 sur un conflit de dates lors de la confirmation', async () => {

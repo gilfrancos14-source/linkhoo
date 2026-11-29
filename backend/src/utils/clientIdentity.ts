@@ -1,22 +1,16 @@
 /**
- * Identité du client qui réserve : nom, email, téléphone.
+ * Identité du client exposée au gérant.
  *
- * Règle produit : cette identité n'est révélée qu'à la plateforme (routes
- * admin) et à un gérant **vérifié** — `isQualifiedGerantUser`.
- * Ailleurs, en particulier le fil de notifications d'un gérant non qualifié
- * (la seule route de ce profil qui renvoie des données de réservation), elle
- * est masquée : celui-ci voit une demande de dates, pas une personne.
+ * Règle produit : le gérant voit le nom et l'e-mail du client (utile pour
+ * gérer sa réservation) mais **jamais son numéro de téléphone**. Les routes
+ * admin conservent le numéro, elles ne passent pas par ce masquage.
  *
- * `message` n'est masqué que sur les notifications de réservation : c'était le
- * texte libre du client (retiré du produit, colonne supprimée par la migration
- * 0011), qui pouvait contenir un nom ou un numéro — les notifications de
- * vérification, elles, ne portent aucune identité et restent lisibles.
+ * Un seul helper pour les trois réponses gérant (liste des réservations,
+ * décision sur une réservation, notifications) : une porte posée trois fois
+ * finirait par diverger.
  */
-export function maskClientIdentity<T extends Record<string, unknown>>(row: T): T {
+export function hideClientPhone<T extends Record<string, unknown>>(row: T): T {
   const masked: Record<string, unknown> = { ...row };
-  masked.client_name = null;
-  masked.client_email = null;
-  masked.client_phone = null;
-  if (row.type === 'reservation') masked.message = null;
+  delete masked.client_phone;
   return masked as T;
 }

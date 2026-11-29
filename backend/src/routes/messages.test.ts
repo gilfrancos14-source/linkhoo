@@ -242,17 +242,20 @@ describe('POST /api/messages/conversations', () => {
     expect(res.status).toBe(400);
   });
 
-  it("403 quand le gérant de la chambre n'est pas vérifié", async () => {
+  it("201 : un gérant non vérifié peut être contacté", async () => {
+    const insertChain = fakeChain({ data: conversationRow, error: null });
     clients = [fakeChain({ data: clientRow }), fakeChain({ data: clientRow })];
     rooms = fakeChain({ data: { id: 'room-1', gerant_id: 'user_gerant' }, error: null });
     gerants = fakeChain({ data: { is_verified: false }, error: null });
+    conversations = [fakeChain({ data: null, error: null }), insertChain];
     stubTables();
 
     const res = await request(app)
       .post('/api/messages/conversations')
       .set('Authorization', clerkBearer('user_client'))
       .send({ room_id: 'room-1' });
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(201);
+    expect(res.body.id).toBe('conv-1');
   });
 
   it('200 : renvoie la conversation existante sans réinsérer', async () => {
