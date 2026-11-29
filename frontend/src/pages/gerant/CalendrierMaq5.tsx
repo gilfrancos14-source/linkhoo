@@ -136,12 +136,7 @@ export default function CalendrierMaq5() {
         if (reservationsResult.status === 'fulfilled') {
           setReservations(reservationsResult.value);
         } else {
-          const status = (reservationsResult.reason as { status?: number } | null)?.status;
-          setReservationsError(
-            status === 403
-              ? 'Les réservations sont visibles uniquement pour les gérants vérifiés.'
-              : 'Impossible de charger les réservations.',
-          );
+          setReservationsError('Impossible de charger les réservations.');
         }
       })
       .finally(() => {
@@ -316,7 +311,7 @@ export default function CalendrierMaq5() {
   }
 
   return (
-    <div className={`gerant-maq5 bg-[#f5f8fc] text-navy antialiased${themeClass}`}>
+    <div className={`gerant-maq5 gerant-studio bg-[#f5f6fa] text-navy antialiased${themeClass}`}>
       <svg className="absolute h-0 w-0" aria-hidden="true">
         <symbol id="home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10M10 20v-5h4v5" /></symbol>
         <symbol id="bed" viewBox="0 0 24 24"><path d="M3 20V5M3 16h18v4M21 16v-4a3 3 0 0 0-3-3h-7v7" /><circle cx="7" cy="11" r="1.5" /></symbol>
@@ -537,7 +532,7 @@ export default function CalendrierMaq5() {
                   <li className="flex items-center gap-2"><span className="dot bg-amber-400"></span>En attente</li>
                   <li className="flex items-center gap-2"><span className="dot bg-red-500"></span>Refusée</li>
                   <li className="flex items-center gap-2"><span className="dot bg-blue-500"></span>En séjour</li>
-                  <li className="flex items-center gap-2"><span className="dot bg-violet-500"></span>Autre</li>
+                  <li className="flex items-center gap-2"><span className="dot bg-night"></span>Autre</li>
                 </ul>
               </section>
             </div>
@@ -560,7 +555,7 @@ export default function CalendrierMaq5() {
                   <li className="flex items-center gap-3"><span className="dot bg-amber-400"></span><span><span className="text-brand-dark">En attente</span> de confirmation</span></li>
                   <li className="flex items-center gap-3"><span className="dot bg-red-500"></span>Demande refusée</li>
                   <li className="flex items-center gap-3"><span className="dot bg-blue-500"></span>Séjour en cours</li>
-                  <li className="flex items-center gap-3"><span className="dot bg-violet-500"></span>Autre (maintenance, etc.)</li>
+                  <li className="flex items-center gap-3"><span className="dot bg-night"></span>Autre (maintenance, etc.)</li>
                 </ul>
               </section>
 

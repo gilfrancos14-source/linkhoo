@@ -157,12 +157,7 @@ export default function DemandesReservationMaq4() {
           setReservations(sorted);
           setSelectedId((current) => (current && sorted.some((item) => item.id === current) ? current : sorted[0]?.id ?? ''));
         } else {
-          const status = (reservationsResult.reason as { status?: number } | null)?.status;
-          setError(
-            status === 403
-              ? 'Les réservations sont visibles uniquement pour les gérants vérifiés.'
-              : 'Impossible de charger les demandes de réservation.',
-          );
+          setError('Impossible de charger les demandes de réservation.');
         }
       })
       .finally(() => {
@@ -246,7 +241,7 @@ export default function DemandesReservationMaq4() {
   const pageNumbers = Array.from({ length: totalPages }, (_, index) => index + 1).slice(0, 5);
 
   return (
-    <div className={`gerant-maq4 bg-[#f5f8fc] text-dash-navy antialiased${themeClass}`}>
+    <div className={`gerant-maq4 gerant-studio bg-[#f5f6fa] text-dash-navy antialiased${themeClass}`}>
       <svg className="absolute h-0 w-0" aria-hidden="true">
         <symbol id="home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10M10 20v-5h4v5" /></symbol>
         <symbol id="bed" viewBox="0 0 24 24"><path d="M3 20V5M3 16h18v4M21 16v-4a3 3 0 0 0-3-3h-7v7" /><circle cx="7" cy="11" r="1.5" /></symbol>
@@ -363,7 +358,6 @@ export default function DemandesReservationMaq4() {
                                 <div>
                                   <p className="text-[13px] font-semibold">{reservation.clientName}</p>
                                   <p className="mini">{reservation.clientEmail}</p>
-                                  <p className="mini">{reservation.clientPhone || '—'}</p>
                                   <p className="mini mt-1.5"><Icon id="cal" />{formatDateTime(reservation.createdAt)}</p>
                                 </div>
                               </div>
@@ -431,7 +425,6 @@ export default function DemandesReservationMaq4() {
                     <div>
                       <p className="text-lg font-bold">{selected.clientName}</p>
                       <p className="mini mt-1"><Icon id="mail" />{selected.clientEmail}</p>
-                      <p className="mini mt-1"><Icon id="phone" />{selected.clientPhone || '—'}</p>
                       <p className="mini mt-1"><Icon id="cal" />Demande le {formatDateTime(selected.createdAt)}</p>
                     </div>
                   </div>

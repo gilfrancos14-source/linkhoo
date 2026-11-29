@@ -62,7 +62,7 @@ export default function ChambreFormPage({
       : '—';
 
   return (
-    <div className={`gerant-maq3 bg-[#f5f8fc] text-dash-navy antialiased${themeClass}`}>
+    <div className={`gerant-maq3 gerant-studio bg-[#f5f6fa] text-dash-navy antialiased${themeClass}`}>
       <svg className="absolute h-0 w-0" aria-hidden="true">
         <symbol id="home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10M10 20v-5h4v5" /></symbol>
         <symbol id="bed" viewBox="0 0 24 24"><path d="M3 20V5M3 16h18v4M21 16v-4a3 3 0 0 0-3-3h-7v7" /><circle cx="7" cy="11" r="1.5" /></symbol>

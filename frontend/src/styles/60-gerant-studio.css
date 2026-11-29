@@ -623,6 +623,101 @@
   color: #e8eef9;
 }
 
+/* ---------- Contrôles partagés des pages Chambres / Réservations ---------- */
+
+.gerant-studio .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--g-navy);
+  background: var(--g-navy);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 10px 16px;
+  transition: background 0.18s ease, transform 0.18s ease;
+}
+
+.gerant-studio .btn:hover {
+  background: var(--g-orange);
+  border-color: var(--g-orange);
+  transform: translateY(-1px);
+}
+
+.gerant-studio .field {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  border-radius: 10px;
+  border: 1px solid var(--g-border);
+  background: #fff;
+}
+
+.gerant-studio .field:focus-within {
+  border-color: var(--g-orange);
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.12);
+}
+
+.gerant-studio .field select,
+.gerant-studio .field input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.gerant-studio .pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 4px 9px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.gerant-studio .avatar {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--g-navy);
+  color: #fff;
+  font-weight: 800;
+}
+
+.gerant-studio .admin-page__header {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.gerant-studio .admin-filters {
+  border-radius: var(--g-radius);
+  border: 1px solid var(--g-border);
+  background: #fff;
+  padding: 14px;
+  box-shadow: var(--g-shadow);
+}
+
+.gerant-studio.gerant-dark .btn {
+  background: var(--g-orange);
+  border-color: var(--g-orange);
+  color: #fff;
+}
+
+.gerant-studio.gerant-dark .field,
+.gerant-studio.gerant-dark .admin-filters {
+  background: var(--g-surface);
+  border-color: var(--g-border);
+  color: #fff;
+}
+
+.gerant-studio.gerant-dark .field input,
+.gerant-studio.gerant-dark .field select {
+  color: #fff;
+}
+
 /* ---------- Responsive ---------- */
 
 @media (max-width: 1023px) {
