@@ -322,7 +322,7 @@ export default function PremiumPage() {
                 </span>
               )}
             </button>
-            <div className="card flex items-center gap-3 py-2 pl-2 pr-4">
+            <div className="card bg-base-100 shadow-sm border border-base-300 flex items-center gap-3 py-2 pl-2 pr-4">
               <span className="avatar h-10 w-10 text-xs">{chrome.initials}</span>
               <div className="hidden text-xs sm:block">
                 <p className="font-semibold">{chrome.displayName}</p>

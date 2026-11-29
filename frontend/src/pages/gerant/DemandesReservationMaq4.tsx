@@ -293,7 +293,7 @@ export default function DemandesReservationMaq4() {
               <Icon id="bell" className="i h-6 w-6" />
               {chrome.messagesUnread > 0 && <span className="absolute right-0.5 top-0 grid h-4 w-4 place-items-center rounded-full bg-dash-brand text-[10px] font-bold text-white">{chrome.messagesUnread}</span>}
             </button>
-            <div className="card flex items-center gap-3 py-2 pl-2 pr-4">
+            <div className="card bg-base-100 shadow-sm border border-base-300 flex items-center gap-3 py-2 pl-2 pr-4">
               <span className="avatar h-10 w-10 text-xs">{chrome.initials}</span>
               <div className="hidden text-xs sm:block"><p className="font-semibold">{chrome.displayName}</p><p className="text-slate-400">Gérant</p></div>
               <GerantLogoutButton className="ml-1" />
@@ -316,7 +316,7 @@ export default function DemandesReservationMaq4() {
 
           <div className="mt-5 grid items-start gap-5 xl:grid-cols-[1fr_340px]">
             <div className="min-w-0 space-y-4">
-              <div className="card flex flex-wrap items-center justify-between gap-4 p-4">
+              <div className="card bg-base-100 shadow-sm border border-base-300 flex flex-wrap items-center justify-between gap-4 p-4">
                 <div className="flex flex-wrap gap-3">
                   <button type="button" onClick={() => changeTab('toutes')} className={`tab ${tab === 'toutes' ? 'border-dash-brand bg-dash-brand text-white' : 'border-slate-200 bg-white'}`} aria-pressed={tab === 'toutes'}>Toutes <b className={tab === 'toutes' ? 'bg-white/25' : 'bg-slate-100'}>{counts.toutes}</b></button>
                   <button type="button" onClick={() => changeTab('en_attente')} className={`tab ${tab === 'en_attente' ? 'border-dash-brand bg-dash-brand text-white' : 'border-sky-100 bg-sky-50'}`} aria-pressed={tab === 'en_attente'}>En attente <b className={tab === 'en_attente' ? 'bg-white/25' : 'bg-sky-100'}>{counts.en_attente}</b></button>
@@ -329,7 +329,7 @@ export default function DemandesReservationMaq4() {
                 </div>
               </div>
 
-              <section className="card p-5">
+              <section className="card bg-base-100 shadow-sm border border-base-300 p-5">
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[820px] text-left text-xs">
                     <thead>
@@ -382,7 +382,7 @@ export default function DemandesReservationMaq4() {
                               <p className="mt-2"><Icon id="user" className="i -mt-0.5 mr-1 inline h-3 w-3" />—</p>
                             </td>
                             <td className="font-semibold">{formatPrice(reservation.montant)}<br />FCFA</td>
-                            <td><span className={`pill ${statutClass[statut]}`}>{statutLabels[reservation.statut]}</span></td>
+                            <td><span className={`badge badge-outline ${statutClass[statut]}`}>{statutLabels[reservation.statut]}</span></td>
                             <td>
                               <div className="flex items-center gap-3">
                                 <button type="button" className={reservation.id === selectedId ? 'vd on' : 'vd'} onClick={() => setSelectedId(reservation.id)}>Voir détails</button>
@@ -410,7 +410,7 @@ export default function DemandesReservationMaq4() {
               </section>
             </div>
 
-            <aside className="card p-5 xl:sticky xl:top-4">
+            <aside className="card bg-base-100 shadow-sm border border-base-300 p-5 xl:sticky xl:top-4">
               <div className="flex items-center justify-between text-xs font-medium">
                 <Link to={reservationsPath} className="flex items-center gap-2"><Icon id="back" className="i h-4 w-4" />Retour à la liste</Link>
                 <button type="button" className="more" aria-label="Plus d’actions"><Icon id="dots" className="i h-5 w-5" /></button>
@@ -418,7 +418,7 @@ export default function DemandesReservationMaq4() {
 
               {selected ? (
                 <>
-                  <span className={`pill ${statutClass[statutOf(selected)]} mt-4 inline-flex items-center gap-2 !font-medium`}><Icon id="clock" className="i h-3.5 w-3.5" />{statutLabels[selected.statut]}</span>
+                  <span className={`badge badge-outline ${statutClass[statutOf(selected)]} mt-4 inline-flex items-center gap-2 !font-medium`}><Icon id="clock" className="i h-3.5 w-3.5" />{statutLabels[selected.statut]}</span>
 
                   <div className="mt-4 flex items-center gap-4 border-b border-slate-100 pb-5">
                     <span className="avatar h-16 w-16 text-lg">{initialsOf(selected.clientName)}</span>

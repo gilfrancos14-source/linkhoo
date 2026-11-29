@@ -233,7 +233,7 @@ export default function ChambresPage() {
               <Icon id="bell" className="i h-6 w-6" />
               {chrome.messagesUnread > 0 && <span className="absolute right-0.5 top-0 grid h-4 w-4 place-items-center rounded-full bg-dash-brand text-[10px] font-bold text-white">{chrome.messagesUnread}</span>}
             </button>
-            <div className="card flex items-center gap-3 py-2 pl-2 pr-4">
+            <div className="card bg-base-100 shadow-sm border border-base-300 flex items-center gap-3 py-2 pl-2 pr-4">
               <span className="avatar h-10 w-10 text-xs">{chrome.initials}</span>
               <div className="hidden text-xs sm:block"><p className="font-semibold">{chrome.displayName}</p><p className="text-slate-400">Gérant</p></div>
               <GerantLogoutButton className="ml-1" />
@@ -256,7 +256,7 @@ export default function ChambresPage() {
 
           <div className="mt-5 grid items-start gap-5 xl:grid-cols-[1fr_300px]">
             <div className="min-w-0">
-              <form className="card grid items-end gap-4 p-4 md:grid-cols-[1.5fr_1fr_1fr_auto]" onSubmit={(event) => event.preventDefault()}>
+              <form className="card bg-base-100 shadow-sm border border-base-300 grid items-end gap-4 p-4 md:grid-cols-[1.5fr_1fr_1fr_auto]" onSubmit={(event) => event.preventDefault()}>
                 <label className="field !rounded-xl !py-0">
                   <Icon id="search" className="i !static ml-4 !h-5 !w-5 !text-slate-500" />
                   <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher une chambre..." className="w-full bg-transparent px-3 py-3.5 outline-none placeholder:text-slate-400" />
@@ -280,7 +280,7 @@ export default function ChambresPage() {
                     <Icon id="down" />
                   </span>
                 </label>
-                <button type="button" className="btn !px-6 !py-3.5 !text-sm"><Icon id="filter" className="i h-5 w-5" />Filtres</button>
+                <button type="button" className="btn btn-primary !px-6 !py-3.5 !text-sm"><Icon id="filter" className="i h-5 w-5" />Filtres</button>
               </form>
 
               <div className="my-4 flex items-center justify-between px-1 text-xs">
@@ -291,7 +291,7 @@ export default function ChambresPage() {
               </div>
 
               {!loading && filtered.length === 0 && (
-                <div className="card p-8 text-center text-sm text-slate-500">
+                <div className="card bg-base-100 shadow-sm border border-base-300 p-8 text-center text-sm text-slate-500">
                   <Icon id="bed" className="i mx-auto h-8 w-8 text-slate-300" />
                   <p className="mt-3 font-semibold">{rooms.length === 0 ? 'Aucune chambre pour le moment' : 'Aucune chambre ne correspond à vos filtres'}</p>
                   <p className="mt-1 text-xs">{rooms.length === 0 ? 'Ajoutez votre première chambre pour la voir apparaître ici.' : 'Modifiez votre recherche ou vos filtres.'}</p>
@@ -300,7 +300,7 @@ export default function ChambresPage() {
 
               <div className="grid gap-5 sm:grid-cols-2 2xl:grid-cols-3">
                 {filtered.map((room, index) => (
-                  <article className="card p-2.5" key={room.id}>
+                  <article className="card bg-base-100 shadow-sm border border-base-300 p-2.5" key={room.id}>
                     <div className="relative h-36 overflow-hidden rounded-xl bg-gradient-to-br from-sky-300 to-amber-200">
                       {room.img ? (
                         <img src={room.img} alt={room.alt || room.title} className="h-full w-full object-cover" />
@@ -321,7 +321,7 @@ export default function ChambresPage() {
                           <input type="checkbox" className="sr-only" checked={!room.disponible} disabled={busyId === room.id} onChange={() => handleToggle(room)} />
                           <span className="sw" />{room.disponible ? 'Désactiver' : 'Activer'}
                         </label>
-                        <button type="button" onClick={() => handlePopular(room)} disabled={busyId === room.id} className={`btn flex-1 ${room.isPopular ? 'bg-blue-50 text-blue-700' : 'text-blue-700'}`}><Icon id="star" className="i h-4 w-4" />Populaire</button>
+                        <button type="button" onClick={() => handlePopular(room)} disabled={busyId === room.id} className={`btn btn-primary flex-1 ${room.isPopular ? 'bg-blue-50 text-blue-700' : 'text-blue-700'}`}><Icon id="star" className="i h-4 w-4" />Populaire</button>
                         <Link to={`${chambresPath}/${room.id}/modifier`} className="btn" aria-label={`Modifier ${room.title}`} title="Modifier l’annonce"><Icon id="pencil" className="i h-4 w-4" /></Link>
                       </div>
                     </div>
@@ -331,7 +331,7 @@ export default function ChambresPage() {
             </div>
 
             <aside className="space-y-5">
-              <section className="card p-5">
+              <section className="card bg-base-100 shadow-sm border border-base-300 p-5">
                 <h2 className="dash-page-head mb-4">Aperçu de vos chambres</h2>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="tile"><Icon id="bed" className="i h-6 w-6 text-slate-500" /><div className="text-center"><p className="text-2xl font-bold">{rooms.length}</p><p className="text-xs text-slate-500">Total</p></div></div>
@@ -341,7 +341,7 @@ export default function ChambresPage() {
                 </div>
               </section>
 
-              <section className="card p-5">
+              <section className="card bg-base-100 shadow-sm border border-base-300 p-5">
                 <h2 className="dash-page-head mb-2">Catégories</h2>
                 {categoryEntries.length === 0 ? (
                   <p className="py-3 text-xs text-slate-500">Aucune catégorie pour le moment.</p>
@@ -361,7 +361,7 @@ export default function ChambresPage() {
                 )}
               </section>
 
-              <section className="card space-y-3 p-5">
+              <section className="card bg-base-100 shadow-sm border border-base-300 space-y-3 p-5">
                 <h2 className="font-bold">Statut de vérification</h2>
                 <Link to={`${gerantPath}/verification`} className="flex items-center gap-3 rounded-xl border border-slate-100 px-3 py-3 text-sm font-medium">
                   <Icon id="shieldf" className="i h-6 w-6 text-dash-navy" />Vérifié

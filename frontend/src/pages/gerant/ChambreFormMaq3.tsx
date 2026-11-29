@@ -326,7 +326,7 @@ export default function ChambreFormMaq3({
 
   if (saved) {
     return (
-      <div className="card p-8 text-center">
+      <div className="card bg-base-100 shadow-sm border border-base-300 p-8 text-center">
         <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-50 text-emerald-600">
           <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M22 11.08V12a10 10 0 11-5.93-9.14" />
@@ -368,7 +368,7 @@ export default function ChambreFormMaq3({
 
   return (
     <>
-      <ol className="card flex flex-wrap items-center gap-x-4 gap-y-4 p-5" aria-label="Étapes">
+      <ol className="card bg-base-100 shadow-sm border border-base-300 flex flex-wrap items-center gap-x-4 gap-y-4 p-5" aria-label="Étapes">
         {STEPS.map((item, index) => (
           <Fragment key={item.number}>
             {index > 0 && (
@@ -395,7 +395,7 @@ export default function ChambreFormMaq3({
       </ol>
 
       <form
-        className="card p-6"
+        className="card bg-base-100 shadow-sm border border-base-300 p-6"
         noValidate
         onSubmit={(event) => {
           event.preventDefault();

@@ -1,3 +1,5 @@
+import daisyui from 'daisyui';
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: [
@@ -52,6 +54,13 @@ export default {
           DEFAULT: '#0B2A55',
           900: '#081D3F',
         },
+        // Bleu nuit — remplace les anciens violet/purple sur toutes les pages.
+        night: {
+          DEFAULT: '#0e1433',
+          800: '#1c2a5a',
+          100: '#e9eef8',
+          50: '#f4f7fc',
+        },
         ink: '#16294B',
         muted: '#5C6B88',
         line: '#E3E9F4',
@@ -81,5 +90,64 @@ export default {
       },
     },
   },
-  plugins: [],
+  plugins: [daisyui],
+  daisyui: {
+    logs: false,
+    themes: [
+      {
+        linkhoo: {
+          primary: '#0e1433',
+          'primary-content': '#ffffff',
+          secondary: '#f97316',
+          'secondary-content': '#ffffff',
+          accent: '#f97316',
+          'accent-content': '#ffffff',
+          neutral: '#0b0b0b',
+          'neutral-content': '#ffffff',
+          'base-100': '#ffffff',
+          'base-200': '#f5f6fa',
+          'base-300': '#e7e9f2',
+          'base-content': '#0b0b0b',
+          info: '#1c2a5a',
+          'info-content': '#ffffff',
+          success: '#0e1433',
+          'success-content': '#ffffff',
+          warning: '#f97316',
+          'warning-content': '#ffffff',
+          error: '#0b0b0b',
+          'error-content': '#ffffff',
+          '--rounded-box': '1rem',
+          '--rounded-btn': '0.625rem',
+          '--rounded-badge': '1.9rem',
+        },
+      },
+      {
+        'linkhoo-dark': {
+          primary: '#f97316',
+          'primary-content': '#ffffff',
+          secondary: '#f97316',
+          'secondary-content': '#ffffff',
+          accent: '#f97316',
+          'accent-content': '#ffffff',
+          neutral: '#0b0b0b',
+          'neutral-content': '#ffffff',
+          'base-100': '#070b1f',
+          'base-200': '#0e1433',
+          'base-300': '#1c2a5a',
+          'base-content': '#e8eef9',
+          info: '#1c2a5a',
+          'info-content': '#ffffff',
+          success: '#f97316',
+          'success-content': '#ffffff',
+          warning: '#f97316',
+          'warning-content': '#ffffff',
+          error: '#0b0b0b',
+          'error-content': '#ffffff',
+          '--rounded-box': '1rem',
+          '--rounded-btn': '0.625rem',
+          '--rounded-badge': '1.9rem',
+        },
+      },
+    ],
+  },
 };

@@ -29,6 +29,18 @@ export default function AdminLayout() {
   const { isDark } = useGerantTheme();
   const gerantPath = `${homePath}/gerant`;
   const themeClass = isDark ? 'gerant-dark' : '';
+
+  // Thème daisyUI appliqué à l'espace gérant : mêmes tokens navy/orange/noir
+  // sur tous les composants (btn, input, table, badge, card, stats…).
+  useEffect(() => {
+    const root = document.documentElement;
+    const previous = root.getAttribute('data-theme');
+    root.setAttribute('data-theme', isDark ? 'linkhoo-dark' : 'linkhoo');
+    return () => {
+      if (previous === null) root.removeAttribute('data-theme');
+      else root.setAttribute('data-theme', previous);
+    };
+  }, [isDark]);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('gerant-sidebar') === 'true');
   const [mobileOpen, setMobileOpen] = useState(false);
   const [messagesUnread, setMessagesUnread] = useState(0);

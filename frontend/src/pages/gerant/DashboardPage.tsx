@@ -255,11 +255,11 @@ export default function DashboardPage() {
             </button>
             <label className="hidden sm:flex card flex max-w-3xl flex-1 items-center gap-3 px-5 py-3 text-slate-400">
               <Icon id="search" className="i h-5 w-5" />
-              <input type="search" placeholder="Rechercher une chambre, une catégorie…" className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400" />
+              <input type="search" placeholder="Rechercher une chambre, une catégorie…" className="input input-ghost w-full text-sm" />
             </label>
             <GerantThemeToggle />
             <GerantNotifications variant="dashboard" className="ml-auto" />
-            <div className="card flex items-center gap-3 py-2 pl-2 pr-4">
+            <div className="card bg-base-100 shadow-sm border border-base-300 flex items-center gap-3 py-2 pl-2 pr-4">
               <span className="avatar h-10 w-10 text-xs">{chrome.initials}</span>
               <div className="hidden text-xs sm:block"><p className="font-semibold">{chrome.displayName}</p><p className="text-slate-400">Gérant</p></div>
               <GerantLogoutButton className="ml-1" />
@@ -329,13 +329,13 @@ export default function DashboardPage() {
                 </Link>
               </div>
 
-              <section className="card studio-panel p-6">
+              <section className="card bg-base-100 shadow-sm border border-base-300 studio-panel p-6">
                 <div className="studio-panel__head">
                   <div>
                     <p className="studio-panel__eyebrow">VOTRE PARC</p>
                     <h2 className="studio-panel__title">Catégories de vos chambres</h2>
                   </div>
-                  <Link to={chambresPath} className="studio-link">Voir tout <Icon id="arrow" className="i h-3.5 w-3.5" /></Link>
+                  <Link to={chambresPath} className="link link-primary">Voir tout <Icon id="arrow" className="i h-3.5 w-3.5" /></Link>
                 </div>
                 {categoryEntries.length === 0 ? (
                   <p className="studio-empty">Aucune catégorie pour le moment. Ajoutez une chambre pour commencer.</p>
@@ -355,16 +355,16 @@ export default function DashboardPage() {
               </section>
 
               <div className="grid items-start gap-6 2xl:grid-cols-[1.7fr_1fr]">
-                <section className="card studio-panel p-6">
+                <section className="card bg-base-100 shadow-sm border border-base-300 studio-panel p-6">
                   <div className="studio-panel__head">
                     <div>
                       <p className="studio-panel__eyebrow">ANNONCES</p>
                       <h2 className="studio-panel__title flex items-center gap-2"><Icon id="bed" className="i h-5 w-5" />Chambres récentes</h2>
                     </div>
-                    <Link to={chambresPath} className="studio-link">Voir toutes <Icon id="arrow" className="i h-3.5 w-3.5" /></Link>
+                    <Link to={chambresPath} className="link link-primary">Voir toutes <Icon id="arrow" className="i h-3.5 w-3.5" /></Link>
                   </div>
                   <div className="overflow-x-auto">
-                    <table className="studio-table w-full min-w-[520px] text-left text-xs">
+                    <table className="table table-zebra studio-table w-full min-w-[520px] text-left text-xs">
                       <thead className="text-slate-600">
                         <tr><th className="pb-3 font-medium">Photo</th><th className="pb-3 font-medium">Titre</th><th className="pb-3 font-medium">Catégorie</th><th className="pb-3 font-medium">Statut</th></tr>
                       </thead>
@@ -382,8 +382,8 @@ export default function DashboardPage() {
                               )}
                             </td>
                             <td className="pr-3"><p className="text-[13px] font-semibold leading-snug">{room.title}</p><p className="mt-0.5 text-slate-400">{[room.quartier, room.ville].filter(Boolean).join(', ') || '—'}</p></td>
-                            <td><span className={`pill ${CATEGORY_PILLS[index % CATEGORY_PILLS.length]}`}>{categoryTitle(room.category)}</span></td>
-                            <td><span className={`pill ${room.disponible ? 'bg-emerald-100 text-emerald-600' : 'bg-orange-100 text-orange-500'}`}>{room.disponible ? 'Disponible' : 'Occupée'}</span></td>
+                            <td><span className={`badge badge-outline ${CATEGORY_PILLS[index % CATEGORY_PILLS.length]}`}>{categoryTitle(room.category)}</span></td>
+                            <td><span className={`badge badge-outline ${room.disponible ? 'bg-emerald-100 text-emerald-600' : 'bg-orange-100 text-orange-500'}`}>{room.disponible ? 'Disponible' : 'Occupée'}</span></td>
                           </tr>
                         ))}
                       </tbody>
@@ -391,13 +391,13 @@ export default function DashboardPage() {
                   </div>
                 </section>
 
-                <section className="card studio-panel p-6">
+                <section className="card bg-base-100 shadow-sm border border-base-300 studio-panel p-6">
                   <div className="studio-panel__head">
                     <div>
                       <p className="studio-panel__eyebrow">ACTIVITÉ</p>
                       <h2 className="studio-panel__title flex items-center gap-2"><Icon id="cal" className="i h-5 w-5 text-slate-500" />Dernières demandes de réservation</h2>
                     </div>
-                    <Link to={demandesPath} className="studio-link">Voir tout <Icon id="arrow" className="i h-3 w-3" /></Link>
+                    <Link to={demandesPath} className="link link-primary">Voir tout <Icon id="arrow" className="i h-3 w-3" /></Link>
                   </div>
                   <ul className="divide-y divide-slate-100 text-[11px]">
                     {reservationsError && <li className="py-3 text-slate-500">{reservationsError}</li>}
@@ -413,7 +413,7 @@ export default function DashboardPage() {
                             <span className="block font-semibold">{reservation.clientName}</span>
                             <span className="block text-slate-500">{formatDay(reservation.createdAt)} · {nightsOf(reservation)} nuit{nightsOf(reservation) > 1 ? 's' : ''} · {room ? categoryTitle(room.category) : reservation.roomTitle}</span>
                           </span>
-                          <span className={`pill ${statutPill(reservation.statut)}`}>{statutLabels[reservation.statut]}</span>
+                          <span className={`badge badge-outline ${statutPill(reservation.statut)}`}>{statutLabels[reservation.statut]}</span>
                         </li>
                       );
                     })}
@@ -427,11 +427,11 @@ export default function DashboardPage() {
                   <span className="block font-bold">Votre activité, plus de visibilité !</span>
                   <span className="block text-xs text-slate-600">Avec le Premium, vous bénéficiez d’un meilleur positionnement, plus de réservations et d’outils avancés.</span>
                 </span>
-                <Link to={`${gerantPath}/premium`} className="studio-btn">Découvrir le Premium <Icon id="arrow" className="i h-3.5 w-3.5" /></Link>
+                <Link to={`${gerantPath}/premium`} className="btn btn-primary btn-secondary">Découvrir le Premium <Icon id="arrow" className="i h-3.5 w-3.5" /></Link>
               </section>
             </div>
 
-            <aside className="card studio-panel p-6">
+            <aside className="card bg-base-100 shadow-sm border border-base-300 studio-panel p-6">
               <div className="studio-panel__head">
                 <div>
                   <p className="studio-panel__eyebrow">GAGNEZ DU TEMPS</p>

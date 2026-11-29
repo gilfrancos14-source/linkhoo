@@ -356,7 +356,7 @@ export default function CalendrierMaq5() {
               <Icon id="bell" className="i h-6 w-6" />
               {chrome.messagesUnread > 0 && <span className="absolute right-0.5 top-0 grid h-4 w-4 place-items-center rounded-full bg-brand text-[10px] font-bold text-white">{chrome.messagesUnread}</span>}
             </button>
-            <div className="card flex items-center gap-3 py-2 pl-2 pr-4">
+            <div className="card bg-base-100 shadow-sm border border-base-300 flex items-center gap-3 py-2 pl-2 pr-4">
               <span className="avatar h-10 w-10 text-xs">{chrome.initials}</span>
               <div className="hidden text-xs sm:block"><p className="font-semibold">{chrome.displayName}</p><p className="text-slate-400">Gérant</p></div>
               <GerantLogoutButton className="ml-1" />
@@ -384,7 +384,7 @@ export default function CalendrierMaq5() {
           <div className="mt-5 grid items-start gap-5 xl:grid-cols-[1fr_330px]">
             <div className="min-w-0 space-y-4">
               <div className="grid gap-4 lg:grid-cols-[1.1fr_1fr]">
-                <div className="card flex items-center gap-4 p-4">
+                <div className="card bg-base-100 shadow-sm border border-base-300 flex items-center gap-4 p-4">
                   {selectedRoom?.img ? (
                     <img src={selectedRoom.img} alt="" className="h-12 w-16 shrink-0 rounded-lg object-cover" />
                   ) : (
@@ -411,7 +411,7 @@ export default function CalendrierMaq5() {
                     ))}
                   </select>
                 </div>
-                <div className="card flex flex-wrap items-center justify-between gap-4 p-4">
+                <div className="card bg-base-100 shadow-sm border border-base-300 flex flex-wrap items-center justify-between gap-4 p-4">
                   <div className="flex items-center gap-4">
                     <button type="button" onClick={() => changePeriod(-1)} className="nav-btn" aria-label={periodPrevLabel}><Icon id="left" className="i h-4 w-4" /></button>
                     <p className="min-w-[8.5rem] text-center text-sm font-bold">{periodLabel}</p>
@@ -433,7 +433,7 @@ export default function CalendrierMaq5() {
                 </div>
               </div>
 
-              <section className="card p-4">
+              <section className="card bg-base-100 shadow-sm border border-base-300 p-4">
                 {rooms.length === 0 && (
                   <p className="mb-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-500">
                     Aucune chambre enregistrée. Ajoutez une chambre pour visualiser ses réservations dans le calendrier.
@@ -538,7 +538,7 @@ export default function CalendrierMaq5() {
             </div>
 
             <aside className="space-y-5">
-              <section className="card p-5">
+              <section className="card bg-base-100 shadow-sm border border-base-300 p-5">
                 <h2 className="mb-4 font-bold">{summaryTitle}</h2>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="tile"><span className="bg-orange-100 text-brand"><Icon id="cal" className="i h-5 w-5" /></span><div><p>{periodReservations.length}</p><p>Réservations</p></div></div>
@@ -548,7 +548,7 @@ export default function CalendrierMaq5() {
                 </div>
               </section>
 
-              <section className="card p-5">
+              <section className="card bg-base-100 shadow-sm border border-base-300 p-5">
                 <h2 className="mb-4 font-bold">Légende</h2>
                 <ul className="space-y-4 text-xs">
                   <li className="flex items-center gap-3"><span className="dot bg-emerald-500"></span>Réservation confirmée</li>
@@ -564,7 +564,7 @@ export default function CalendrierMaq5() {
                 <div><p className="text-xs font-semibold text-blue-600">Astuce</p><p className="mt-1.5 text-xs leading-relaxed text-slate-600">Cliquez sur une date pour voir les détails des réservations et gérer vos disponibilités.</p></div>
               </section>
 
-              <section className="card p-5">
+              <section className="card bg-base-100 shadow-sm border border-base-300 p-5">
                 <h2 className="flex items-center gap-3 font-bold"><Icon id="cal" className="i h-5 w-5" />Aujourd’hui</h2>
                 <p className="mt-2 flex items-center gap-3 text-xs text-slate-500"><span className="rounded border border-slate-300 px-1 text-[9px]">{pad(today.getDate())}</span>{todayLabel}</p>
                 <h3 className="mb-3 mt-4 text-xs font-bold">Réservations du jour</h3>

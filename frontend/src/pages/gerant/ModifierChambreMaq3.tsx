@@ -86,13 +86,13 @@ export default function ModifierChambreMaq3() {
       preview={preview}
     >
       {loading && (
-        <div className="card p-8 text-center text-sm text-slate-500" role="status">
+        <div className="card bg-base-100 shadow-sm border border-base-300 p-8 text-center text-sm text-slate-500" role="status">
           Chargement de la chambre…
         </div>
       )}
 
       {!loading && (error || !room) && (
-        <div className="card p-8 text-center">
+        <div className="card bg-base-100 shadow-sm border border-base-300 p-8 text-center">
           <p className="text-sm text-red-600" role="alert">
             {error || 'Chambre introuvable.'}
           </p>
