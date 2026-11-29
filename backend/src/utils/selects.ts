@@ -17,8 +17,9 @@ export const CATEGORY_COLUMNS = 'id, title, img, alt, market';
 export const BANNER_COLUMNS = 'id, section, img, alt, link, market, "order", created_at';
 
 // `client_key` est une clé d'idempotence interne : jamais renvoyée au client.
+// `message` n'existe plus : colonne supprimée par 0011_remove_reservation_message.
 export const RESERVATION_COLUMNS =
-  'id, client_name, client_email, client_phone, room_id, room_title, date_debut, date_fin, montant, duree_nombre, duree_unite, message, statut, created_at, responded_at, payment_status, paid_at, refunded_amount, promo_group, remise_percent, montant_base';
+  'id, client_name, client_email, client_phone, room_id, room_title, date_debut, date_fin, montant, duree_nombre, duree_unite, statut, created_at, responded_at, payment_status, paid_at, refunded_amount, promo_group, remise_percent, montant_base';
 
 export const NOTIFICATION_COLUMNS =
   'id, type, room_title, room_id, client_name, client_email, client_phone, message, date, read, reservation_id, gerant_id';
