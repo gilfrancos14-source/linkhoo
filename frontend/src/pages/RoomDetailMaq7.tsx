@@ -11,6 +11,7 @@ import { fetchCategoriesByMarket, type Category } from '../data/categories';
 import { fetchRoomById, type Room } from '../data/rooms';
 import { EQUIPMENT_CATEGORIES } from '../data/equipments';
 import { useHomePath } from '../hooks/useHomePath';
+import { useHostMarket } from '../hooks/useHostMarket';
 import {
   ApiError,
   apiMessages,
@@ -71,6 +72,9 @@ function RoomDetailContent() {
   const { t, i18n } = useTranslation();
   const locale = i18n.language || 'fr';
   const homePath = useHomePath();
+  // Les liens d'authentification suivent le marché détecté par IP, comme le
+  // font déjà « Se connecter » / « S'inscrire » / « Devenir hôte ».
+  const authMarket = useHostMarket().toLowerCase();
   const navigate = useNavigate();
   const { market } = useMarket();
   const { id } = useParams<{ id: string }>();
@@ -245,7 +249,7 @@ function RoomDetailContent() {
       // On garde la chambre visée : après connexion OU inscription, la page
       // d'auth ouvrira directement la conversation avec ce gérant.
       if (room?.id) rememberMessageRoom(market, room.id);
-      navigate(`${homePath}/login`);
+      navigate(`/${authMarket}/login`);
       return;
     }
     if (!room?.id) return;
