@@ -85,7 +85,7 @@ export default function ClientFavoritesPage({
           <p className="text-gray-600 mb-4">Le marché n'est pas défini. Veuillez réessayer ultérieurement.</p>
           <button 
             onClick={() => window.location.reload()} 
-            className="bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700"
+            className="bg-night text-white px-4 py-2 rounded hover:bg-night-800"
           >
             Réessayer
           </button>
@@ -312,11 +312,11 @@ export default function ClientFavoritesPage({
                   transition={{ delay: 0.4 }}
                 >
                   <div className="flex min-w-[170px] flex-1 items-center gap-3 py-1">
-                    <Icon id="pin" className="text-purple-600" />
+                    <Icon id="pin" className="text-night" />
                     <div className="min-w-0 flex-1">
                       <label
                         htmlFor="cdash-destination"
-                        className="block text-[11px] font-semibold text-purple-600"
+                        className="block text-[11px] font-semibold text-night"
                       >
                         Où souhaitez-vous séjourner ?
                       </label>
@@ -331,11 +331,11 @@ export default function ClientFavoritesPage({
                     </div>
                   </div>
                   <div className="flex min-w-[170px] flex-1 items-center gap-3 border-slate-200 py-1 md:border-l md:pl-4">
-                    <Icon id="cal" className="text-purple-600" />
+                    <Icon id="cal" className="text-night" />
                     <div className="min-w-0 flex-1">
                       <label
                         htmlFor="cdash-arrivee"
-                        className="block text-[11px] font-semibold text-purple-600"
+                        className="block text-[11px] font-semibold text-night"
                       >
                         Arrivée
                       </label>
@@ -361,11 +361,11 @@ export default function ClientFavoritesPage({
                     </div>
                   </div>
                   <div className="flex min-w-[170px] flex-1 items-center gap-3 border-slate-200 py-1 md:border-l md:pl-4">
-                    <Icon id="cal" className="text-purple-600" />
+                    <Icon id="cal" className="text-night" />
                     <div className="min-w-0 flex-1">
                       <label
                         htmlFor="cdash-depart"
-                        className="block text-[11px] font-semibold text-purple-600"
+                        className="block text-[11px] font-semibold text-night"
                       >
                         Départ
                       </label>
@@ -391,11 +391,11 @@ export default function ClientFavoritesPage({
                     </div>
                   </div>
                   <div className="flex min-w-[170px] flex-1 items-center gap-3 border-slate-200 py-1 md:border-l md:pl-4">
-                    <Icon id="bed" className="text-purple-600" />
+                    <Icon id="bed" className="text-night" />
                     <div className="min-w-0 flex-1">
                       <label
                         htmlFor="cdash-category"
-                        className="block text-[11px] font-semibold text-purple-600"
+                        className="block text-[11px] font-semibold text-night"
                       >
                         Catégorie
                       </label>
@@ -417,7 +417,7 @@ export default function ClientFavoritesPage({
                   </div>
                   <button
                     type="submit"
-                    className="flex h-11 items-center justify-center gap-2 rounded-lg bg-purple-600 px-9 text-xs font-semibold text-white hover:bg-purple-700"
+                    className="flex h-11 items-center justify-center gap-2 rounded-lg bg-night px-9 text-xs font-semibold text-white hover:bg-night-800"
                   >
                     <Icon id="search" className="h-4 w-4" />Rechercher
                   </button>
@@ -465,7 +465,7 @@ export default function ClientFavoritesPage({
                   >
                     <motion.button
                       type="button"
-                      className={`px-3 py-2 rounded-l-lg ${viewMode === 'grid' ? 'bg-purple-100 text-purple-700' : 'text-slate-600 hover:bg-slate-50'}`}
+                      className={`px-3 py-2 rounded-l-lg ${viewMode === 'grid' ? 'bg-night-100 text-night' : 'text-slate-600 hover:bg-slate-50'}`}
                       onClick={() => setViewMode('grid')}
                       whileHover={{ scale: 1.05 }}
                       whileTap={{ scale: 0.95 }}
@@ -474,7 +474,7 @@ export default function ClientFavoritesPage({
                     </motion.button>
                     <motion.button
                       type="button"
-                      className={`px-3 py-2 rounded-r-lg ${viewMode === 'list' ? 'bg-purple-100 text-purple-700' : 'text-slate-600 hover:bg-slate-50'}`}
+                      className={`px-3 py-2 rounded-r-lg ${viewMode === 'list' ? 'bg-night-100 text-night' : 'text-slate-600 hover:bg-slate-50'}`}
                       onClick={() => setViewMode('list')}
                       whileHover={{ scale: 1.05 }}
                       whileTap={{ scale: 0.95 }}
@@ -492,7 +492,7 @@ export default function ClientFavoritesPage({
                         setSortBy(value as 'recent' | 'price-low' | 'price-high' | 'rating');
                       }
                     }}
-                    className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-night"
                     whileFocus={{ scale: 1.02 }}
                     transition={{ duration: 0.2 }}
                   >
@@ -509,7 +509,7 @@ export default function ClientFavoritesPage({
             {/* Liste des favoris */}
             {loading ? (
               <div className="flex justify-center py-12">
-                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600"></div>
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-night"></div>
               </div>
             ) : error ? (
               <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-center">
@@ -568,7 +568,7 @@ export default function ClientFavoritesPage({
                       <div className="flex items-start justify-between mb-2">
                         <h3 className="text-lg font-semibold text-slate-800 line-clamp-1">{typeof favorite.title === 'string' ? favorite.title : 'Titre non disponible'}</h3>
                         {typeof favorite.price === 'number' && favorite.price && (
-                          <p className="text-lg font-bold text-purple-600">
+                          <p className="text-lg font-bold text-night">
                             {priceWithCurrency(favorite.price, typeof favorite.price_unit === 'string' ? favorite.price_unit : 'FCFA')}
                           </p>
                         )}
@@ -577,12 +577,12 @@ export default function ClientFavoritesPage({
                       <p className="text-sm text-slate-600 mb-3">{typeof favorite.description === 'string' ? favorite.description : 'Description non disponible'}</p>
                       
                       <div className="flex items-center gap-2 text-sm text-slate-600 mb-4">
-                        <Icon id="pin" className="!h-4 !w-4 text-purple-600" />
+                        <Icon id="pin" className="!h-4 !w-4 text-night" />
                         <span>{typeof favorite.quartier === 'string' ? favorite.quartier : cityLabel}</span>
                       </div>
                       
                       <div className="flex flex-wrap gap-2 mb-4">
-                        <span className="text-xs bg-purple-100 text-purple-700 px-2 py-1 rounded-full">
+                        <span className="text-xs bg-night-100 text-night px-2 py-1 rounded-full">
                           {typeof favorite.category === 'string' ? favorite.category : 'Catégorie'}
                         </span>
                       </div>
@@ -591,14 +591,14 @@ export default function ClientFavoritesPage({
                         <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
                           <Link
                             to={`${homePath}/chambre/${typeof favorite.id === 'string' ? favorite.id : ''}`}
-                            className="flex-1 rounded-lg bg-purple-600 px-4 py-2 text-center text-sm font-semibold text-white hover:bg-purple-700 transition-colors"
+                            className="flex-1 rounded-lg bg-night px-4 py-2 text-center text-sm font-semibold text-white hover:bg-night-800 transition-colors"
                           >
                             Voir la chambre
                           </Link>
                         </motion.div>
                         <motion.button
                           type="button"
-                          className="rounded-lg border border-purple-600 px-4 py-2 text-sm font-semibold text-purple-600 hover:bg-purple-50 transition-colors"
+                          className="rounded-lg border border-night px-4 py-2 text-sm font-semibold text-night hover:bg-night-50 transition-colors"
                           whileHover={{ scale: 1.02 }}
                           whileTap={{ scale: 0.98 }}
                         >
@@ -617,10 +617,10 @@ export default function ClientFavoritesPage({
                 variants={fadeInVariants}
               >
                 <motion.div 
-                  className="mx-auto w-24 h-24 rounded-full bg-purple-100 flex items-center justify-center mb-4"
+                  className="mx-auto w-24 h-24 rounded-full bg-night-100 flex items-center justify-center mb-4"
                   variants={scaleInVariants}
                 >
-                  <Icon id="heart" className="f !h-12 !w-12 text-purple-400" />
+                  <Icon id="heart" className="f !h-12 !w-12 text-night-800" />
                 </motion.div>
                 <motion.h3 
                   className="text-xl font-semibold text-slate-800 mb-2"
@@ -642,7 +642,7 @@ export default function ClientFavoritesPage({
                 >
                   <Link
                     to={searchPath}
-                    className="inline-flex items-center gap-2 rounded-lg bg-purple-600 px-6 py-3 text-sm font-semibold text-white hover:bg-purple-700 transition-colors"
+                    className="inline-flex items-center gap-2 rounded-lg bg-night px-6 py-3 text-sm font-semibold text-white hover:bg-night-800 transition-colors"
                   >
                     Explorer les chambres<Icon id="arrow" className="!h-4 !w-4" />
                   </Link>

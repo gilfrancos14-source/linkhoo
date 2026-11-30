@@ -51,7 +51,7 @@ function LocationProbe() {
 function renderBell() {
   return render(
     <MemoryRouter initialEntries={['/ci/gerant']}>
-      <GerantNotifications isQualified />
+      <GerantNotifications />
       <LocationProbe />
       <Routes>
         <Route path="/ci/gerant/reversements" element={<div>Page reversements</div>} />

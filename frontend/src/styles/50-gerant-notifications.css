@@ -15,8 +15,8 @@
 }
 
 .notif-item__icon--message {
-  background: #eef2ff;
-  color: #4f46e5;
+  background: var(--night-100);
+  color: var(--night);
 }
 
 .notif-item__icon--cancel {
@@ -83,8 +83,8 @@
 }
 
 .gerant-notif-toast__icon--message {
-  background: #eef2ff;
-  color: #4f46e5;
+  background: var(--night-100);
+  color: var(--night);
 }
 
 .gerant-notif-toast__icon--cancel {

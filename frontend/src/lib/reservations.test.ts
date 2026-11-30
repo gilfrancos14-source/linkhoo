@@ -144,7 +144,7 @@ describe('canPayReservation', () => {
 });
 
 describe('getReservations', () => {
-  it('transforme les champs snake_case en camelCase', async () => {
+  it('transforme les champs snake_case en camelCase sans exposer le téléphone du client', async () => {
     mocks.list.mockResolvedValue([apiReservation()]);
 
     const [reservation] = await getReservations();
@@ -153,7 +153,6 @@ describe('getReservations', () => {
       id: 'res-1',
       clientName: 'Aya Koffi',
       clientEmail: 'aya@mail.ci',
-      clientPhone: '+225 01 02 03 04',
       roomId: 'room-1',
       roomTitle: 'Suite vue mer',
       dateDebut: '2030-06-01',
@@ -172,6 +171,7 @@ describe('getReservations', () => {
       paymentStatus: undefined,
       paidAt: null,
       payment: null,
+      refundedAmount: undefined,
     });
   });
 

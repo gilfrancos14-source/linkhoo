@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   apiAdmin,
@@ -176,7 +176,9 @@ export default function SuperAdminLayout() {
       <aside className="sidebar">
         <div className="sidebar__header">
           <div className="sidebar__brand">
-            <img className="sidebar-logo" src="/logo.jpg" alt="Logo Linkhoo" />
+            <Link to={marketSlug ? `/${marketSlug}` : '/'} aria-label="Linkhoo — retour à l'accueil">
+              <img className="sidebar-logo" src="/logo.jpg" alt="Logo Linkhoo" />
+            </Link>
           </div>
           <button className="sidebar__close-mobile" onClick={() => setMobileOpen(false)} aria-label="Fermer le menu">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>

@@ -647,7 +647,7 @@ export default function VerificationStaticSection({ gerantPath }: VerificationSt
             : { label: 'À compléter', className: 'bg-[#EDF1F8] text-[#8393B0]' };
 
   return (
-    <div className="verif-maq gerant-studio flex min-h-screen">
+    <div className="verif-maq flex min-h-screen">
       <svg aria-hidden="true" className="absolute h-0 w-0 overflow-hidden">
         <defs>
           <g id="portrait">

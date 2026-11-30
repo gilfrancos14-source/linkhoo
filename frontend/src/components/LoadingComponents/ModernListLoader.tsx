@@ -27,13 +27,13 @@ export const ModernListLoader: React.FC<ModernListLoaderProps> = ({
           className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden transition-all duration-300 hover:shadow-md"
         >
           {showMedia && (
-            <div className="h-48 w-full bg-gradient-to-r from-blue-50 to-indigo-50 animate-pulse" />
+            <div className="h-48 w-full bg-gradient-to-r from-night-50 to-night-100 animate-pulse" />
           )}
 
           <div className="p-5">
             {showAvatar && (
               <div className="flex items-center space-x-3 mb-4">
-                <div className="h-12 w-12 rounded-full bg-gradient-to-r from-blue-400 to-indigo-500 animate-pulse" />
+                <div className="h-12 w-12 rounded-full bg-gradient-to-r from-night-800 to-night animate-pulse" />
                 <div className="space-y-2">
                   <div className="h-4 w-32 bg-gradient-to-r from-gray-200 to-gray-300 rounded animate-pulse" />
                   <div className="h-3 w-24 bg-gradient-to-r from-gray-200 to-gray-300 rounded animate-pulse" />
@@ -59,7 +59,7 @@ export const ModernListLoader: React.FC<ModernListLoaderProps> = ({
             {showFooter && (
               <div className="flex items-center justify-between pt-3 border-t border-gray-100">
                 <div className="flex space-x-2">
-                  <div className="h-10 w-24 bg-gradient-to-r from-blue-500 to-indigo-500 rounded animate-pulse" />
+                  <div className="h-10 w-24 bg-gradient-to-r from-night-800 to-night rounded animate-pulse" />
                   <div className="h-10 w-24 bg-gradient-to-r from-gray-200 to-gray-300 rounded animate-pulse" />
                 </div>
                 <div className="h-10 w-10 rounded-full bg-gradient-to-r from-gray-200 to-gray-300 animate-pulse" />
@@ -137,13 +137,13 @@ export const ModernCardGridLoader: React.FC<ModernCardGridLoaderProps> = ({
           key={index}
           className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden transition-all duration-300 hover:shadow-md"
         >
-          <div className="h-48 bg-gradient-to-r from-blue-50 to-indigo-50 animate-pulse" />
+          <div className="h-48 bg-gradient-to-r from-night-50 to-night-100 animate-pulse" />
           <div className="p-4">
             <div className="h-6 w-3/4 bg-gradient-to-r from-gray-200 to-gray-300 rounded animate-pulse mb-3" />
             <div className="h-4 w-full bg-gradient-to-r from-gray-200 to-gray-300 rounded animate-pulse mb-2" />
             <div className="h-4 w-5/6 bg-gradient-to-r from-gray-200 to-gray-300 rounded animate-pulse mb-4" />
             <div className="flex justify-between items-center">
-              <div className="h-10 w-24 bg-gradient-to-r from-blue-500 to-indigo-500 rounded animate-pulse" />
+              <div className="h-10 w-24 bg-gradient-to-r from-night-800 to-night rounded animate-pulse" />
               <div className="h-10 w-10 rounded-full bg-gradient-to-r from-gray-200 to-gray-300 animate-pulse" />
             </div>
           </div>

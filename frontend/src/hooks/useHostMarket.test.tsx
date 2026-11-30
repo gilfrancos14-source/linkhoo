@@ -54,11 +54,13 @@ describe('useHostMarket', () => {
     expect(screen.getByTestId('market')).toHaveTextContent('CI');
   });
 
-  it("respecte le marché de l'URL sans appeler la détection", () => {
-    renderAt('/sn/recherche');
+  it('détecte par IP même depuis une page de marché (/ci)', async () => {
+    mocks.detect.mockResolvedValue({ market: 'BJ', countryCode: 'BJ' });
 
-    expect(screen.getByTestId('market')).toHaveTextContent('SN');
-    expect(mocks.detect).not.toHaveBeenCalled();
+    renderAt('/ci/recherche');
+
+    await waitFor(() => expect(screen.getByTestId('market')).toHaveTextContent('BJ'));
+    expect(mocks.detect).toHaveBeenCalledTimes(1);
   });
 
   it('ignore un code marché inconnu renvoyé par l’API', async () => {

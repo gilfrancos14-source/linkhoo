@@ -61,7 +61,7 @@
 
 /* ---------- Bandeau promo ---------- */
 .ab-topbar {
-  background: linear-gradient(to right, var(--ab-navy-dark), var(--ab-navy) 55%, var(--ab-brand-dark));
+  background: linear-gradient(90deg, var(--ab-navy-dark), var(--ab-navy), var(--ab-navy-light));
   color: #fff;
   font-size: 12px;
 }

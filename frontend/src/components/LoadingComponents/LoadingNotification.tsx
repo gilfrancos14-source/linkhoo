@@ -103,7 +103,7 @@ export const LoadingProgressBar: React.FC<LoadingProgressBarProps> = ({
       )}
       <div className="relative h-2 bg-gray-200 rounded-full overflow-hidden">
         <div
-          className="absolute top-0 left-0 h-full bg-gradient-to-r from-blue-500 to-indigo-500 transition-all duration-500 ease-out"
+          className="absolute top-0 left-0 h-full bg-gradient-to-r from-night-800 to-night transition-all duration-500 ease-out"
           style={{ width: `${clamped}%` }}
         />
       </div>

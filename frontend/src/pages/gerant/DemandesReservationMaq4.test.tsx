@@ -151,6 +151,8 @@ describe('DemandesReservationMaq4', () => {
     expect(await screen.findAllByText('Aïcha Diallo')).toHaveLength(2);
     expect(screen.getAllByText(/Appartement lumineux/).length).toBeGreaterThan(0);
     expect(screen.getByText('225 000 FCFA')).toBeInTheDocument();
+    // Le numéro du client reste masqué au gérant, même si l'API l'envoie.
+    expect(screen.queryByText('+225 01 01 01 01')).toBeNull();
     expect(screen.getByRole('button', { name: /Toutes/ })).toHaveAttribute(
       'aria-pressed',
       'true',
@@ -166,17 +168,13 @@ describe('DemandesReservationMaq4', () => {
     );
   });
 
-  it('explique l\'accès réservé aux gérants vérifiés', async () => {
-    mocks.getReservations.mockRejectedValue(
-      Object.assign(new Error('Réservations gérées par l\'administrateur'), { status: 403 }),
-    );
+  it('affiche un message d’erreur générique si la liste échoue', async () => {
+    mocks.getReservations.mockRejectedValue(new Error('réseau coupé'));
 
     renderPage();
 
     expect(
-      await screen.findByText(
-        'Les réservations sont visibles uniquement pour les gérants vérifiés.',
-      ),
+      await screen.findByText('Impossible de charger les demandes de réservation.'),
     ).toBeInTheDocument();
     expect(screen.queryByText('Aucune demande de réservation pour le moment.')).not.toBeInTheDocument();
   });

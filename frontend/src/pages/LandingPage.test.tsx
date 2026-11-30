@@ -143,6 +143,16 @@ describe('LandingPage — maquette accueil', () => {
     ).toHaveAttribute('href', '/sn/inscription/gerant');
   });
 
+  it('rend le logo du pied de page cliquable vers l’accueil', () => {
+    renderLanding();
+
+    expect(
+      within(screen.getByRole('contentinfo')).getByRole('link', {
+        name: "Linkhoo — retour à l'accueil",
+      }),
+    ).toHaveAttribute('href', '/');
+  });
+
   it("n'aucun pays sélectionné par défaut", () => {
     renderLanding();
 

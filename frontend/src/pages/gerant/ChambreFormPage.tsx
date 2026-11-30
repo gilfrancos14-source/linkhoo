@@ -62,7 +62,7 @@ export default function ChambreFormPage({
       : '—';
 
   return (
-    <div className={`gerant-maq3 gerant-studio bg-[#f5f6fa] text-dash-navy antialiased${themeClass}`}>
+    <div className={`gerant-maq3 bg-[#f5f8fc] text-dash-navy antialiased${themeClass}`}>
       <svg className="absolute h-0 w-0" aria-hidden="true">
         <symbol id="home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10M10 20v-5h4v5" /></symbol>
         <symbol id="bed" viewBox="0 0 24 24"><path d="M3 20V5M3 16h18v4M21 16v-4a3 3 0 0 0-3-3h-7v7" /><circle cx="7" cy="11" r="1.5" /></symbol>
@@ -110,7 +110,7 @@ export default function ChambreFormPage({
               <Icon id="bell" className="i h-6 w-6" />
               {chrome.messagesUnread > 0 && <span className="absolute right-0.5 top-0 grid h-4 w-4 place-items-center rounded-full bg-dash-brand text-[10px] font-bold text-white">{chrome.messagesUnread}</span>}
             </button>
-            <div className="card bg-base-100 shadow-sm border border-base-300 flex items-center gap-3 py-2 pl-2 pr-4">
+            <div className="card flex items-center gap-3 py-2 pl-2 pr-4">
               <span className="avatar h-10 w-10 text-xs">{chrome.initials}</span>
               <div className="hidden text-xs sm:block"><p className="font-semibold">{chrome.displayName}</p><p className="text-slate-400">Gérant</p></div>
               <GerantLogoutButton className="ml-1" />
@@ -126,7 +126,7 @@ export default function ChambreFormPage({
               {children}
             </div>
 
-            <aside className="card bg-base-100 shadow-sm border border-base-300 p-5">
+            <aside className="card p-5">
               <h2 className="dash-page-head mb-4">Aperçu de votre chambre</h2>
 
               <div className="relative h-52 overflow-hidden rounded-xl bg-slate-100">
@@ -202,7 +202,7 @@ export default function ChambreFormPage({
             </aside>
           </div>
 
-          <section className="card bg-base-100 shadow-sm border border-base-300 mt-5 flex flex-col gap-5 p-5 md:flex-row md:items-center md:gap-0">
+          <section className="card mt-5 flex flex-col gap-5 p-5 md:flex-row md:items-center md:gap-0">
             <div className="promise"><span><Icon id="okdoc" /></span><div><b>Votre annonce en ligne en quelques minutes</b><small>Simple, rapide et sécurisé.</small></div></div>
             <div className="hidden h-12 w-px bg-slate-200 md:mx-6 md:block"></div>
             <div className="promise"><span><Icon id="shield" /></span><div><b>Une équipe à votre écoute</b><small>En cas de besoin, nous sommes là pour vous.</small></div></div>

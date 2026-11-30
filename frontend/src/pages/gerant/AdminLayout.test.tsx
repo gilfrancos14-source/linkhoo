@@ -213,14 +213,18 @@ describe('structure de la barre latérale', () => {
     );
   });
 
-  it('masque le lien Réservations tant que le gérant n’est pas vérifié', async () => {
+  it('affiche le lien Réservations même pour un gérant non vérifié', async () => {
     renderLayout();
 
-    // Laisse le gérant se charger : le lien doit rester absent ensuite.
     expect(await screen.findByText('Gérant immobilier')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Réservations' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Demandes' })).toBeNull();
-    expect(mocks.getMe).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('link', { name: 'Réservations' })).toHaveAttribute(
+      'href',
+      '/ci/gerant/reservations',
+    );
+    expect(screen.getByRole('link', { name: 'Demandes' })).toHaveAttribute(
+      'href',
+      '/ci/gerant/reservations/demandes',
+    );
   });
 
   it('affiche Réservations pour un gérant vérifié, sans premium requis', async () => {
@@ -501,13 +505,13 @@ describe('notifications', () => {
 });
 
 describe('vérification d’une réservation depuis la cloche', () => {
-  it('ne propose pas « Vérifier » à un gérant non vérifié', async () => {
+  it('propose « Vérifier » même à un gérant non vérifié', async () => {
     mocks.getNotifications.mockResolvedValue([makeNotif()]);
 
     renderLayout();
     await openNotifications();
 
-    expect(screen.queryByRole('button', { name: 'Vérifier' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Vérifier' })).toBeInTheDocument();
   });
 
   it('affiche l’état de chargement puis le résultat « Disponible »', async () => {

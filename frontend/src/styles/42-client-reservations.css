@@ -126,10 +126,11 @@
     @apply fill-blue-500;
   }
   .res-maq .st.done {
-    @apply bg-[#efe8fb] text-purple-700;
+    background: var(--night-100);
+    color: var(--night);
   }
   .res-maq .st.done svg {
-    @apply fill-purple-500;
+    fill: var(--night);
   }
   .res-maq .st.wait {
     @apply bg-[#fff4e0] text-amber-700;

@@ -3051,7 +3051,7 @@
 .quick-action__icon--blue { background: var(--sky-100); color: var(--sky-600); }
 .quick-action__icon--green { background: var(--admin-success-bg); color: var(--admin-success); }
 .quick-action__icon--amber { background: var(--admin-warn-bg); color: var(--admin-warn); }
-.quick-action__icon--purple { background: #EDE9FE; color: #7C3AED; }
+.quick-action__icon--navy { background: var(--night-100); color: var(--night); }
 
 /* État vide */
 .admin-empty {

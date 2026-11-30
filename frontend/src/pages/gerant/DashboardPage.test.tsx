@@ -288,18 +288,14 @@ describe('DashboardPage', () => {
     ).toHaveAttribute('href', '/ci/gerant/reservations/demandes');
   });
 
-  it('continue d\'afficher les chambres quand les réservations sont réservées aux gérants vérifiés', async () => {
-    mocks.getReservations.mockRejectedValue(
-      Object.assign(new Error('Réservations gérées par l\'administrateur'), { status: 403 }),
-    );
+  it('continue d\'afficher les chambres quand la liste des réservations échoue', async () => {
+    mocks.getReservations.mockRejectedValue(new Error('réseau coupé'));
 
     renderDashboard();
 
     expect(await screen.findByText('Appartement lumineux avec vue sur la lagune')).toBeInTheDocument();
     expect(
-      await screen.findByText(
-        'Les réservations sont visibles uniquement pour les gérants vérifiés.',
-      ),
+      await screen.findByText('Impossible de charger les demandes de réservation.'),
     ).toBeInTheDocument();
     expect(screen.queryByText('Impossible de charger vos chambres.')).not.toBeInTheDocument();
   });

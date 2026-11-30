@@ -49,7 +49,7 @@
 }
 
 .room-detail-maq7 .m7-hero__action:hover {
-  color: #6d3fd9;
+  color: var(--night-800);
 }
 
 .room-detail-maq7 .m7-hero__action--saved svg {

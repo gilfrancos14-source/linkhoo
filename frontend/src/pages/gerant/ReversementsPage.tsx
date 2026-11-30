@@ -284,7 +284,7 @@ export default function ReversementsPage() {
 
   if (loading) {
     return (
-      <div className="gerant-studio flex min-h-screen">
+      <div className="flex min-h-screen">
         <GerantSidebar />
         <div className="min-w-0 flex-1">
           <div className="admin-page">

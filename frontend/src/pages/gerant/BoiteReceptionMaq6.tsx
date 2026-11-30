@@ -274,7 +274,7 @@ export default function BoiteReceptionMaq6() {
   const roomTitle = room?.title ?? selected?.room?.title ?? 'Chambre';
 
   return (
-    <div className={`gerant-maq6 gerant-studio min-h-screen bg-[#f5f6fa] font-sans text-[#1E2A44] antialiased${themeClass}`}>
+    <div className={`gerant-maq6 min-h-screen bg-[#F7F9FC] font-sans text-[#1E2A44] antialiased${themeClass}`}>
       <svg className="hidden" aria-hidden="true">
         <symbol id="home" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M9 22V12h6v10" /></symbol>
         <symbol id="bed" viewBox="0 0 24 24"><path d="M2 20v-9a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v9M2 16h20M6 9V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3" /></symbol>

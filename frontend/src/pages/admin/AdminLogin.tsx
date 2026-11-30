@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { apiAdmin, setAdminToken } from '../../lib/adminApi';
 import { marketSlugFromPath } from '../../contexts/MarketContext';
 import { marketBySlug } from '../../config/markets';
@@ -64,7 +64,9 @@ export default function AdminLogin() {
 
       <div className="admin-login__right">
         <div className="admin-login__form-wrapper">
-          <img src="/logo.jpg" alt="Linkhoo" className="admin-login__mobile-logo" width="140" />
+          <Link to={marketSlug ? `/${marketSlug}` : '/'} aria-label="Linkhoo — retour à l'accueil">
+            <img src="/logo.jpg" alt="Linkhoo" className="admin-login__mobile-logo" width="140" />
+          </Link>
           <div className="admin-login__form-header">
             <h2>Bienvenue</h2>
             <p>Connectez-vous pour accéder au tableau de bord</p>

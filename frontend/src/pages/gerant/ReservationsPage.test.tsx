@@ -149,7 +149,7 @@ afterEach(() => {
 
 describe('ReservationsPage', () => {
   it("affiche l'état de chargement avant la réponse de l'API", () => {
-    mocks.getMe.mockImplementation(() => new Promise<GerantData>(() => {}));
+    mocks.getReservations.mockImplementation(() => new Promise(() => {}));
 
     renderReservations();
 
@@ -160,16 +160,13 @@ describe('ReservationsPage', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
-  it('redirige vers le tableau de bord d’un gérant non vérifié', async () => {
+  it('affiche les réservations d’un gérant non vérifié', async () => {
     mocks.getMe.mockResolvedValue(makeGerant({ is_verified: false }));
 
     renderReservations();
 
-    expect(
-      await screen.findByText('Tableau de bord gérant'),
-    ).toBeInTheDocument();
-    expect(mocks.getReservations).not.toHaveBeenCalled();
-    expect(mocks.getMe).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+    expect(mocks.getReservations).toHaveBeenCalledTimes(1);
   });
 
   it('affiche les réservations même quand le premium est expiré', async () => {
@@ -192,36 +189,26 @@ describe('ReservationsPage', () => {
     expect(mocks.getReservations).toHaveBeenCalledTimes(1);
   });
 
-  it('respecte le marché BJ pour la redirection', async () => {
-    mocks.getMe.mockResolvedValue(makeGerant({ is_verified: false }));
-
+  it('affiche les réservations sur le marché BJ pour un gérant non vérifié', async () => {
     renderReservations('/bj/gerant/reservations');
 
-    expect(
-      await screen.findByText('Tableau de bord gérant BJ'),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('table')).toBeInTheDocument();
   });
 
-  it('bascule en accès refusé sur une erreur 403 de la liste', async () => {
+  it('affiche le message d’erreur sur un 403 de la liste', async () => {
     mocks.getReservations.mockRejectedValue(new Error('403 Forbidden'));
 
     renderReservations();
 
-    expect(
-      await screen.findByText('Tableau de bord gérant'),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('403 Forbidden');
   });
 
-  it('bascule en accès refusé sur un refus « gérées par l’administrateur »', async () => {
-    mocks.getReservations.mockRejectedValue(
-      new Error("Réservations gérées par l'administrateur"),
-    );
+  it('affiche le message d’erreur si la liste est refusée', async () => {
+    mocks.getReservations.mockRejectedValue(new Error('Accès refusé'));
 
     renderReservations();
 
-    expect(
-      await screen.findByText('Tableau de bord gérant'),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Accès refusé');
   });
 
   it('affiche un message d’échec quand la liste échoue pour une autre raison', async () => {

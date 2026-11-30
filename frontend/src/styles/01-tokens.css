@@ -50,10 +50,16 @@
   --sky-900: #1e3a5f;
   --admin-card: #ffffff;
 
-  /* Accent du site : violet par défaut (pages sans marché), remplacé par la
+  /* Bleu nuit : textes sur fond clair (--night) et surfaces claires (--night-100). */
+  --night: #0e1433;
+  --night-800: #1c2a5a;
+  --night-100: #e9eef8;
+  --night-50: #f4f7fc;
+
+  /* Accent du site : bleu nuit par défaut (pages sans marché), remplacé par la
      couleur dominante du drapeau dès qu'un segment de marché est présent. */
-  --market-accent: #6d3fd9;
-  --market-accent-dark: #5b3fd6;
+  --market-accent: #0e1433;
+  --market-accent-dark: #1c2a5a;
   --market-accent-light: color-mix(in srgb, var(--market-accent) 55%, white);
   --market-accent-soft: color-mix(in srgb, var(--market-accent) 15%, transparent);
 }

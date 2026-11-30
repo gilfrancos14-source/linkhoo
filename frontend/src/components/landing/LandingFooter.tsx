@@ -1,10 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import Icon from './icons';
 import PWAControlPanel from '../PWAControlPanel';
 import { useHomePath } from '../../hooks/useHomePath';
 import { useHostMarket } from '../../hooks/useHostMarket';
-import { useMarket } from '../../contexts/MarketContext';
+import { isRootPath, useMarket } from '../../contexts/MarketContext';
 import { ApiError, apiNewsletter } from '../../lib/api';
 import { isValidEmail } from '../../utils/validators';
 import { useTranslation } from 'react-i18next';
@@ -22,6 +22,9 @@ const SOCIALS = [
 export default function LandingFooter() {
   const { t, i18n } = useTranslation();
   const homePath = useHomePath();
+  const { pathname } = useLocation();
+  // Sur la landing racine, l'accueil est '/' ; sur un marché, c'est /ci, /bj…
+  const brandPath = isRootPath(pathname) ? '/' : homePath;
   // Liens de compte : marché de l'URL si on est sur /bj, /sn…, sinon pays
   // détecté du visiteur sur l'accueil (au lieu du /ci en dur).
   const hostHomePath = `/${useHostMarket().toLowerCase()}`;
@@ -81,12 +84,12 @@ export default function LandingFooter() {
       <div className="acc-container acc-footer__inner">
         <div className="acc-footer__grid">
           <div className="acc-footer__brand">
-            <div className="acc-footer__logo">
+            <Link to={brandPath} className="acc-footer__logo" aria-label={t('footer.aria.logo')}>
               <span className="acc-footer__mark">
                 <Icon name="house" size={20} />
               </span>
               <span className="acc-footer__name">Linkhoo</span>
-            </div>
+            </Link>
             <p className="acc-footer__desc">
               {t('footer.landing.platformDescription')}
             </p>

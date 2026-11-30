@@ -488,9 +488,9 @@
   color: #16a34a;
 }
 
-.cdash-kpi__icon--violet {
-  background: #eef2ff;
-  color: #6366f1;
+.cdash-kpi__icon--navy {
+  background: var(--night-100);
+  color: var(--night);
 }
 
 .cdash-kpi__value {
@@ -1840,7 +1840,7 @@
    utilitaires Tailwind : ils restent ainsi visibles même si le fichier n'est
    pas couvert par le `content` de la config Tailwind. */
 .cdash-maq .favorites-hero {
-  background-image: linear-gradient(90deg, #9333ea 0%, #ec4899 50%, #f43f5e 100%);
+  background-image: linear-gradient(90deg, #0e1433 0%, #1c2a5a 55%, #2d4b7a 100%);
   color: #fff;
 }
 

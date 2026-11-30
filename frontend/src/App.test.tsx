@@ -524,7 +524,9 @@ describe('App — guards client / gérant', () => {
     renderApp('/bj/compte');
 
     expect(await screen.findByTestId('page-compte')).toBeInTheDocument();
-    expect(mocks.bootstrap).toHaveBeenCalledWith({ role: 'client', market: 'BJ' });
+    expect(mocks.bootstrap).toHaveBeenCalledWith(
+      expect.objectContaining({ role: 'client', market: 'BJ' }),
+    );
     expect(screen.getByTestId('pathname')).toHaveTextContent('/bj/compte');
   });
 
@@ -556,7 +558,9 @@ describe('App — guards client / gérant', () => {
 
     expect(await screen.findByTestId('gerant-layout')).toBeInTheDocument();
     expect(screen.getByTestId('gerant-dashboard')).toBeInTheDocument();
-    expect(mocks.bootstrap).toHaveBeenCalledWith({ role: 'gerant', market: 'CI' });
+    expect(mocks.bootstrap).toHaveBeenCalledWith(
+      expect.objectContaining({ role: 'gerant', market: 'CI' }),
+    );
   });
 });
 

@@ -132,8 +132,6 @@ interface VerifyState {
 }
 
 interface GerantNotificationsProps {
-  /** Affiche « Vérifier » sur les demandes quand le gérant est vérifié. */
-  isQualified?: boolean;
   /** `topbar` (chrome admin) ou `dashboard` (en-tête de la maquette maq1). */
   variant?: 'topbar' | 'dashboard';
   /** Classes du conteneur, pour le positionnement (ex. `ml-auto`). */
@@ -149,7 +147,6 @@ interface GerantNotificationsProps {
  * la modale, donc un comportement identique sur les deux écrans.
  */
 export default function GerantNotifications({
-  isQualified = false,
   variant = 'topbar',
   className = '',
 }: GerantNotificationsProps) {
@@ -349,7 +346,7 @@ export default function GerantNotifications({
                 notifications.map((notif) => {
                   const meta = NOTIF_META[notif.type];
                   const canVerify =
-                    isQualified && notif.type === 'reservation' && Boolean(notif.reservationId) && !notif.read;
+                    notif.type === 'reservation' && Boolean(notif.reservationId) && !notif.read;
                   return (
                     <div
                       key={notif.id}

@@ -13,7 +13,6 @@ import { clearSessionCaches } from '../../lib/pwaCleanup';
 import '../../styles/18-admin.css';
 import '../../styles/33-gerant-blank.css';
 import '../../styles/gerant-dark.css';
-import '../../styles/60-gerant-studio.css';
 import GerantThemeToggle from '../../components/gerant/GerantThemeToggle';
 
 const clerkKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
@@ -29,18 +28,6 @@ export default function AdminLayout() {
   const { isDark } = useGerantTheme();
   const gerantPath = `${homePath}/gerant`;
   const themeClass = isDark ? 'gerant-dark' : '';
-
-  // Thème daisyUI appliqué à l'espace gérant : mêmes tokens navy/orange/noir
-  // sur tous les composants (btn, input, table, badge, card, stats…).
-  useEffect(() => {
-    const root = document.documentElement;
-    const previous = root.getAttribute('data-theme');
-    root.setAttribute('data-theme', isDark ? 'linkhoo-dark' : 'linkhoo');
-    return () => {
-      if (previous === null) root.removeAttribute('data-theme');
-      else root.setAttribute('data-theme', previous);
-    };
-  }, [isDark]);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('gerant-sidebar') === 'true');
   const [mobileOpen, setMobileOpen] = useState(false);
   const [messagesUnread, setMessagesUnread] = useState(0);
@@ -150,7 +137,7 @@ export default function AdminLayout() {
   return (
     <GerantThemeProvider>
       <GerantSessionProvider value={handleSignOut}>
-        <div className={`admin gerant-studio ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''} ${isBlankPage ? 'admin--blank' : ''} ${isMaqSidebarPage ? 'admin--maq-sidebar' : ''} ${themeClass}`}>
+        <div className={`admin ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''} ${isBlankPage ? 'admin--blank' : ''} ${isMaqSidebarPage ? 'admin--maq-sidebar' : ''} ${themeClass}`}>
         {mobileOpen && <div className="sidebar-backdrop" onClick={() => setMobileOpen(false)} />}
       <aside className="sidebar">
         <div className="sidebar__header">

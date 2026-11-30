@@ -11,7 +11,8 @@ export interface Reservation {
   id: string;
   clientName: string;
   clientEmail: string;
-  clientPhone: string;
+  /** Jamais renvoyé par l'API gérant : le numéro du client reste masqué. */
+  clientPhone?: string;
   roomId: string;
   roomTitle: string;
   dateDebut: string;
@@ -87,7 +88,6 @@ function mapReservation(d: ReservationData): Reservation {
     id: d.id,
     clientName: d.client_name,
     clientEmail: d.client_email,
-    clientPhone: d.client_phone,
     roomId: d.room_id,
     roomTitle: d.room_title,
     dateDebut: d.date_debut,
@@ -121,7 +121,7 @@ export async function addReservation(data: Omit<Reservation, 'id' | 'createdAt' 
   const payload = {
     client_name: data.clientName,
     client_email: data.clientEmail,
-    client_phone: data.clientPhone,
+    client_phone: data.clientPhone ?? '',
     room_id: data.roomId,
     room_title: data.roomTitle,
     date_debut: data.dateDebut,

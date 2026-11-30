@@ -342,9 +342,9 @@ html:has(.gerant-maq5)::before {
 }
 
 :where(.gerant-maq5) .b-other {
-  border-color: #e0d5fc;
-  background: #ede9fe;
-  color: #7c3aed;
+  border-color: #c9d6ea;
+  background: var(--night-100);
+  color: var(--night);
 }
 
 :where(.gerant-maq5) .tile {

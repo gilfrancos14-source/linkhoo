@@ -288,7 +288,7 @@ export default function PremiumPage() {
   };
 
   return (
-    <div className={`gerant-maq1 premium-maq gerant-studio min-h-screen bg-[#f5f6fa] text-[#0b1b3f] antialiased${themeClass}`}>
+    <div className={`gerant-maq1 premium-maq min-h-screen bg-[#f5f8fc] text-[#0b1b3f] antialiased${themeClass}`}>
       <div className="flex min-h-screen">
         {/* ============ SIDEBAR ============ */}
         {mobileOpen && <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={closeMobile} />}
@@ -322,7 +322,7 @@ export default function PremiumPage() {
                 </span>
               )}
             </button>
-            <div className="card bg-base-100 shadow-sm border border-base-300 flex items-center gap-3 py-2 pl-2 pr-4">
+            <div className="card flex items-center gap-3 py-2 pl-2 pr-4">
               <span className="avatar h-10 w-10 text-xs">{chrome.initials}</span>
               <div className="hidden text-xs sm:block">
                 <p className="font-semibold">{chrome.displayName}</p>

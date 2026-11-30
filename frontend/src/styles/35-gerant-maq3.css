@@ -471,7 +471,7 @@ html:has(.gerant-maq3)::before {
   height: 100%;
   padding: 18px;
   text-align: center;
-  background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
+  background: linear-gradient(135deg, #f8fafc 0%, var(--night-100) 100%);
 }
 
 .preview-empty__icon {

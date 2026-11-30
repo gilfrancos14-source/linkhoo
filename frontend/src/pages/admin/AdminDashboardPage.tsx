@@ -365,10 +365,10 @@ export default function AdminDashboardPage() {
         </div>
 
         {/* KPI 3 : Revenu total */}
-        <div className="dash-kpi-card dash-kpi-card--accent-violet">
+        <div className="dash-kpi-card dash-kpi-card--accent-navy">
           <div className="dash-kpi-card__head">
             <span className="dash-kpi-card__label">Revenu total</span>
-            <div className="dash-kpi-card__icon-box dash-kpi-card__icon-box--violet">
+            <div className="dash-kpi-card__icon-box dash-kpi-card__icon-box--navy">
               <Wallet size={20} />
             </div>
           </div>
@@ -376,7 +376,7 @@ export default function AdminDashboardPage() {
             <div className="dash-kpi-card__value" style={{ fontSize: '24px' }}>
               {priceWithCurrency(stats?.reservations?.totalRevenue || 0)}
             </div>
-            <div style={{ fontSize: '11px', color: '#7c3aed', fontWeight: 600, marginTop: '2px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+            <div style={{ fontSize: '11px', color: 'var(--night)', fontWeight: 600, marginTop: '2px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
               <TrendingUp size={12} /> Volume d'affaires global
             </div>
           </div>

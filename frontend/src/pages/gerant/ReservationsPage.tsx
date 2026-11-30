@@ -1,9 +1,6 @@
 import { useState, useEffect } from 'react';
-import { Navigate } from 'react-router-dom';
-import { useHomePath } from '../../hooks/useHomePath';
 import { getReservations, updateReservationStatut, checkDateConflict, statutLabels, paymentLabels, paymentColors, type Reservation } from '../../lib/reservations';
 import { addClientNotification } from '../../lib/notifications';
-import { apiGerants, type GerantData } from '../../lib/api';
 import { priceWithCurrency } from '../../lib/roomDisplay';
 import { formatDate } from '../../lib/formatDate';
 import GerantSidebar from '../../components/gerant/GerantSidebar';
@@ -18,51 +15,28 @@ interface VerifyState {
 }
 
 export default function ReservationsPage() {
-  const homePath = useHomePath();
-  const gerantPath = `${homePath}/gerant`;
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterStatut, setFilterStatut] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [verify, setVerify] = useState<VerifyState | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
-  const [gerant, setGerant] = useState<GerantData | null>(null);
-  const [accessDenied, setAccessDenied] = useState(false);
   const [loadError, setLoadError] = useState('');
   const itemsPerPage = 8;
 
-  const isQualified = !!gerant?.is_verified;
-
   const loadData = async () => {
     try {
-      const me = await apiGerants.getMe();
-      setGerant(me);
-      if (!me?.is_verified) {
-        setAccessDenied(true);
-        setLoading(false);
-        return;
-      }
       const data = await getReservations();
       setReservations(data);
     } catch (err) {
-      const message = err instanceof Error ? err.message : '';
-      if (message.includes("gérées par l'administrateur") || message.includes('403')) {
-        setAccessDenied(true);
-      } else {
-        // Hors refus d'accès, on n'avale pas l'échec : la page resterait
-        // vide sans explication.
-        setLoadError(message || 'Impossible de charger vos réservations.');
-      }
+      // La page resterait vide sans explication : on affiche toujours l'erreur.
+      setLoadError(err instanceof Error ? err.message : 'Impossible de charger vos réservations.');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => { loadData(); }, []);
-
-  if (accessDenied || (!loading && !isQualified && gerant !== null)) {
-    return <Navigate to={gerantPath} replace />;
-  }
 
   const filtered = reservations.filter((r) => {
     const matchSearch = r.roomTitle.toLowerCase().includes(search.toLowerCase());

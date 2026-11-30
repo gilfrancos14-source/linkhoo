@@ -339,8 +339,8 @@
   border-left: 4px solid #10b981;
 }
 
-.dash-kpi-card--accent-violet {
-  border-left: 4px solid #8b5cf6;
+.dash-kpi-card--accent-navy {
+  border-left: 4px solid var(--night);
 }
 
 .dash-kpi-card--accent-amber {
@@ -387,9 +387,9 @@
   color: #16a34a;
 }
 
-.dash-kpi-card__icon-box--violet {
-  background: #f5f3ff;
-  color: #7c3aed;
+.dash-kpi-card__icon-box--navy {
+  background: var(--night-100);
+  color: var(--night);
 }
 
 .dash-kpi-card__icon-box--amber {
