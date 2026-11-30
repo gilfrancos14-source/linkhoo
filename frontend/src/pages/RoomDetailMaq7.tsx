@@ -11,7 +11,14 @@ import { fetchCategoriesByMarket, type Category } from '../data/categories';
 import { fetchRoomById, type Room } from '../data/rooms';
 import { EQUIPMENT_CATEGORIES } from '../data/equipments';
 import { useHomePath } from '../hooks/useHomePath';
-import { apiMessages, apiReviews, type ReviewScores, type RoomReviewsResponse } from '../lib/api';
+import {
+  ApiError,
+  apiMessages,
+  apiReviews,
+  setAuthTokenGetter,
+  type ReviewScores,
+  type RoomReviewsResponse,
+} from '../lib/api';
 import { formatPrice } from '../lib/roomDisplay';
 import { promoTotals } from '../lib/promo';
 import { addReservation } from '../lib/reservations';
@@ -67,8 +74,15 @@ function RoomDetailContent() {
   const navigate = useNavigate();
   const { market } = useMarket();
   const { id } = useParams<{ id: string }>();
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn, getToken } = useAuth();
   const favorites = useFavorites();
+
+  // La fiche est une page publique : contrairement aux espaces guarded, aucun
+  // autre composant ne fournit le jeton à la couche API. Sans ça, le bouton
+  // « contacter l'hôte » partait sans Authorization et échouait en 401.
+  useEffect(() => {
+    setAuthTokenGetter(() => getToken());
+  }, [getToken]);
 
   const [room, setRoom] = useState<Room | null>(null);
   const [category, setCategory] = useState<Category | null>(null);
@@ -240,8 +254,13 @@ function RoomDetailContent() {
     try {
       const conversation = await apiMessages.getOrCreateConversation(room.id);
       navigate(`${homePath}/messages/${conversation.id}`);
-    } catch {
-      setMessageError(t('roomDetailSection6.contactError'));
+    } catch (err) {
+      // 403 = compte gérant connecté : la messagerie « client » lui est fermée.
+      setMessageError(
+        err instanceof ApiError && err.status === 403
+          ? t('roomDetailSection6.contactForbidden')
+          : t('roomDetailSection6.contactError'),
+      );
     } finally {
       setMessageLoading(false);
     }

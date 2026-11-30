@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import { MarketProvider } from '../contexts/MarketContext';
 import { fetchRoomById } from '../data/rooms';
+import { ApiError, setAuthTokenGetter } from '../lib/api';
 import RoomDetailMaq7 from './RoomDetailMaq7';
 
 const mocks = vi.hoisted(() => ({
@@ -19,6 +20,16 @@ vi.mock('@clerk/clerk-react', () => ({
 }));
 
 vi.mock('../lib/api', () => ({
+  ApiError: class ApiError extends Error {
+    status: number;
+    detail: unknown;
+    constructor(message: string, status: number, detail: unknown) {
+      super(message);
+      this.status = status;
+      this.detail = detail;
+    }
+  },
+  setAuthTokenGetter: vi.fn(),
   apiDiscover: { market: vi.fn(async () => ({ market: null })) },
   apiReviews: {
     listByRoom: vi.fn(async () => ({
@@ -256,6 +267,17 @@ describe('RoomDetailMaq7 — première section', () => {
 
     await waitFor(() => expect(screen.getByTestId('conversation-id')).toHaveTextContent('conv-1'));
     expect(mocks.getOrCreateConversation).toHaveBeenCalledWith('r1');
+    expect(setAuthTokenGetter).toHaveBeenCalled();
+  });
+
+  it('explique le refus quand le compte connecté est un gérant', async () => {
+    mocks.getOrCreateConversation.mockRejectedValueOnce(
+      new ApiError('Accès réservé aux comptes client', 403, { role: 'client' }),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: "Envoyer un message à l'hôte" }));
+
+    expect(await screen.findByText(/compte gérant/)).toBeInTheDocument();
   });
 
   it('renvoie un visiteur non connecté vers la connexion client', async () => {

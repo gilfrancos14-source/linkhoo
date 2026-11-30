@@ -837,6 +837,7 @@
     "responseSlow": "Responde en unas horas",
     "contact": "Enviar un mensaje al anfitrión",
     "contactError": "No se pudo abrir la conversación con el anfitrión. Inténtalo de nuevo.",
+    "contactForbidden": "Has iniciado sesión con una cuenta de anfitrión. Usa una cuenta de huésped para escribir al anfitrión.",
     "languages": "Idiomas hablados: {{languages}}",
     "langFrench": "francés",
     "langEnglish": "inglés",

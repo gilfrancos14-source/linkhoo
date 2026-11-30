@@ -837,6 +837,7 @@
     "responseSlow": "Répond en quelques heures",
     "contact": "Envoyer un message à l'hôte",
     "contactError": "Impossible d'ouvrir la conversation avec l'hôte. Réessayez.",
+    "contactForbidden": "Vous êtes connecté avec un compte gérant. Utilisez un compte client pour contacter l'hôte.",
     "languages": "Langues parlées : {{languages}}",
     "langFrench": "Français",
     "langEnglish": "Anglais",

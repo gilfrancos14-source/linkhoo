@@ -837,6 +837,7 @@
     "responseSlow": "Responds within a few hours",
     "contact": "Message the host",
     "contactError": "Could not open the conversation with the host. Please try again.",
+    "contactForbidden": "You're signed in with a host account. Use a guest account to message the host.",
     "languages": "Languages spoken: {{languages}}",
     "langFrench": "French",
     "langEnglish": "English",
