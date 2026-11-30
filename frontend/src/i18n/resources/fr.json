@@ -746,6 +746,39 @@
     "night": "nuit",
     "nights": "nuits"
   },
+  "roomGallery": {
+    "title": "Galerie Photo",
+    "back": "Retour à la chambre",
+    "eyebrow": "Galerie photos",
+    "count": "{{count}} photos",
+    "all": "Toutes les photos",
+    "empty": "Aucune photo disponible pour cette chambre.",
+    "open": "Ouvrir la photo {{index}}",
+    "close": "Fermer",
+    "previous": "Photo précédente",
+    "next": "Photo suivante",
+    "of": "{{current}} / {{total}}",
+    "types": {
+      "chambre": "Chambre",
+      "salon": "Salon",
+      "douche": "Douche",
+      "cuisine": "Cuisine",
+      "cour": "Cour",
+      "other": "Autres photos"
+    }
+  },
+  "apartments": {
+    "title": "Appartements disponibles",
+    "subtitle": "Découvrez les appartements disponibles, classés par marché.",
+    "count": "{{count}} appartement(s)",
+    "empty": "Aucun appartement disponible pour le moment."
+  },
+  "hotels": {
+    "title": "Hôtels disponibles",
+    "subtitle": "Découvrez les hôtels disponibles, classés par marché.",
+    "count": "{{count}} hôtel(s)",
+    "empty": "Aucun hôtel disponible pour le moment."
+  },
   "roomDetailSection2": {
     "aria": "Points forts et réservation",
     "favouriteBadge": "Coup de cœur voyageurs",

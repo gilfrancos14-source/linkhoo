@@ -1,23 +1,12 @@
 import type { Room } from '../../../data/rooms';
+import {
+  ROOM_IMAGE_LABELS,
+  ROOM_IMAGE_LABEL_TEXT,
+  type RoomImageLabel,
+} from '../../../config/roomImages';
 
-/** Types de pièces que le gérant peut associer à une photo. */
-export const ROOM_IMAGE_LABELS = [
-  'chambre',
-  'salon',
-  'douche',
-  'cuisine',
-  'cour',
-] as const;
-
-export type RoomImageLabel = (typeof ROOM_IMAGE_LABELS)[number];
-
-export const ROOM_IMAGE_LABEL_TEXT: Record<RoomImageLabel, string> = {
-  chambre: 'Chambre',
-  salon: 'Salon',
-  douche: 'Douche',
-  cuisine: 'Cuisine',
-  cour: 'Cour',
-};
+export { ROOM_IMAGE_LABELS, ROOM_IMAGE_LABEL_TEXT };
+export type { RoomImageLabel };
 
 export interface PhotoItem {
   /** Fichier choisi par le gérant (absent pour une photo déjà en ligne). */

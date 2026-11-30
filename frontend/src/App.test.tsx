@@ -623,6 +623,13 @@ describe('App — lazy, chrome et résilience', () => {
     expect(screen.queryByText('Chargement...')).not.toBeInTheDocument();
   });
 
+  it('affiche la navigation et le pied de page sur la galerie photos', async () => {
+    renderApp('/ci/chambre/42/photos');
+
+    expect(await screen.findByRole('banner')).toBeInTheDocument();
+    expect(screen.getByRole('contentinfo')).toBeInTheDocument();
+  });
+
   it("capture l'erreur d'une page qui plante et propose de réessayer", async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     mocks.throwOnSearch = true;

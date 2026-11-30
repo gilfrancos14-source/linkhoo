@@ -135,6 +135,7 @@ function renderPage() {
       <MarketProvider>
         <Routes>
           <Route path="/:market/chambre/:id" element={<RoomDetailMaq7 />} />
+          <Route path="/:market/chambre/:id/photos" element={<div>Galerie photos</div>} />
           <Route path="/:market/login" element={<div>Connexion client</div>} />
           <Route path="/:market/messages/:conversationId" element={<ConversationProbe />} />
         </Routes>
@@ -185,6 +186,13 @@ describe('RoomDetailMaq7 — première section', () => {
     expect(screen.getByText(/Aucun montant ne vous sera débité/)).toBeInTheDocument();
     expect(screen.getByRole('banner')).toBeInTheDocument();
     expect(screen.getByRole('contentinfo')).toBeInTheDocument();
+  });
+
+  it('ouvre la galerie classée par type depuis le bouton photos', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /Afficher toutes les photos/ }));
+
+    expect(await screen.findByText('Galerie photos')).toBeInTheDocument();
   });
 
   it('rend le logo du pied de page cliquable vers l’accueil du marché', async () => {

@@ -157,7 +157,7 @@ html[data-market] .landing {
 /* L'en-tête reste en place pendant que les sections défilent dessous. Les
    ancres internes tiennent compte de sa hauteur pour ne pas passer dessous. */
 #ou-louer {
-  scroll-margin-top: 73px;
+  scroll-margin-top: 84px;
 }
 
 .acc-header__inner {
@@ -165,7 +165,7 @@ html[data-market] .landing {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 73px;
+  height: 84px;
 }
 
 .acc-brand {
@@ -1294,6 +1294,29 @@ html[data-market] .landing {
 }
 
 /* ---------- Responsive ---------- */
+/* Sur mobile, seuls « Appartement » et « Hôtel » restent dans la barre ;
+   les autres liens sont accessibles via le menu hamburger. */
+@media (max-width: 767px) {
+  .acc-nav {
+    display: flex;
+    position: static;
+    align-items: center;
+    gap: 12px;
+    margin-left: 0;
+    padding-right: 0;
+    font-size: 12px;
+    transform: none;
+  }
+
+  .acc-nav__link:not(.acc-nav__link--mobile) {
+    display: none;
+  }
+
+  .acc-nav__link {
+    white-space: nowrap;
+  }
+}
+
 @media (min-width: 640px) {
   .acc-offline__retry {
     display: flex;

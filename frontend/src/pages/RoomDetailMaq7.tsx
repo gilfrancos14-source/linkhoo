@@ -436,7 +436,7 @@ function RoomDetailContent() {
               <button
                 type="button"
                 className="m7-hero__all-photos"
-                onClick={() => setCur(0)}
+                onClick={() => navigate(`${homePath}/chambre/${id}/photos`)}
               >
                 <Icon name="layoutGrid" size={15} />
                 {t('roomDetailHero.allPhotos', { count: photos.length })}

@@ -746,6 +746,39 @@
     "night": "night",
     "nights": "nights"
   },
+  "roomGallery": {
+    "title": "Photo gallery",
+    "back": "Back to the room",
+    "eyebrow": "Photo gallery",
+    "count": "{{count}} photos",
+    "all": "All photos",
+    "empty": "No photos available for this room.",
+    "open": "Open photo {{index}}",
+    "close": "Close",
+    "previous": "Previous photo",
+    "next": "Next photo",
+    "of": "{{current}} / {{total}}",
+    "types": {
+      "chambre": "Bedroom",
+      "salon": "Living room",
+      "douche": "Bathroom",
+      "cuisine": "Kitchen",
+      "cour": "Courtyard",
+      "other": "Other photos"
+    }
+  },
+  "apartments": {
+    "title": "Available apartments",
+    "subtitle": "Browse available apartments, grouped by market.",
+    "count": "{{count}} apartment(s)",
+    "empty": "No apartments available right now."
+  },
+  "hotels": {
+    "title": "Available hotels",
+    "subtitle": "Browse available hotels, grouped by market.",
+    "count": "{{count}} hotel(s)",
+    "empty": "No hotels available right now."
+  },
   "roomDetailSection2": {
     "aria": "Highlights and booking",
     "favouriteBadge": "Travelers’ favourite",

@@ -25,6 +25,9 @@ const PolitiqueConfidentialite = lazy(() => import('./pages/PolitiqueConfidentia
 const AProposPage = lazy(() => import('./pages/AProposPage'));
 const ContactPage = lazy(() => import('./pages/ContactPage'));
 const RoomDetailMaq7 = lazy(() => import('./pages/RoomDetailMaq7'));
+const RoomGalleryPage = lazy(() => import('./pages/RoomGalleryPage'));
+const ApartmentsPage = lazy(() => import('./pages/ApartmentsPage'));
+const HotelsPage = lazy(() => import('./pages/HotelsPage'));
 const SearchResultsPage = lazy(() => import('./pages/SearchResultsPage'));
 const ClientReservationPage = lazy(() => import('./pages/ClientReservationPage'));
 const ReservationPaymentPage = lazy(() => import('./pages/ReservationPaymentPage'));
@@ -142,8 +145,8 @@ function MarketContent() {
   const isLegalPage =
     /\/mentions-legales(\/|$)/.test(pathname) ||
     /\/politique-de-confidentialite(\/|$)/.test(pathname);
-  // La fiche chambre reproduit la maquette HabiCI : elle embarque son propre
-  // en-tête, son pied de page et sa navigation mobile.
+  // La fiche chambre et la galerie embarquent elles-mêmes leur en-tête et
+  // leur pied de page (ceux de l'accueil du marché pour la galerie).
   const isRoomDetail = /\/chambre(\/|$)/.test(pathname);
   // Retour de checkout : page autonome de confirmation, sans chrome du site.
   const isPaymentReturn = /\/reservation\/paiement(\/|$)/.test(pathname);
@@ -169,6 +172,7 @@ function MarketContent() {
         <Route path="/a-propos" element={<Navigate to="/a-propos" replace />} />
         <Route path="/contact" element={<Navigate to="/contact" replace />} />
         <Route path="/chambre/:id" element={<RoomDetailMaq7 />} />
+        <Route path="/chambre/:id/photos" element={<RoomGalleryPage />} />
         <Route path="/recherche" element={<SearchResultsPage />} />
         <Route path="/suivi-reservation" element={<ClientReservationPage />} />
         <Route path="/reservation/paiement/:token?" element={<ReservationPaymentPage />} />
@@ -282,6 +286,8 @@ function AppRoutes() {
             <Route path="/" element={<RootRedirect />} />
             <Route path="/a-propos" element={<AProposPage />} />
             <Route path="/contact" element={<ContactPage />} />
+            <Route path="/appartements" element={<ApartmentsPage />} />
+            <Route path="/hotels" element={<HotelsPage />} />
             <Route path="/i18n-test" element={<I18nTestPage />} />
             <Route path="/chambre/:id" element={<LegacyRoomRedirect />} />
             {adminSectionRoutes}

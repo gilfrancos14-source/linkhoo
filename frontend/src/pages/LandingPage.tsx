@@ -3,6 +3,7 @@ import LandingBackToTop from '../components/landing/LandingBackToTop';
 import LandingCountries from '../components/landing/LandingCountries';
 import LandingFooter from '../components/landing/LandingFooter';
 import LandingHeader from '../components/landing/LandingHeader';
+import { LANDING_NAV_ITEMS } from '../hooks/useLandingNavItems';
 import LandingHero from '../components/landing/LandingHero';
 import LandingLocalRooms from '../components/landing/LandingLocalRooms';
 import LandingReviews from '../components/landing/LandingReviews';
@@ -18,15 +19,17 @@ export default function LandingPage() {
   const [country, setCountry] = useState<Country | null>(null);
   // En revanche, « Devenir hôte » part du marché détecté (IP du visiteur).
   const hostMarket = useHostMarket();
+  const marketSlug = hostMarket.toLowerCase();
 
   return (
     <div className="landing">
       <LandingTopBar />
       <LandingHeader
+        items={LANDING_NAV_ITEMS}
         showActions={false}
         showSearch={false}
         showMenu
-        hostLink={`/${hostMarket.toLowerCase()}/inscription/gerant`}
+        hostLink={`/${marketSlug}/inscription/gerant`}
       />
       <main>
         <LandingHero country={country} onCountryChange={setCountry} />

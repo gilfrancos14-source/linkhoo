@@ -10,6 +10,8 @@ export interface HeaderItem {
   readonly labelKey?: string;
   readonly href: string;
   readonly active?: boolean;
+  /** Liens conservés dans la barre même sur mobile (les autres vont au menu). */
+  readonly mobile?: boolean;
 }
 
 export interface HeaderAccount {
@@ -89,7 +91,9 @@ export default function LandingHeader({
   }));
 
   const navLink = (item: HeaderItem) =>
-    `acc-nav__link${item.active ? ' acc-nav__link--active' : ''}`;
+    `acc-nav__link${item.active ? ' acc-nav__link--active' : ''}${
+      item.mobile ? ' acc-nav__link--mobile' : ''
+    }`;
 
   return (
     <header className="acc-header">

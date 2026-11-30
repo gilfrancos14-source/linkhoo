@@ -94,6 +94,14 @@ describe('LandingPage — maquette accueil', () => {
     ).not.toBeInTheDocument();
     expect(screen.getAllByText('Linkhoo').length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: 'Accueil' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: 'Appartement' })[0]).toHaveAttribute(
+      'href',
+      '/appartements',
+    );
+    expect(screen.getAllByRole('link', { name: 'Hôtel' })[0]).toHaveAttribute(
+      'href',
+      '/hotels',
+    );
     expect(screen.getAllByRole('link', { name: 'À propos' }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: 'Contact' }).length).toBeGreaterThan(0);
     expect(
