@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useAuth } from '@clerk/clerk-react';
 import Icon from '../components/landing/icons';
 import LandingFooter from '../components/landing/LandingFooter';
 import LandingHeader from '../components/landing/LandingHeader';
@@ -10,7 +11,7 @@ import { fetchCategoriesByMarket, type Category } from '../data/categories';
 import { fetchRoomById, type Room } from '../data/rooms';
 import { EQUIPMENT_CATEGORIES } from '../data/equipments';
 import { useHomePath } from '../hooks/useHomePath';
-import { apiReviews, type ReviewScores, type RoomReviewsResponse } from '../lib/api';
+import { apiMessages, apiReviews, type ReviewScores, type RoomReviewsResponse } from '../lib/api';
 import { formatPrice } from '../lib/roomDisplay';
 import { promoTotals } from '../lib/promo';
 import { addReservation } from '../lib/reservations';
@@ -62,8 +63,10 @@ function RoomDetailContent() {
   const { t, i18n } = useTranslation();
   const locale = i18n.language || 'fr';
   const homePath = useHomePath();
+  const navigate = useNavigate();
   const { market } = useMarket();
   const { id } = useParams<{ id: string }>();
+  const { isLoaded, isSignedIn } = useAuth();
   const favorites = useFavorites();
 
   const [room, setRoom] = useState<Room | null>(null);
@@ -81,6 +84,8 @@ function RoomDetailContent() {
     telephone: '',
   });
   const [bookingNotice, setBookingNotice] = useState('');
+  const [messageLoading, setMessageLoading] = useState(false);
+  const [messageError, setMessageError] = useState('');
   const [submittingBooking, setSubmittingBooking] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
   const [reported, setReported] = useState(false);
@@ -214,6 +219,28 @@ function RoomDetailContent() {
   const clearDates = () => {
     setArrivee('');
     setDepart('');
+  };
+
+  // « Envoyer un message à l'hôte » : on ouvre (ou récupère) la conversation
+  // liée à cette chambre avant d'entrer dans la messagerie, pour que le fil
+  // et le contexte de l'annonce soient déjà chargés à l'arrivée.
+  const contactHost = async () => {
+    if (!isLoaded || messageLoading) return;
+    if (!isSignedIn) {
+      navigate(`${homePath}/login`);
+      return;
+    }
+    if (!room?.id) return;
+    setMessageLoading(true);
+    setMessageError('');
+    try {
+      const conversation = await apiMessages.getOrCreateConversation(room.id);
+      navigate(`${homePath}/messages/${conversation.id}`);
+    } catch {
+      setMessageError(t('roomDetailSection6.contactError'));
+    } finally {
+      setMessageLoading(false);
+    }
   };
 
   const rating = reviews?.room_avg ?? null;
@@ -937,9 +964,18 @@ function RoomDetailContent() {
                 </p>
               </div>
 
-              <button type="button" className="m7-host__contact">
+              <button
+                type="button"
+                className="m7-host__contact"
+                onClick={() => void contactHost()}
+                disabled={!isLoaded || messageLoading}
+                aria-busy={messageLoading}
+              >
                 {t('roomDetailSection6.contact')}
               </button>
+              {messageError && (
+                <p className="m7-host__contact-error" role="alert">{messageError}</p>
+              )}
 
               <div className="m7-host__divider" />
 

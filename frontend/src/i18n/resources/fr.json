@@ -836,6 +836,7 @@
     "responseFast": "Répond dans l'heure",
     "responseSlow": "Répond en quelques heures",
     "contact": "Envoyer un message à l'hôte",
+    "contactError": "Impossible d'ouvrir la conversation avec l'hôte. Réessayez.",
     "languages": "Langues parlées : {{languages}}",
     "langFrench": "Français",
     "langEnglish": "Anglais",

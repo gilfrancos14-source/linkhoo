@@ -836,6 +836,7 @@
     "responseFast": "Responde en una hora",
     "responseSlow": "Responde en unas horas",
     "contact": "Enviar un mensaje al anfitrión",
+    "contactError": "No se pudo abrir la conversación con el anfitrión. Inténtalo de nuevo.",
     "languages": "Idiomas hablados: {{languages}}",
     "langFrench": "francés",
     "langEnglish": "inglés",

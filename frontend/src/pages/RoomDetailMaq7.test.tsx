@@ -1,9 +1,22 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import { MarketProvider } from '../contexts/MarketContext';
 import { fetchRoomById } from '../data/rooms';
 import RoomDetailMaq7 from './RoomDetailMaq7';
+
+const mocks = vi.hoisted(() => ({
+  isSignedIn: { value: true },
+  getOrCreateConversation: vi.fn(),
+}));
+
+vi.mock('@clerk/clerk-react', () => ({
+  useAuth: () => ({
+    isLoaded: true,
+    isSignedIn: mocks.isSignedIn.value,
+    getToken: async () => 'token',
+  }),
+}));
 
 vi.mock('../lib/api', () => ({
   apiDiscover: { market: vi.fn(async () => ({ market: null })) },
@@ -36,6 +49,7 @@ vi.mock('../lib/api', () => ({
     })),
   },
   apiNewsletter: { subscribe: vi.fn() },
+  apiMessages: { getOrCreateConversation: mocks.getOrCreateConversation },
   cachedGet: vi.fn().mockResolvedValue([]),
   request: vi.fn().mockResolvedValue({}),
 }));
@@ -90,7 +104,18 @@ vi.mock('../data/categories', () => ({
   ]),
 }));
 
+beforeEach(() => {
+  mocks.isSignedIn.value = true;
+  mocks.getOrCreateConversation.mockReset();
+  mocks.getOrCreateConversation.mockResolvedValue({ id: 'conv-1' });
+});
+
 afterEach(() => cleanup());
+
+function ConversationProbe() {
+  const { conversationId } = useParams<{ conversationId: string }>();
+  return <div data-testid="conversation-id">{conversationId}</div>;
+}
 
 function renderPage() {
   return render(
@@ -98,6 +123,8 @@ function renderPage() {
       <MarketProvider>
         <Routes>
           <Route path="/:market/chambre/:id" element={<RoomDetailMaq7 />} />
+          <Route path="/:market/login" element={<div>Connexion client</div>} />
+          <Route path="/:market/messages/:conversationId" element={<ConversationProbe />} />
         </Routes>
       </MarketProvider>
     </MemoryRouter>,
@@ -220,6 +247,23 @@ describe('RoomDetailMaq7 — première section', () => {
     expect(await host.findByText('Langues parlées : Anglais et Français')).toBeInTheDocument();
     expect(host.getByRole('button', { name: "Envoyer un message à l'hôte" })).toBeInTheDocument();
     expect(host.getByText(/Afin de protéger votre paiement/)).toBeInTheDocument();
+  });
+
+  it('ouvre la conversation avec le gérant avant d’entrer dans la messagerie', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: "Envoyer un message à l'hôte" }));
+
+    await waitFor(() => expect(screen.getByTestId('conversation-id')).toHaveTextContent('conv-1'));
+    expect(mocks.getOrCreateConversation).toHaveBeenCalledWith('r1');
+  });
+
+  it('renvoie un visiteur non connecté vers la connexion client', async () => {
+    mocks.isSignedIn.value = false;
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: "Envoyer un message à l'hôte" }));
+
+    expect(await screen.findByText('Connexion client')).toBeInTheDocument();
+    expect(mocks.getOrCreateConversation).not.toHaveBeenCalled();
   });
 
   it('permet de parcourir les mois du calendrier', async () => {
