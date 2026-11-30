@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { MarketProvider } from '../contexts/MarketContext';
+import { fetchRoomById } from '../data/rooms';
 import RoomDetailMaq7 from './RoomDetailMaq7';
 
 vi.mock('../lib/api', () => ({
@@ -146,6 +147,29 @@ describe('RoomDetailMaq7 — première section', () => {
     expect(screen.getByRole('contentinfo')).toBeInTheDocument();
   });
 
+  it('rend le logo du pied de page cliquable vers l’accueil du marché', async () => {
+    renderPage();
+
+    await screen.findByRole('heading', { name: 'Suite vue mer' });
+    expect(
+      within(screen.getByRole('contentinfo')).getByRole('link', {
+        name: "Linkhoo — retour à l'accueil",
+      }),
+    ).toHaveAttribute('href', '/ci');
+  });
+
+  it('affiche une unité de prix traduite quand la chambre n’en a pas en base', async () => {
+    const room = await fetchRoomById('r1');
+    vi.mocked(fetchRoomById).mockResolvedValueOnce({ ...room, priceUnit: '' });
+
+    const { container } = renderPage();
+
+    await screen.findByRole('heading', { name: 'Suite vue mer' });
+    const price = container.querySelector('.m7-book__price')?.textContent ?? '';
+    expect(price).toContain('/ nuit');
+    expect(price).not.toContain('roomDetailHero.night');
+  });
+
   it('affiche le calendrier et synchronise les dates avec le formulaire', async () => {
     renderPage();
 
@@ -170,6 +194,8 @@ describe('RoomDetailMaq7 — première section', () => {
     const rating = within(container.querySelector('.m7-rating')!);
 
     expect(await rating.findByText('4,85')).toBeInTheDocument();
+    // Les couronnes de laurier autour de la note ont été retirées.
+    expect(container.querySelector('.m7-rating__laurel')).toBeNull();
     expect(rating.getByText('Coup de cœur voyageurs')).toBeInTheDocument();
     expect(rating.getByText(/Ce logement fait partie des Coup de cœur voyageurs/)).toBeInTheDocument();
     for (const label of ['Évaluation globale', 'Propreté', 'Précision', 'Arrivée', 'Communication', 'Emplacement', 'Qualité-prix']) {
