@@ -819,8 +819,7 @@
     "readMore": "Lire la suite",
     "readLess": "Lire moins",
     "showAll": "Afficher les {{count}} commentaires",
-    "showLess": "Masquer les commentaires",
-    "howItWorks": "Fonctionnement des commentaires"
+    "showLess": "Masquer les commentaires"
   },
   "roomDetailSection6": {
     "aria": "Présentation de l'hôte",

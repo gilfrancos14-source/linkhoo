@@ -878,9 +878,6 @@ function RoomDetailContent() {
                     })}
               </button>
             )}
-            <button type="button" className="m7-reviews__how">
-              {t('roomDetailReviews.howItWorks')}
-            </button>
           </div>
         </section>
 

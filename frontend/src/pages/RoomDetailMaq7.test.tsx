@@ -141,6 +141,7 @@ describe('RoomDetailMaq7 — première section', () => {
     expect(
       await screen.findByRole('button', { name: /Afficher les 13 commentaires/ }),
     ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Fonctionnement des commentaires/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Réserver' })).toBeInTheDocument();
     expect(screen.getByText(/Aucun montant ne vous sera débité/)).toBeInTheDocument();
     expect(screen.getByRole('banner')).toBeInTheDocument();
