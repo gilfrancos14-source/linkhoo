@@ -16,6 +16,7 @@ import { formatPrice } from '../lib/roomDisplay';
 import { promoTotals } from '../lib/promo';
 import { addReservation } from '../lib/reservations';
 import { newClientKey } from '../lib/offlineQueue';
+import { rememberMessageRoom } from '../lib/messageIntent';
 import { MAQUETTE_NAV_ITEMS } from '../maquette/nav';
 import '../styles/40-room-detail-maq7.css';
 import '../styles/15-room-detail.css';
@@ -227,6 +228,9 @@ function RoomDetailContent() {
   const contactHost = async () => {
     if (!isLoaded || messageLoading) return;
     if (!isSignedIn) {
+      // On garde la chambre visée : après connexion OU inscription, la page
+      // d'auth ouvrira directement la conversation avec ce gérant.
+      if (room?.id) rememberMessageRoom(market, room.id);
       navigate(`${homePath}/login`);
       return;
     }

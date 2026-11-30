@@ -1,6 +1,9 @@
+import { useEffect } from 'react';
 import { SignIn, useAuth } from '@clerk/clerk-react';
 import { motion } from 'framer-motion';
-import { useParams, Navigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
+import { apiMessages, setAuthTokenGetter } from '../lib/api';
+import { takeMessageRoom } from '../lib/messageIntent';
 import SplitAuthLayout, {
   clerkFormAppearance,
   type AuthBenefit,
@@ -33,7 +36,42 @@ const benefits: AuthBenefit[] = [
 export default function ClientLogin() {
   const { market } = useParams<{ market: string }>();
   const currentMarket = (market ?? 'ci').toLowerCase();
-  const { isLoaded, isSignedIn } = useAuth();
+  const navigate = useNavigate();
+  const { isLoaded, isSignedIn, getToken } = useAuth();
+
+  useEffect(() => {
+    setAuthTokenGetter(() => getToken());
+  }, [getToken]);
+
+  // Après une connexion réussie, on honore l'intention « écrire au gérant »
+  // enregistrée depuis la fiche chambre : création de la conversation puis
+  // entrée directe dans la messagerie.
+  useEffect(() => {
+    if (!clerkConfigured || !isLoaded || !isSignedIn) return;
+
+    let cancelled = false;
+    const intent = takeMessageRoom();
+
+    const go = async () => {
+      if (intent && intent.market.toLowerCase() === currentMarket) {
+        try {
+          const conversation = await apiMessages.getOrCreateConversation(intent.roomId);
+          if (!cancelled) {
+            navigate(`/${currentMarket}/messages/${conversation.id}`, { replace: true });
+          }
+          return;
+        } catch {
+          // Conversation impossible : on retombe sur l'espace client.
+        }
+      }
+      if (!cancelled) navigate(`/${currentMarket}/compte`, { replace: true });
+    };
+
+    void go();
+    return () => {
+      cancelled = true;
+    };
+  }, [clerkConfigured, isLoaded, isSignedIn, currentMarket, navigate]);
 
   if (!clerkConfigured) {
     return (
@@ -45,7 +83,12 @@ export default function ClientLogin() {
   }
 
   if (isLoaded && isSignedIn) {
-    return <Navigate to={`/${currentMarket}/compte`} replace />;
+    return (
+      <div className="auth-loading" role="status">
+        <div className="auth-loading__spinner" />
+        <p>Ouverture de votre espace...</p>
+      </div>
+    );
   }
 
   return (

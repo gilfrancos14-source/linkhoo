@@ -4,7 +4,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ComponentType } from 'react';
-import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigationType, useParams } from 'react-router-dom';
 import RegisterRolePage from './RegisterRolePage';
 
 type AuthRole = 'client' | 'gerant';
@@ -58,6 +58,7 @@ const mocks = vi.hoisted(() => {
     getToken: vi.fn<() => Promise<string | null>>(),
     bootstrap: vi.fn<(args: { role: AuthRole; market?: MarketCode }) => Promise<BootstrapResult>>(),
     setAuthTokenGetter: vi.fn<(getter: () => Promise<string | null>) => void>(),
+    getOrCreateConversation: vi.fn(),
     request: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
     cachedGet: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
   };
@@ -92,6 +93,7 @@ vi.mock('@clerk/clerk-react', () => ({
 // depuis ce fichier de test.
 vi.mock('../lib/api', () => ({
   apiAuth: { bootstrap: mocks.bootstrap },
+  apiMessages: { getOrCreateConversation: mocks.getOrCreateConversation },
   setAuthTokenGetter: mocks.setAuthTokenGetter,
   request: mocks.request,
   cachedGet: mocks.cachedGet,
@@ -107,6 +109,11 @@ function LocationProbe() {
 function NavigationProbe() {
   const navigationType = useNavigationType();
   return <span data-testid="nav-type">{navigationType}</span>;
+}
+
+function ConversationProbe() {
+  const { conversationId } = useParams<{ conversationId: string }>();
+  return <span data-testid="conversation-id">{conversationId}</span>;
 }
 
 interface HostProps {
@@ -133,6 +140,7 @@ function Host({ entry, Page = RegisterRolePage, showPage = true }: HostProps) {
         <Route path="/inscription/client/*" element={page} />
         <Route path="/inscription/gerant/*" element={page} />
         <Route path="/:market/gerant" element={<div data-testid="gerant-home">Espace gérant</div>} />
+        <Route path="/:market/messages/:conversationId" element={<ConversationProbe />} />
         <Route path="/:market" element={<div data-testid="home">Accueil du marché</div>} />
         <Route path="/" element={<div data-testid="root-home">Accueil racine</div>} />
       </Routes>
@@ -160,6 +168,7 @@ beforeEach(() => {
   mocks.isSignedIn = false;
   mocks.getToken.mockResolvedValue('session-token');
   mocks.bootstrap.mockResolvedValue({ role: 'client', profile_role: null, clerk_role: null });
+  mocks.getOrCreateConversation.mockResolvedValue({ id: 'conv-7' });
   mocks.request.mockRejectedValue(new Error('réseau interdit dans les tests'));
   mocks.cachedGet.mockRejectedValue(new Error('réseau interdit dans les tests'));
 });
@@ -455,6 +464,23 @@ describe('RegisterRolePage — bootstrap d’un utilisateur connecté', () => {
       expect.objectContaining({ role: 'client', market: 'CI' }),
     );
     expect(screen.getByTestId('pathname')).toHaveTextContent(/^\/ci$/);
+  });
+
+  it('ouvre la conversation après inscription quand un message était attendu', async () => {
+    mocks.isSignedIn = true;
+    sessionStorage.setItem(
+      'linkhoo:pending-message-room',
+      JSON.stringify({ market: 'CI', roomId: 'r1' }),
+    );
+
+    renderPage('/ci/inscription/client');
+
+    await waitFor(() =>
+      expect(screen.getByTestId('pathname')).toHaveTextContent('/ci/messages/conv-7'),
+    );
+    expect(screen.getByTestId('conversation-id')).toHaveTextContent('conv-7');
+    expect(mocks.getOrCreateConversation).toHaveBeenCalledWith('r1');
+    expect(sessionStorage.getItem('linkhoo:pending-message-room')).toBeNull();
   });
 
   it('bootstrap le rôle gérant du marché bj puis ouvre son espace', async () => {

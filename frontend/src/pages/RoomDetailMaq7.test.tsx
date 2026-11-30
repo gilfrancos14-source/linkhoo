@@ -105,6 +105,7 @@ vi.mock('../data/categories', () => ({
 }));
 
 beforeEach(() => {
+  sessionStorage.clear();
   mocks.isSignedIn.value = true;
   mocks.getOrCreateConversation.mockReset();
   mocks.getOrCreateConversation.mockResolvedValue({ id: 'conv-1' });
@@ -263,6 +264,9 @@ describe('RoomDetailMaq7 — première section', () => {
     fireEvent.click(await screen.findByRole('button', { name: "Envoyer un message à l'hôte" }));
 
     expect(await screen.findByText('Connexion client')).toBeInTheDocument();
+    expect(sessionStorage.getItem('linkhoo:pending-message-room')).toBe(
+      JSON.stringify({ market: 'CI', roomId: 'r1' }),
+    );
     expect(mocks.getOrCreateConversation).not.toHaveBeenCalled();
   });
 

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { SignUp, useAuth } from '@clerk/clerk-react';
-import { apiAuth, setAuthTokenGetter, type AuthRole } from '../lib/api';
+import { apiAuth, apiMessages, setAuthTokenGetter, type AuthRole } from '../lib/api';
+import { takeMessageRoom } from '../lib/messageIntent';
 import { marketBySlug } from '../config/markets';
 import { PHONE_PREFIXES, phoneMatchesMarket } from '../config/phone';
 import '../styles/20-auth.css';
@@ -75,6 +76,19 @@ export default function RegisterRolePage() {
             `Ce compte est déjà enregistré comme ${result.role}. Impossible de l'inscrire comme ${role}.`,
           );
           return;
+        }
+
+        // Inscription client issue de « Envoyer un message à l'hôte » : on
+        // ouvre directement la conversation au lieu de l'accueil du marché.
+        const intent = takeMessageRoom();
+        if (role === 'client' && intent && intent.market.toLowerCase() === currentMarket) {
+          try {
+            const conversation = await apiMessages.getOrCreateConversation(intent.roomId);
+            navigate(`/${currentMarket}/messages/${conversation.id}`, { replace: true });
+            return;
+          } catch {
+            // Conversation impossible : on retombe sur la destination habituelle.
+          }
         }
         navigate(redirectUrl, { replace: true });
       } catch (err) {

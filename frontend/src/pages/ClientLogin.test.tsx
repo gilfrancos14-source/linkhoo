@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import ClientLogin from './ClientLogin';
 
 const mocks = vi.hoisted(() => ({
@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   isSignedIn: false,
   getToken: vi.fn<() => Promise<string | null>>(),
   signOut: vi.fn<() => Promise<void>>(),
+  getOrCreateConversation: vi.fn(),
+  setAuthTokenGetter: vi.fn(),
 }));
 
 interface SignInProps {
@@ -37,9 +39,19 @@ vi.mock('@clerk/clerk-react', () => ({
   SignUp: () => <div data-testid="clerk-signup" />,
 }));
 
+vi.mock('../lib/api', () => ({
+  apiMessages: { getOrCreateConversation: mocks.getOrCreateConversation },
+  setAuthTokenGetter: mocks.setAuthTokenGetter,
+}));
+
 function LocationProbe() {
   const { pathname } = useLocation();
   return <span data-testid="pathname">{pathname}</span>;
+}
+
+function ConversationProbe() {
+  const { conversationId } = useParams();
+  return <span data-testid="conversation-id">{conversationId}</span>;
 }
 
 function renderLogin(entry: string, Page: typeof ClientLogin = ClientLogin) {
@@ -48,6 +60,7 @@ function renderLogin(entry: string, Page: typeof ClientLogin = ClientLogin) {
       <LocationProbe />
       <Routes>
         <Route path="/:market/compte" element={<div>Mon compte</div>} />
+        <Route path="/:market/messages/:conversationId" element={<ConversationProbe />} />
         <Route path="/:market/login/*" element={<Page />} />
         <Route path="/login/*" element={<Page />} />
       </Routes>
@@ -57,8 +70,10 @@ function renderLogin(entry: string, Page: typeof ClientLogin = ClientLogin) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  sessionStorage.clear();
   mocks.isLoaded = true;
   mocks.isSignedIn = false;
+  mocks.getOrCreateConversation.mockResolvedValue({ id: 'conv-9' });
 });
 
 afterEach(() => {
@@ -122,6 +137,21 @@ describe('ClientLogin', () => {
     expect(screen.getByTestId('pathname')).toHaveTextContent('/bj/compte');
     expect(screen.getByText('Mon compte')).toBeInTheDocument();
     expect(screen.queryByTestId('clerk-signin')).not.toBeInTheDocument();
+  });
+
+  it('ouvre directement la conversation après connexion quand un message était attendu', async () => {
+    sessionStorage.setItem(
+      'linkhoo:pending-message-room',
+      JSON.stringify({ market: 'CI', roomId: 'r1' }),
+    );
+    mocks.isSignedIn = true;
+
+    renderLogin('/ci/login');
+
+    await waitFor(() => expect(screen.getByTestId('pathname')).toHaveTextContent('/ci/messages/conv-9'));
+    expect(screen.getByTestId('conversation-id')).toHaveTextContent('conv-9');
+    expect(mocks.getOrCreateConversation).toHaveBeenCalledWith('r1');
+    expect(sessionStorage.getItem('linkhoo:pending-message-room')).toBeNull();
   });
 
   it('affiche le formulaire tant que Clerk n’a pas terminé son chargement', () => {
