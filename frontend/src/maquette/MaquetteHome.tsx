@@ -5,7 +5,6 @@ import CategoriesSection from './CategoriesSection';
 import EscapadesSection from './EscapadesSection';
 import EventsSection from './EventsSection';
 import HeroSection from './HeroSection';
-import PartnerBanners from '../components/landing/PartnerBanners';
 import PopularSection from './PopularSection';
 import PromosSection from './PromosSection';
 import ReviewsSection from './ReviewsSection';
@@ -62,7 +61,6 @@ export default function MaquetteHome({ market, data }: MaquetteHomeProps) {
   return (
     <div className="maquette-home bg-white text-slate-800 font-sans antialiased selection:bg-[color:var(--market-accent)] selection:text-white">
       <HeroSection market={market} />
-      <PartnerBanners />
       <PopularSection market={market} cards={popular} banners={banners.popular} />
       <PromosSection market={market} cards={promos} banners={banners.promos} />
       <CategoriesSection cards={categories} banners={banners.categories} />

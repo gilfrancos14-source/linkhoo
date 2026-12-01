@@ -75,9 +75,7 @@ export default function HeroSection({ market }: HeroSectionProps) {
             {t('hero.subtitle', { countryPhrase })}
           </p>
         </div>
-        <div className="absolute right-6 top-4 hidden lg:flex lg:justify-center w-[320px]">
-          <PartnerBanners market={market} />
-        </div>
+        
         <div className="mt-5" data-purpose="hero-search-tabs">
           <div className="inline-flex rounded-t-xl overflow-hidden shadow-sm">
             <button
@@ -176,6 +174,10 @@ export default function HeroSection({ market }: HeroSectionProps) {
               </button>
             </div>
           </form>
+        </div>
+        
+        <div className="mt-6">
+          <PartnerBanners className="acc-hero__art" />
         </div>
       </div>
     </section>

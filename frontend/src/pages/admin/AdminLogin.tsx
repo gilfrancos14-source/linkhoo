@@ -65,7 +65,7 @@ export default function AdminLogin() {
       <div className="admin-login__right">
         <div className="admin-login__form-wrapper">
           <Link to={marketSlug ? `/${marketSlug}` : '/'} aria-label="Linkehoo — retour à l'accueil">
-            <img src="/logo.jpg" alt="Linkehoo" className="admin-login__mobile-logo" width="140" />
+            <img src="/logo.jpg" alt="Linkehoo" className="admin-login__mobile-logo" width="140" style={{ height: 'auto', width: '180px' }} />
           </Link>
           <div className="admin-login__form-header">
             <h2>Bienvenue</h2>

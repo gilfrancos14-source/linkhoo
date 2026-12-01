@@ -57,7 +57,6 @@ export default function LandingHero({ country, onCountryChange }: LandingHeroPro
   return (
     <section className="acc-hero" id="accueil">
       <div className="acc-container acc-hero__inner">
-        <PartnerBanners className="acc-hero__art hidden lg:block" market={country?.code} />
         <AnimatedSection variants={slideInFromBottomVariants}>
             <div>
               <p className="acc-hero__eyebrow ">
@@ -150,6 +149,10 @@ export default function LandingHero({ country, onCountryChange }: LandingHeroPro
             <Icon name="search" size={24} />
           </button>
         </form>
+      </div>
+      
+      <div className="mt-6">
+        <PartnerBanners className="acc-hero__art" />
       </div>
     </section>
   );

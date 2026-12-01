@@ -49,6 +49,7 @@ export default function BrandLogo({ className = 'sidebar-logo', alt = 'Logo Link
       alt={alt}
       width={759}
       height={373}
+      style={{ height: '90px', width: 'auto' }}
       decoding="async"
       onError={() => setFailed(true)}
     />

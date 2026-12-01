@@ -481,7 +481,7 @@ export default function LaisserAvisPage() {
               <Ic d="m15 18-6-6 6-6" className="w-6 h-6" />
           </div>
             <Link to={homePath} className="flex items-center gap-2">
-              <img src="/logo.jpg" alt="Logo" className="h-10" />
+              <img src="/logo.jpg" alt="Logo" className="h-14" />
             </Link>
           </div>
           <nav className="hidden lg:flex items-center gap-9 text-sm font-medium">

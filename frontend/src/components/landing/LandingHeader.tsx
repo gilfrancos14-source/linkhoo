@@ -105,6 +105,7 @@ export default function LandingHeader({
             alt=""
             width={759}
             height={373}
+            style={{ height: '90px', width: 'auto' }}
             fetchPriority="high"
           />
         </Link>

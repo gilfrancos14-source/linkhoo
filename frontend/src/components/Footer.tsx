@@ -114,7 +114,7 @@ export default function Footer() {
         <div className="site-footer__grid site-footer__grid--4">
           <div className="site-footer__col site-footer__brand">
             <Link to={homePath} className="logo logo--light" aria-label={t('footer.aria.logo')}>
-              <img className="logo__mark logo__img" src="/logo.jpg" alt={t('footer.logo.alt')} width="64" height="64" loading="lazy" />
+              <img className="logo__mark logo__img" src="/logo.jpg" alt={t('footer.logo.alt')} width="64" height="64" style={{ height: '70px', width: 'auto' }} loading="lazy" />
             </Link>
             <p className="site-footer__about">{t('footer.aboutText')}</p>
             <p className="site-footer__email">

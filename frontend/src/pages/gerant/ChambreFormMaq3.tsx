@@ -446,10 +446,6 @@ export default function ChambreFormMaq3({
                   <Icon id="down" />
                 </div>
                 {errors.category && <p className="err">{errors.category}</p>}
-                <p className="hint">
-                  <Icon id="info" />
-                  Les catégories disponibles pour votre marché.
-                </p>
               </div>
 
               <div>
@@ -513,10 +509,6 @@ export default function ChambreFormMaq3({
                   onChange={(event) => update('mapsUrl', event.target.value)}
                 />
                 {errors.mapsUrl && <p className="err">{errors.mapsUrl}</p>}
-                <p className="hint">
-                  <Icon id="info" />
-                  Collez le lien de partage Google Maps de l’appartement pour aider les clients à le trouver.
-                </p>
               </div>
             </div>
 
@@ -538,10 +530,6 @@ export default function ChambreFormMaq3({
                   {form.description.length}/200
                 </span>
               </div>
-              <p className="hint">
-                <Icon id="info" />
-                Pas de numéro de téléphone : les clients vous contactent via la messagerie.
-              </p>
               {errors.description && <p className="err">{errors.description}</p>}
             </div>
 
@@ -655,10 +643,7 @@ export default function ChambreFormMaq3({
                 value={form.conditions}
                 onChange={(event) => update('conditions', event.target.value)}
               />
-              <p className="hint">
-                <Icon id="info" />
-                Pas de numéro de téléphone : les clients vous contactent via la messagerie.
-              </p>
+              
               {errors.conditions && <p className="err">{errors.conditions}</p>}
             </div>
 
@@ -906,11 +891,7 @@ export default function ChambreFormMaq3({
                 onChange={handlePhotos}
               />
 
-              <p className="hint">
-                <Icon id="info" />
-                JPG ou PNG, 2 Mo maximum. Photos intérieures et extérieures uniquement, sans
-                personne visible.
-              </p>
+              
               {(errors.photos || photoError) && (
                 <p className="err">{errors.photos || photoError}</p>
               )}

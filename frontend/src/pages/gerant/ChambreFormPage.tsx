@@ -93,31 +93,13 @@ export default function ChambreFormPage({
       </svg>
 
       <div className="flex min-h-screen">
-        {mobileOpen && <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={closeMobile} />}
-        <div className={`${mobileOpen ? 'fixed inset-y-0 left-0 z-50 lg:static' : 'hidden lg:block'}`}>
-          <GerantSidebar className={mobileOpen ? '!flex' : ''} />
+        {/* Sidebar collée à gauche */}
+        <div className="fixed inset-y-0 left-0 z-50 w-16 bg-white shadow-lg">
+          <GerantSidebar />
         </div>
 
-        <main className="min-w-0 flex-1 px-4 py-4 lg:px-7">
-          <header className="flex items-center gap-4">
-            <MobileMenuButton onOpen={openMobile} />
-            <label className="hidden sm:flex card flex max-w-3xl flex-1 items-center gap-3 px-5 py-3 text-slate-400">
-              <Icon id="search" className="i h-5 w-5" />
-              <input type="search" placeholder="Rechercher une chambre, une catégorie…" className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400" />
-            </label>
-            <GerantThemeToggle />
-            <button type="button" className="relative ml-auto p-2 text-dash-navy" aria-label="Notifications">
-              <Icon id="bell" className="i h-6 w-6" />
-              {chrome.messagesUnread > 0 && <span className="absolute right-0.5 top-0 grid h-4 w-4 place-items-center rounded-full bg-dash-brand text-[10px] font-bold text-white">{chrome.messagesUnread}</span>}
-            </button>
-            <div className="card flex items-center gap-3 py-2 pl-2 pr-4">
-              <span className="avatar h-10 w-10 text-xs">{chrome.initials}</span>
-              <div className="hidden text-xs sm:block"><p className="font-semibold">{chrome.displayName}</p><p className="text-slate-400">Gérant</p></div>
-              <GerantLogoutButton className="ml-1" />
-            </div>
-          </header>
-
-          <Link to={backPath} className="mt-7 inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-dash-navy"><Icon id="back" className="i h-4 w-4 text-dash-brand-dark" />Retour</Link>
+        {/* Contenu principal avec marge réduite pour s'étendre vers la sidebar */}
+        <main className="min-w-0 flex-1 ml-16 px-4 py-4 lg:px-7">
           <h1 className="dash-page-head dash-page-head--xl mt-3">{heading}</h1>
           <p className="mt-1 text-sm text-slate-500">{intro}</p>
 
@@ -195,20 +177,12 @@ export default function ChambreFormPage({
               <div className="mt-4 rounded-xl border border-sky-100 bg-sky-50 p-4">
                 <div className="flex items-start gap-3">
                   <Icon id="chat" className="i h-6 w-6 shrink-0 text-sky-500" />
-                  <div><p className="text-sm font-semibold">Besoin d’aide ?</p><p className="mt-1 text-[11px] leading-relaxed text-slate-500">Notre assistant peut vous guider pas à pas pour votre annonce.</p></div>
+                  <div><p className="text-sm font-semibold">Besoin d'aide ?</p><p className="mt-1 text-[11px] leading-relaxed text-slate-500">Notre assistant peut vous guider pas à pas pour votre annonce.</p></div>
                 </div>
-                <button type="button" className="mt-3 flex w-full items-center justify-center gap-3 rounded-lg border border-sky-100 bg-white py-3 text-xs font-semibold text-blue-700 hover:bg-sky-50"><Icon id="bot" className="i h-6 w-6" />Ouvrir l’assistant</button>
+                <button type="button" className="mt-3 flex w-full items-center justify-center gap-3 rounded-lg border border-sky-100 bg-white py-3 text-xs font-semibold text-blue-700 hover:bg-sky-50"><Icon id="bot" className="i h-6 w-6" />Ouvrir l'assistant</button>
               </div>
             </aside>
           </div>
-
-          <section className="card mt-5 flex flex-col gap-5 p-5 md:flex-row md:items-center md:gap-0">
-            <div className="promise"><span><Icon id="okdoc" /></span><div><b>Votre annonce en ligne en quelques minutes</b><small>Simple, rapide et sécurisé.</small></div></div>
-            <div className="hidden h-12 w-px bg-slate-200 md:mx-6 md:block"></div>
-            <div className="promise"><span><Icon id="shield" /></span><div><b>Une équipe à votre écoute</b><small>En cas de besoin, nous sommes là pour vous.</small></div></div>
-            <div className="hidden h-12 w-px bg-slate-200 md:mx-6 md:block"></div>
-            <div className="promise"><span><Icon id="lock" /></span><div><b>Vos informations sont protégées</b><small>Confidentialité garantie.</small></div></div>
-          </section>
         </main>
       </div>
     </div>
