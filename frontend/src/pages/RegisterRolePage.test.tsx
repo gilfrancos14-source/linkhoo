@@ -314,7 +314,6 @@ describe('RegisterRolePage — configuration Clerk', () => {
   });
 
   it("configure Clerk sur le chemin d'inscription gérant de bj", () => {
-    sessionStorage.setItem('linkhoo:signup-phone:BJ', '+22997000000');
     renderPage('/bj/inscription/gerant');
 
     const signup = screen.getByTestId('clerk-signup');
@@ -331,52 +330,6 @@ describe('RegisterRolePage — configuration Clerk', () => {
     const signup = screen.getByTestId('clerk-signup');
     expect(signup).toHaveAttribute('data-card', 'none');
     expect(signup).toHaveAttribute('data-bg', 'transparent');
-  });
-});
-
-describe('RegisterRolePage — popup téléphone gérant', () => {
-  it('ouvre le popup et bloque Clerk lors d’une arrivée directe sur /gerant', () => {
-    renderPage('/ci/inscription/gerant');
-
-    expect(screen.getByRole('dialog', { name: 'Numéro de téléphone' })).toBeInTheDocument();
-    expect(screen.queryByTestId('clerk-signup')).not.toBeInTheDocument();
-  });
-
-  it('refuse un numéro invalide puis autorise Clerk après un numéro valide', async () => {
-    renderPage('/ci/inscription/gerant');
-    const user = setupUser();
-    const input = screen.getByLabelText(/Numéro · indicatif/);
-
-    await user.type(input, '123');
-    await user.click(screen.getByRole('button', { name: 'Continuer' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Numéro invalide/);
-    expect(screen.queryByTestId('clerk-signup')).not.toBeInTheDocument();
-
-    await user.clear(input);
-    await user.type(input, '+2250700000000');
-    await user.click(screen.getByRole('button', { name: 'Continuer' }));
-
-    expect(await screen.findByTestId('clerk-signup')).toHaveAttribute('data-role', 'gerant');
-    expect(sessionStorage.getItem('linkhoo:signup-phone:CI')).toBe('+2250700000000');
-  });
-
-  it('retrouve le numéro enregistré après un remontage de la page', () => {
-    sessionStorage.setItem('linkhoo:signup-phone:CI', '+2250700000000');
-
-    renderPage('/ci/inscription/gerant');
-
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByTestId('clerk-signup')).toBeInTheDocument();
-  });
-
-  it('annuler ramène vers l’inscription client et efface le numéro', async () => {
-    renderPage('/ci/inscription/gerant');
-    const user = setupUser();
-
-    await user.click(screen.getByRole('button', { name: 'Annuler' }));
-
-    expect(await screen.findByTestId('pathname')).toHaveTextContent('/ci/inscription/client');
-    expect(sessionStorage.getItem('linkhoo:signup-phone:CI')).toBeNull();
   });
 });
 
@@ -426,9 +379,6 @@ describe('RegisterRolePage — sélection du rôle', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Je suis gérant' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Rejoignez les gérants Linkhoo' })).toBeInTheDocument();
-
-    await user.type(screen.getByLabelText(/Numéro · indicatif/), '+2250700000000');
-    await user.click(screen.getByRole('button', { name: 'Continuer' }));
 
     expect(await screen.findByTestId('clerk-signup')).not.toBe(signupBefore);
   });

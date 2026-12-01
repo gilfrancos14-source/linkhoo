@@ -681,7 +681,7 @@ describe('POST /api/gerants/:id/submit-verification', () => {
     email: 'gerant@example.ci',
     nom: 'Koné',
     prenom: 'Aya',
-    phone: '+225070102030',
+    phone: '+2250701020301',
     address: 'Cocody, Abidjan',
     date_of_birth: '1995-03-12',
     nationality: 'Ivoirienne',

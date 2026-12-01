@@ -3,7 +3,6 @@ import { createClerkClient } from '@clerk/backend';
 import { supabaseAdmin } from '../config/supabase';
 import { bootstrapSchema, type AuthRole } from '../validations/auth';
 import { emailSchema } from '../validations/common';
-import { phoneMatchesMarket } from '../utils/phoneMarket';
 import { countryOfIp, type GeoResult } from '../utils/geoIp';
 import { clientIp } from '../services/geoIp';
 import { verifyCountry, type GeoVerification } from '../utils/geoVerification';
@@ -219,27 +218,11 @@ router.post('/bootstrap', async (req: Request, res: Response, next: NextFunction
       .maybeSingle();
 
     if (!existing) {
-      // Nouvelle inscription : le gérant DOIT fournir un numéro cohérent avec
-      // son marché — premier signal qu'il est bien présent dans ce pays
-      // (contrôle renforcé ensuite par la vérification KYC/admin).
-      // Source de vérité : numéro du compte Clerk ; repli sur le body.
-      const phone = (identity.phone ?? parsed.data.phone ?? '').trim();
-      if (!phone) {
-        return res.status(400).json({
-          error: 'Un numéro de téléphone est requis pour un compte gérant',
-          code: 'GERANT_PHONE_REQUIRED',
-        });
-      }
-      if (!phoneMatchesMarket(phone, market)) {
-        return res.status(403).json({
-          error: `Ce numéro de téléphone ne correspond pas au marché ${market}. Utilisez un numéro de ce pays.`,
-          code: 'GERANT_PHONE_MARKET_MISMATCH',
-        });
-      }
-
       // Le pays de l'IP doit correspondre au marché déclaré (nouvelle inscription).
-      // Le résultat est persisté ici : l'administration n'aura aucun appel
-      // geoIP à faire lors de l'affichage de la liste des gérants.
+      // Le numéro de téléphone n'est plus demandé ici : il sera renseigné plus
+      // tard, à l'étape de vérification du compte, avec les autres infos KYC.
+      // Le résultat geoIP est persisté : l'administration n'aura aucun appel
+      // à faire lors de l'affichage de la liste des gérants.
       const countryCheck = await gerantCountryAllowed(req, res, market, {
         timezone: parsed.data.timezone,
         languages: parsed.data.languages,
@@ -252,7 +235,6 @@ router.post('/bootstrap', async (req: Request, res: Response, next: NextFunction
         nom: identity.nom,
         prenom: identity.prenom,
         market,
-        phone,
         signup_ip: req.ip ?? null,
         signup_country: countryCheck.geo?.countryCode ?? null,
         signup_country_name: countryCheck.geo?.country ?? null,

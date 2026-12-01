@@ -266,8 +266,10 @@ describe('POST /api/auth/bootstrap', () => {
       expect.objectContaining({
         clerk_user_id: 'user_1',
         market: 'CI',
-        phone: '+2250700000000',
       }),
+    );
+    expect(inserted.insert).toHaveBeenCalledWith(
+      expect.not.objectContaining({ phone: expect.anything() }),
     );
     expect(clerkUsers.updateUser).toHaveBeenCalledWith('user_1', {
       publicMetadata: { role: 'gerant' },
@@ -280,34 +282,6 @@ describe('POST /api/auth/bootstrap', () => {
       .set('Authorization', clerkBearer('user_1'))
       .send({ role: 'gerant', market: 'XX' });
     expect(res.status).toBe(400);
-  });
-
-  it('403 si le téléphone Clerk ne correspond pas au marché déclaré', async () => {
-    // Numéro du Bénin alors que le gérant s'inscrit sur le marché CI.
-    clerkUsers.getUser.mockResolvedValue({
-      ...clerkUser,
-      phoneNumbers: [{ phoneNumber: '+22996000000' }],
-    });
-    stubTables({ gerants: [fakeChain({ data: null, error: null })] });
-
-    const res = await request(app)
-      .post('/api/auth/bootstrap')
-      .set('Authorization', clerkBearer('user_1'))
-      .send({ role: 'gerant', market: 'CI' });
-    expect(res.status).toBe(403);
-    expect(res.body.code).toBe('GERANT_PHONE_MARKET_MISMATCH');
-  });
-
-  it('400 si le gérant na aucun numéro de téléphone', async () => {
-    clerkUsers.getUser.mockResolvedValue({ ...clerkUser, phoneNumbers: [] });
-    stubTables({ gerants: [fakeChain({ data: null, error: null })] });
-
-    const res = await request(app)
-      .post('/api/auth/bootstrap')
-      .set('Authorization', clerkBearer('user_1'))
-      .send({ role: 'gerant', market: 'CI' });
-    expect(res.status).toBe(400);
-    expect(res.body.code).toBe('GERANT_PHONE_REQUIRED');
   });
 
   it('201 : profil gérant existant mais rôle absent de Clerk', async () => {

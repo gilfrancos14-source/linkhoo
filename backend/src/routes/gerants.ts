@@ -5,6 +5,7 @@ import { publishNotificationChanged } from '../utils/realtime';
 import { gerantCreateSchema, gerantUpdateSchema, verificationDocumentTypeSchema, propertyAddressSchema } from '../validations/gerant';
 import { idParamsSchema } from '../validations/common';
 import { isGoogleMapsUrl, parseGoogleMapsUrl } from '../utils/googleMaps';
+import { phoneMatchesMarket } from '../utils/phoneMarket';
 import {
   isAccessibleVerificationPath,
   isOwnedVerificationPath,
@@ -477,6 +478,14 @@ router.post('/:id/submit-verification', verificationSubmitLimiter, async (req: R
     if (!hasPersonalInfo) {
       return res.status(400).json({
         error: 'Complétez vos informations personnelles avant de soumettre votre dossier',
+      });
+    }
+    // Le numéro sert désormais ici (et non à l'inscription) : il doit
+    // correspondre au marché déclaré, comme l'IP vérifiée au bootstrap.
+    if (!phoneMatchesMarket(gerant.phone, gerant.market)) {
+      return res.status(400).json({
+        error: `Le numéro de téléphone doit correspondre au marché ${gerant.market}.`,
+        code: 'GERANT_PHONE_MARKET_MISMATCH',
       });
     }
 
