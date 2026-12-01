@@ -177,7 +177,7 @@ export default function SuperAdminLayout() {
         <div className="sidebar__header">
           <div className="sidebar__brand">
             <Link to={marketSlug ? `/${marketSlug}` : '/'} aria-label="Linkehoo — retour à l'accueil">
-              <img className="sidebar-logo" src="/logo.jpg" alt="Logo Linkehoo" />
+              <img className="sidebar-logo" src="/logo.jpeg" alt="Logo Linkehoo" />
             </Link>
           </div>
           <button className="sidebar__close-mobile" onClick={() => setMobileOpen(false)} aria-label="Fermer le menu">

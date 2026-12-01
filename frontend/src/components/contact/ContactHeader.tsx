@@ -15,11 +15,11 @@ export default function ContactHeader() {
         <Link to="/" className="ct-brand" aria-label={t('contact.header.brandAria')}>
           <img
             className="ct-brand__logo"
-            src="/logo.jpg"
+            src="/logo.jpeg"
             alt=""
             width={759}
             height={373}
-            style={{ height: '90px', width: 'auto' }}
+            style={{ height: '60px', width: 'auto' }}
             fetchPriority="high"
           />
         </Link>

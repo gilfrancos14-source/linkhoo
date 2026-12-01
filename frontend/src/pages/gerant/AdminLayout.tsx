@@ -144,7 +144,7 @@ export default function AdminLayout() {
         <div className="sidebar__header">
           <div className="sidebar__brand">
             <Link to={homePath} aria-label="Linkehoo — retour à l'accueil">
-              <img className="sidebar-logo" src="/logo.jpg" alt="Logo Linkehoo" style={{ height: '50px', width: 'auto' }} />
+              <img className="sidebar-logo" src="/logo.jpeg" alt="Logo Linkehoo" style={{ height: '50px', width: 'auto' }} />
             </Link>
           </div>
           <button className="sidebar__close-mobile" onClick={() => setMobileOpen(false)} aria-label="Fermer le menu">

@@ -34,7 +34,7 @@
   --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.04), 0 4px 16px rgba(15, 23, 42, 0.04);
   --shadow-card-lg: 0 4px 6px -1px rgba(15, 23, 42, 0.05), 0 10px 24px -4px rgba(15, 23, 42, 0.06);
   --shadow-finder: 0 4px 6px -1px rgba(15, 23, 42, 0.05), 0 12px 28px -6px rgba(15, 23, 42, 0.08);
-  --header-h: 100px;
+  --header-h: 60px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 
   /* Dégradé subtil primaire */

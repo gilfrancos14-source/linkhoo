@@ -88,7 +88,7 @@ export default function ClientSidebar() {
       >
         <div className="flex h-[70px] flex-none items-center gap-2.5 px-[34px]">
           <Link to={homePath} aria-label="Linkehoo — retour à l'accueil" className="flex items-center">
-            <img className="sidebar-logo" src="/logo.jpg" alt="Logo Linkehoo" />
+            <img className="sidebar-logo" src="/logo.jpeg" alt="Logo Linkehoo" />
           </Link>
         </div>
 

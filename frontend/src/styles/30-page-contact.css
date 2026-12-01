@@ -110,7 +110,7 @@
   gap: 16px;
   width: 100%;
   max-width: 1180px;
-  height: 52px;
+  height: 60px;
   margin: 0 auto;
   padding: 0 16px;
 }
@@ -126,7 +126,7 @@
 .ct-brand__logo {
   display: block;
   width: auto;
-  height: 65px;
+  height: 60px;
 }
 
 .ct-nav {

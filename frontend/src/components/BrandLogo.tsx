@@ -7,7 +7,7 @@ interface BrandLogoProps {
 }
 
 /**
- * Logo du projet (public/logo.jpg).
+ * Logo du projet (public/logo.jpeg).
  *
  * L'image est dotée d'un repli typographique « Linkehoo » : si le fichier ne
  * se charge pas (cache service worker obsolète, asset absent, réponse non
@@ -45,11 +45,11 @@ export default function BrandLogo({ className = 'sidebar-logo', alt = 'Logo Link
   return (
     <img
       className={className}
-      src="/logo.jpg"
+      src="/logo.jpeg"
       alt={alt}
       width={759}
       height={373}
-      style={{ height: '90px', width: 'auto' }}
+      style={{ height: '60px', width: 'auto' }}
       decoding="async"
       onError={() => setFailed(true)}
     />

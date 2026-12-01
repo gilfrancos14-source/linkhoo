@@ -17,11 +17,11 @@ export default function AboutHeader() {
         <Link to="/" className="ab-brand" aria-label={t('about.nav.brandAria')}>
           <img
             className="ab-brand__logo"
-            src="/logo.jpg"
+            src="/logo.jpeg"
             alt=""
             width={759}
             height={373}
-            style={{ height: '90px', width: 'auto' }}
+            style={{ height: '60px', width: 'auto' }}
             fetchPriority="high"
           />
         </Link>
