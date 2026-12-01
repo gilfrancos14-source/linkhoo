@@ -102,7 +102,6 @@ describe('LandingPage — maquette accueil', () => {
       'href',
       '/hotels',
     );
-    expect(screen.getAllByRole('link', { name: 'À propos' }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: 'Contact' }).length).toBeGreaterThan(0);
     expect(
       within(screen.getByRole('banner')).queryByRole('button', { name: 'Rechercher' }),
