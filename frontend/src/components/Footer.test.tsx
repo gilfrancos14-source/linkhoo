@@ -97,9 +97,9 @@ describe('Footer', () => {
       screen.getByRole('heading', { level: 4, name: 'Inscription newsletter' }),
     ).toBeInTheDocument();
     expect(screen.getByText(/Ileyha Location.*Tous droits/)).toBeInTheDocument();
-    expect(screen.getByAltText('Logo Linkhoo')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Linkhoo sur Facebook' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Linkhoo sur LinkedIn' })).toBeInTheDocument();
+    expect(screen.getByAltText('Logo Linkehoo')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Linkehoo sur Facebook' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Linkehoo sur LinkedIn' })).toBeInTheDocument();
   });
 
   it("affiche les parutions de presse et l'application à venir", () => {

@@ -256,7 +256,7 @@ describe('ClientMessagesMaq — boîte de réception', () => {
 
     expect(screen.getByRole('button', { name: /Tous/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Non lus/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Linkhoo/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Linkehoo/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Propriétaires/ })).not.toBeInTheDocument();
   });
 });

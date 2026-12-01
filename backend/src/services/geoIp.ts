@@ -25,7 +25,7 @@ const CACHE_TTL_SECONDS = 24 * 60 * 60;
 
 const geoCache = new SecureCache();
 
-/** Correspondance ISO 3166-1 alpha-2 → marché Linkhoo. */
+/** Correspondance ISO 3166-1 alpha-2 → marché Linkehoo. */
 const COUNTRY_TO_MARKET: Readonly<Record<string, MarketCode>> = {
   CI: 'CI', BJ: 'BJ', SN: 'SN', TG: 'TG', CM: 'CM', BF: 'BF',
   CG: 'CG', GA: 'GA', GN: 'GN', ML: 'ML', NE: 'NE', CD: 'CD',
@@ -283,7 +283,7 @@ function devFallback(): {
   return { market: null, countryCode: null, status: 'unknown' };
 }
 
-/** Résout le marché Linkhoo correspondant au pays du visiteur. */
+/** Résout le marché Linkehoo correspondant au pays du visiteur. */
 export async function marketFromRequest(req: Request): Promise<{
   market: MarketCode | null;
   countryCode: string | null;

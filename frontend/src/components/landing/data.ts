@@ -150,7 +150,7 @@ export const REVIEWS: readonly Review[] = [
     name: 'Issa Lamine',
     stay: 'Séjour à Cotonou, BJ',
     rating: '4.8',
-    text: 'Logement propre, confortable et bien équipé. Je recommande Linkhoo pour vos séjours !',
+    text: 'Logement propre, confortable et bien équipé. Je recommande Linkehoo pour vos séjours !',
   },
   {
     id: 'sophie',

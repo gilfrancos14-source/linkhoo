@@ -18,9 +18,9 @@ describe('ClientSidebar — en-tête', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole('img', { name: 'Logo Linkhoo' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Logo Linkehoo' })).toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: "Linkhoo — retour à l'accueil" }),
+      screen.getByRole('link', { name: "Linkehoo — retour à l'accueil" }),
     ).toHaveAttribute('href', '/ci');
     expect(screen.queryByRole('button', { name: 'Fermer la navigation' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Réduire la navigation' })).not.toBeInTheDocument();

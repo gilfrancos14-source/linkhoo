@@ -26,7 +26,7 @@ export default function ContactDetails() {
           </span>
           <div>
             <p className="ct-details__label">{d('email')}</p>
-            <a href="mailto:contact@linkhoo.com">contact@linkhoo.com</a>
+            <a href="mailto:contact@linkehoo.com">contact@linkehoo.com</a>
             <p className="ct-details__note">{d('responseTime')}</p>
           </div>
         </li>

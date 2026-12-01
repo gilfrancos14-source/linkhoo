@@ -35,7 +35,7 @@ vi.mock('../../lib/api', () => ({
 const gerant: GerantData = {
   id: 'gerant-1',
   clerk_user_id: 'clerk_1',
-  email: 'koffi@ilehya.ci',
+  email: 'koffi@linkehoo.com',
   nom: 'Mensah',
   prenom: 'Koffi',
   phone: null,

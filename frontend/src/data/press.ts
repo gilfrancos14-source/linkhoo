@@ -11,7 +11,7 @@ export interface PressItem {
 export const PRESS_ITEMS: PressItem[] = [
   {
     id: 'lancement-ci',
-    titre: 'Linkhoo accélère la location directe en Côte d’Ivoire',
+    titre: 'Linkehoo accélère la location directe en Côte d’Ivoire',
     date: '12 mars 2026',
     source: 'actu-abidjan.ci',
   },

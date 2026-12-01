@@ -30,7 +30,7 @@
     "sentenceMasculine": "{{country}}"
   },
   "metadata": {
-    "title": "Linkhoo — Furnished rooms, apartments & hotels in West Africa",
+    "title": "Linkehoo — Furnished rooms, apartments & hotels in West Africa",
     "description": "Find the ideal place for your next stay in West Africa: rooms, apartments and villas to rent directly, with no middleman."
   },
   "landing": {
@@ -40,7 +40,7 @@
       "close": "Close"
     },
     "header": {
-      "brandAria": "Linkhoo — back to home",
+      "brandAria": "Linkehoo — back to home",
       "searchAria": "Search",
       "menuAria": "Menu",
       "mainNav": "Main navigation",
@@ -51,7 +51,7 @@
     },
     "hero": {
       "eyebrow": "Rooms, apartments, villas and more",
-      "titleBrand": "Linkhoo",
+      "titleBrand": "Linkehoo",
       "titleRest": " – Direct rental in West Africa",
       "subtitle": "Easily find the ideal place for your stays, trips or business travel.",
       "keyword": "Keyword",
@@ -280,14 +280,14 @@
       "search": "Search",
       "menu": "Menu",
       "mainNav": "Main navigation",
-      "brandAria": "Linkhoo — home",
+      "brandAria": "Linkehoo — home",
       "breadcrumb": "Breadcrumb"
     },
     "hero": {
       "badge": "Contact us",
       "title1": "Have a question?",
       "title2": "We're here for you!",
-      "lead": "Our team is here to answer all your questions, guide you and help you make the most of Linkhoo. Whether it's an inquiry, a technical issue or a suggestion, feel free to write to us!",
+      "lead": "Our team is here to answer all your questions, guide you and help you make the most of Linkehoo. Whether it's an inquiry, a technical issue or a suggestion, feel free to write to us!",
       "script": "Your satisfaction<br/>is our priority",
       "reply": "We reply<br/>in under 24h"
     },
@@ -342,14 +342,14 @@
       "hours": "Mon - Fri: 8am - 10pm",
       "address": "Address",
       "addressValue": "Cotonou, Benin",
-      "headquarters": "Linkhoo headquarters",
+      "headquarters": "Linkehoo headquarters",
       "socialTitle": "Follow us",
       "socialText": "Stay connected with us on social media."
     },
     "location": {
       "title": "Where we are",
       "lead": "We're based in Cotonou, Benin. Feel free to come and visit us!",
-      "mapTitle": "Google Maps — Linkhoo in Cotonou, Benin",
+      "mapTitle": "Google Maps — Linkehoo in Cotonou, Benin",
       "mapLink": "View on Google Maps"
     },
     "faq": {
@@ -357,12 +357,12 @@
       "lead": "Have a question? Here are the answers to the most common ones.",
       "items": [
         {
-          "question": "How do I book a property on Linkhoo?",
+          "question": "How do I book a property on Linkehoo?",
           "answer": "Choose your country, city and dates, open the property page and send your booking request. You pay for the stay online when you make the request; the manager then confirms availability. If the request is declined or cancelled, the amount is fully refunded. You can also chat with the manager through the built-in messaging."
         },
         {
           "question": "How is the rent paid?",
-          "answer": "The stay is paid online at the time of the request, by mobile money through our provider pawaPay. Linkhoo collects the amount and transfers it to the manager after the stay. If the manager declines or the booking is cancelled, 97% of the amount is refunded (3% cancellation fee, shared between the platform and the manager)."
+          "answer": "The stay is paid online at the time of the request, by mobile money through our provider pawaPay. Linkehoo collects the amount and transfers it to the manager after the stay. If the manager declines or the booking is cancelled, 97% of the amount is refunded (3% cancellation fee, shared between the platform and the manager)."
         },
         {
           "question": "How do I list my property as a manager?",
@@ -399,7 +399,7 @@
       "newsletterText": "Stay up to date with our news<br/>and exclusive offers.",
       "emailPlaceholder": "Your email address",
       "send": "Send",
-      "copyright": "© 2025 Linkhoo. All rights reserved.",
+      "copyright": "© 2025 Linkehoo. All rights reserved.",
       "legal": "Legal notice",
       "terms": "Terms of use",
       "privacy": "Privacy policy",
@@ -452,7 +452,7 @@
     "badgeNew": "New",
     "badgeRecommended": "Recommended",
     "pushTitle": "Push notifications",
-    "pushDescription": "Get instant notifications about your bookings, messages and Linkhoo news.",
+    "pushDescription": "Get instant notifications about your bookings, messages and Linkehoo news.",
     "enable": "Enable",
     "enabling": "Enabling...",
     "refuse": "Decline",
@@ -473,7 +473,7 @@
     "retry": "Retry ({{count}})",
     "clear": "Clear",
     "installTitle": "Install the app",
-    "installDescription": "Install Linkhoo on your device for faster access and push notifications.",
+    "installDescription": "Install Linkehoo on your device for faster access and push notifications.",
     "installing": "Installing...",
     "later": "Later",
     "cacheTitle": "Cache management",
@@ -491,7 +491,7 @@
     "about": "About Us",
     "services": "Services",
     "contact": {
-      "email": "contact@linkhoo.com"
+      "email": "contact@linkehoo.com"
     },
     "privacy": "Privacy Policy",
     "terms": "Terms of Service",
@@ -524,7 +524,7 @@
     "legalNotice": "Legal notice",
     "privacyLink": "Privacy policy",
     "landing": {
-      "platformDescription": "Linkhoo is the direct rental platform in West Africa. Thousands of accommodations for all your stays.",
+      "platformDescription": "Linkehoo is the direct rental platform in West Africa. Thousands of accommodations for all your stays.",
       "mobileAppTitle": "Mobile App",
       "mobileAppDescription": "Download our app for a better experience.",
       "appStore": "App Store",
@@ -536,21 +536,21 @@
       "accountTitle": "Account",
       "becomeHost": "Become a Host",
       "help": "Help",
-      "copyright": "© 2025 Linkhoo. All rights reserved."
+      "copyright": "© 2025 Linkehoo. All rights reserved."
     },
     "aria": {
-      "logo": "Linkhoo — back to home",
+      "logo": "Linkehoo — back to home",
       "navigationMain": "Main navigation",
       "navigationFooter": "Footer navigation",
       "mobileMenu": "Mobile menu",
       "socialMedia": "Social networks",
-      "facebook": "Linkhoo on Facebook",
-      "x": "Linkhoo on X",
-      "linkedin": "Linkhoo on LinkedIn",
-      "instagram": "Linkhoo on Instagram"
+      "facebook": "Linkehoo on Facebook",
+      "x": "Linkehoo on X",
+      "linkedin": "Linkehoo on LinkedIn",
+      "instagram": "Linkehoo on Instagram"
     },
     "logo": {
-      "alt": "Linkhoo logo"
+      "alt": "Linkehoo logo"
     },
     "social": {
       "facebook": "https://www.facebook.com/",
@@ -560,7 +560,7 @@
     },
     "press": {
       "lancement-ci": {
-        "title": "Linkhoo accelerates direct rental in Ivory Coast",
+        "title": "Linkehoo accelerates direct rental in Ivory Coast",
         "date": "March 12, 2026",
         "source": "actu-abidjan.ci"
       },
@@ -589,13 +589,13 @@
       "search": "Search",
       "menu": "Menu",
       "mainNav": "Main navigation",
-      "brandAria": "Linkhoo — home",
+      "brandAria": "Linkehoo — home",
       "breadcrumb": "Breadcrumb"
     },
     "hero": {
-      "badge": "About Linkhoo",
+      "badge": "About Linkehoo",
       "title": "Our mission: <br/>making renting <brand>simpler,</brand> <br/><grad>safer</grad> and <grad>closer</grad> to you<dot>.</dot>",
-      "lead1": "Linkhoo is a direct rental platform connecting travelers with property owners across West Africa.",
+      "lead1": "Linkehoo is a direct rental platform connecting travelers with property owners across West Africa.",
       "lead2": "We believe a great stay starts with a great search experience. That's why we put technology at the service of hospitality and trust.",
       "cta": "Explore our markets",
       "hand": "Stays<br/>that bring<br/>people together",
@@ -645,7 +645,7 @@
       ]
     },
     "why": {
-      "badge": "Why choose Linkhoo?",
+      "badge": "Why choose Linkehoo?",
       "title": "A <brand>unique experience</brand>",
       "lead1": "We're not just a rental platform.",
       "lead2": "We're your partner for successful stays.",
@@ -670,7 +670,7 @@
     },
     "team": {
       "badge": "Our team",
-      "title": "Passionate people behind <brand>Linkhoo</brand>",
+      "title": "Passionate people behind <brand>Linkehoo</brand>",
       "lead": "We are a team of young professionals united by one ambition: making direct renting accessible to everyone in West Africa.",
       "hand": "Together for a<br/>more connected<br/>West Africa",
       "values": [
@@ -709,7 +709,7 @@
       "newsletterText": "Stay up to date with our news<br/>and exclusive offers.",
       "emailPlaceholder": "Your email address",
       "send": "Send",
-      "copyright": "© 2025 Linkhoo. All rights reserved.",
+      "copyright": "© 2025 Linkehoo. All rights reserved.",
       "legal": "Legal notice",
       "terms": "Terms of use",
       "privacy": "Privacy policy",
@@ -782,7 +782,7 @@
   "roomDetailSection2": {
     "aria": "Highlights and booking",
     "favouriteBadge": "Travelers’ favourite",
-    "favouriteText": "One of travelers’ favourite homes on Linkhoo",
+    "favouriteText": "One of travelers’ favourite homes on Linkehoo",
     "comments": "Reviews",
     "locationTitle": "In the {{district}} neighbourhood, {{city}}",
     "locationText": "{{district}} · {{city}}, {{country}}",
@@ -808,7 +808,7 @@
     "hostUnverifiedText": "Guests can book this home with confidence.",
     "superhostWithMonths": "Superhost · {{months}} months of experience",
     "hostWithMonths": "Host · {{months}} months of experience",
-    "newHost": "New on Linkhoo",
+    "newHost": "New on Linkehoo",
     "responseRate": "Response rate: {{rate}}% ({{answered}}/{{total}} requests)",
     "contactTitle": "Your details",
     "lastName": "Last name",
@@ -846,7 +846,7 @@
     "aria": "Guest reviews",
     "title": "What travelers are saying",
     "stars": "{{note}} stars",
-    "traveller": "Linkhoo traveller",
+    "traveller": "Linkehoo traveller",
     "shortStay": "Stay of a few nights",
     "noComment": "This traveler did not leave a comment.",
     "readMore": "Read more",
@@ -880,7 +880,7 @@
     "aria": "Our partners’ banners",
     "label": "Advertisement",
     "defaultAlt": "Partner offer",
-    "slide1": "Linkhoo Voyages — All-inclusive stays",
+    "slide1": "Linkehoo Voyages — All-inclusive stays",
     "slide2": "Travel insurance — Travel with peace of mind",
     "slide3": "PawaPay — Pay with ease",
     "discover": "Learn more"

@@ -92,7 +92,7 @@ describe('LandingPage — maquette accueil', () => {
         'Vous êtes actuellement hors ligne. Certaines fonctionnalités peuvent être limitées.',
       ),
     ).not.toBeInTheDocument();
-    expect(screen.getAllByText('Linkhoo').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Linkehoo').length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: 'Accueil' }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: 'Appartement' })[0]).toHaveAttribute(
       'href',
@@ -156,7 +156,7 @@ describe('LandingPage — maquette accueil', () => {
 
     expect(
       within(screen.getByRole('contentinfo')).getByRole('link', {
-        name: "Linkhoo — retour à l'accueil",
+        name: "Linkehoo — retour à l'accueil",
       }),
     ).toHaveAttribute('href', '/');
   });
@@ -212,6 +212,6 @@ describe('LandingPage — maquette accueil', () => {
     expect(screen.queryByText('Revue de presse')).toBeNull();
     expect(screen.getByText('Application mobile')).toBeInTheDocument();
     expect(screen.getByText('Newsletter')).toBeInTheDocument();
-    expect(screen.getByText('© 2025 Linkhoo. Tous droits réservés.')).toBeInTheDocument();
+    expect(screen.getByText('© 2025 Linkehoo. Tous droits réservés.')).toBeInTheDocument();
   }, 20000);
 });

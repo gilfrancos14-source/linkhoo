@@ -393,11 +393,11 @@ describe('montage de src/index.ts en production', () => {
 
   beforeAll(async () => {
     vi.stubEnv('NODE_ENV', 'production');
-    vi.stubEnv('ALLOWED_ORIGINS', 'https://app.ilehya.com');
-    vi.stubEnv('APP_PUBLIC_URL', 'https://app.ilehya.com');
+    vi.stubEnv('ALLOWED_ORIGINS', 'https://app.linkehoo.com');
+    vi.stubEnv('APP_PUBLIC_URL', 'https://app.linkehoo.com');
     // La validation des photos exige une base publique connue et le contrôle
     // de pertinence ne doit jamais être désactivé en production.
-    vi.stubEnv('STORAGE_PUBLIC_BASE_URL', 'https://app.ilehya.com/media');
+    vi.stubEnv('STORAGE_PUBLIC_BASE_URL', 'https://app.linkehoo.com/media');
     vi.stubEnv('IMAGE_CHECK_MODE', 'strict');
     // resetModules : sans ça, `import('./index')` est servi depuis le cache et
     // le second montage garderait la configuration CORS du premier.
@@ -411,10 +411,10 @@ describe('montage de src/index.ts en production', () => {
   });
 
   it('n’accepte que les origines déclarées', async () => {
-    const allowed = await request(prodApp).get('/api/health').set('Origin', 'https://app.ilehya.com');
+    const allowed = await request(prodApp).get('/api/health').set('Origin', 'https://app.linkehoo.com');
 
     expect(allowed.status).toBe(200);
-    expect(allowed.headers['access-control-allow-origin']).toBe('https://app.ilehya.com');
+    expect(allowed.headers['access-control-allow-origin']).toBe('https://app.linkehoo.com');
     expect(allowed.headers['access-control-allow-credentials']).toBe('true');
   });
 
@@ -430,7 +430,7 @@ describe('montage de src/index.ts en production', () => {
     try {
       await expectStartupRefused();
     } finally {
-      vi.stubEnv('APP_PUBLIC_URL', 'https://app.ilehya.com');
+      vi.stubEnv('APP_PUBLIC_URL', 'https://app.linkehoo.com');
     }
   });
 
@@ -439,7 +439,7 @@ describe('montage de src/index.ts en production', () => {
     try {
       await expectStartupRefused();
     } finally {
-      vi.stubEnv('STORAGE_PUBLIC_BASE_URL', 'https://app.ilehya.com/media');
+      vi.stubEnv('STORAGE_PUBLIC_BASE_URL', 'https://app.linkehoo.com/media');
     }
   });
 

@@ -160,7 +160,7 @@ export async function loadReceiptData(
     .maybeSingle();
   if (!reservation?.client_email) return null;
 
-  let hostName = 'Hôte Linkhoo';
+  let hostName = 'Hôte Linkehoo';
   if (reservation.room_id) {
     const { data: room } = await supabaseAdmin
       .from('rooms')
@@ -188,12 +188,12 @@ export async function loadReceiptData(
   return {
     receiptNumber: `RCP-${year}-${String(payment.reference).replace(/[^A-Z0-9]/g, '').slice(-6)}`,
     paymentReference: String(payment.reference),
-    clientName: String(reservation.client_name || 'Client Linkhoo'),
+    clientName: String(reservation.client_name || 'Client Linkehoo'),
     reservationId: String(reservation.id),
     amount: `${amount} FCFA`,
     amountWords: `${numberToFrenchWords(amountXof)} francs CFA`,
     roomTitle: String(reservation.room_title || 'Votre logement'),
-    market: MARKET_LABELS[String(payment.market)] ?? String(payment.market ?? 'Linkhoo'),
+    market: MARKET_LABELS[String(payment.market)] ?? String(payment.market ?? 'Linkehoo'),
     checkIn: formatDate(reservation.date_debut),
     checkOut: formatDate(reservation.date_fin),
     duration: count ? `${count} ${durationUnit}${count > 1 && durationUnit === 'nuit' ? 's' : ''}` : '—',

@@ -304,7 +304,7 @@ function RoomDetailContent() {
   });
 
   const host = room?.gerant;
-  const hostName = host ? `${host.prenom ?? ''} ${host.nom ?? ''}`.trim() || 'Linkhoo' : 'Linkhoo';
+  const hostName = host ? `${host.prenom ?? ''} ${host.nom ?? ''}`.trim() || 'Linkehoo' : 'Linkehoo';
   const hostInitials =
     hostName.split(/\s+/).filter(Boolean).slice(0, 2)
       .map((part) => part.charAt(0).toLocaleUpperCase(locale))
@@ -498,7 +498,7 @@ function RoomDetailContent() {
                     {t('roomDetailSection2.hostTitle', {
                       host: room?.gerant
                         ? `${room.gerant.prenom ?? ''} ${room.gerant.nom ?? ''}`.trim()
-                        : 'Linkhoo',
+                        : 'Linkehoo',
                     })}
                   </strong>
                   <p>
@@ -514,7 +514,7 @@ function RoomDetailContent() {
                 <div>
                   <strong>
                     {t('roomDetailSection2.hostLabel', {
-                      host: room?.gerant?.prenom ?? 'Linkhoo',
+                      host: room?.gerant?.prenom ?? 'Linkehoo',
                     })}
                   </strong>
                   <p>
@@ -950,7 +950,7 @@ function RoomDetailContent() {
                       </span>
                     )}
                   </div>
-                  <p className="m7-host-card__name">{hostName || 'Linkhoo'}</p>
+                  <p className="m7-host-card__name">{hostName || 'Linkehoo'}</p>
                   <p className="m7-host-card__status">
                     <HostKeyIcon />
                     {t('roomDetailSection6.superhost')}

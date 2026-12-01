@@ -434,7 +434,7 @@ export default function ClientDashboardMaq({
                 <div className="absolute inset-0 bg-gradient-to-r from-navy-900 from-35% via-navy/80 via-55% to-transparent" />
                 <div className="relative p-6 pb-0">
                   <span className="inline-block rounded-full bg-white px-3 py-1 text-xs font-medium text-navy">
-                    Bienvenue sur Linkhoo !
+                    Bienvenue sur Linkehoo !
                   </span>
                   <h1 className="text-3xl font-extrabold leading-tight">
                     Votre prochain séjour<br />commence ici
@@ -782,7 +782,7 @@ export default function ClientDashboardMaq({
                     <span className="mt-1 inline-block rounded border border-white/30 bg-white/10 px-2.5 py-0.5 text-[10px]">
                       Client
                     </span>
-                    <p className="mt-2 text-xs">Ravi de vous revoir sur Linkhoo !</p>
+                    <p className="mt-2 text-xs">Ravi de vous revoir sur Linkehoo !</p>
                   </div>
                 </div>
                 <div className="p-4">

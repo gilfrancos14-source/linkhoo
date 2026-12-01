@@ -69,7 +69,7 @@ function makeReservation(overrides: Partial<Reservation> = {}): Reservation {
   return {
     id: 'res-1',
     clientName: 'Awa Traoré',
-    clientEmail: 'client@ilehya.ci',
+    clientEmail: 'client@linkehoo.com',
     clientPhone: '+225 01 01 01 01',
     roomId: 'room-1',
     roomTitle: 'Suite vue mer',
@@ -90,7 +90,7 @@ function makeGerant(overrides: Partial<GerantData> = {}): GerantData {
   return {
     id: 'gerant-1',
     clerk_user_id: 'clerk_1',
-    email: 'awa@ilehya.ci',
+    email: 'awa@linkehoo.com',
     nom: 'Kouassi',
     prenom: 'Awa',
     phone: '+225 07 00 00 00',
@@ -397,7 +397,7 @@ describe('ReservationsPage', () => {
         type: 'reservation_confirmed',
         roomTitle: 'Suite vue mer',
         roomId: 'room-1',
-        clientEmail: 'client@ilehya.ci',
+        clientEmail: 'client@linkehoo.com',
         message:
           'Votre réservation pour "Suite vue mer" a été confirmée par l\'administrateur.',
       }),

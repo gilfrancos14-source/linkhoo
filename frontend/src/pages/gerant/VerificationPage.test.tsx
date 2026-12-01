@@ -40,7 +40,7 @@ function makeGerant(overrides: Partial<GerantData> = {}): GerantData {
   return {
     id: 'gerant-1',
     clerk_user_id: 'clerk_1',
-    email: 'awa@ilehya.ci',
+    email: 'awa@linkehoo.com',
     nom: 'Kouassi',
     prenom: 'Awa',
     phone: '+225 07 00 00 00',

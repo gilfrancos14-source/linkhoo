@@ -32,7 +32,7 @@ describe('buildContactEmail', () => {
   it('construit un objet identifiant le pays, le sujet et l\u2019expéditeur', () => {
     const email = buildContactEmail(input);
 
-    expect(email.subject).toBe('[Contact Linkhoo] Sénégal — Réservation — Diop Awa');
+    expect(email.subject).toBe('[Contact Linkehoo] Sénégal — Réservation — Diop Awa');
     expect(email.html).toContain('awa@exemple.ci');
     expect(email.text).toContain('Pays : Sénégal');
   });
@@ -65,7 +65,7 @@ describe('buildClientNotificationEmail', () => {
       actionLabel: 'Suivre ma réservation',
     });
 
-    expect(email.subject).toBe('[Linkhoo] Votre paiement est confirmé');
+    expect(email.subject).toBe('[Linkehoo] Votre paiement est confirmé');
     expect(email.html).toContain('https://linkehoo.com/ci/suivi-reservation');
     expect(email.html).toContain('Suivre ma réservation');
     expect(email.text).toContain('Merci, tout est bon.');
@@ -96,7 +96,7 @@ describe('buildReceiptEmail', () => {
       receiptUrl: 'https://linkehoo.com/api/receipts/jeton.signé.ici',
     });
 
-    expect(email.subject).toBe('[Linkhoo] Votre reçu de paiement Linkhoo');
+    expect(email.subject).toBe('[Linkehoo] Votre reçu de paiement Linkehoo');
     expect(email.html).toContain('Télécharger mon reçu');
     expect(email.html).toContain('https://linkehoo.com/api/receipts/jeton.signé.ici');
     expect(email.text).toContain('189 000 FCFA');
@@ -124,8 +124,8 @@ describe('sendContactEmail', () => {
     vi.stubGlobal('fetch', fetchMock);
     fetchMock.mockReset();
     process.env.RESEND_API_KEY = 're_test_key';
-    process.env.MAIL_FROM = 'Linkhoo <no-reply@linkhoo.com>';
-    process.env.CONTACT_ADMIN_EMAIL = 'admin@linkhoo.com';
+    process.env.MAIL_FROM = 'Linkehoo <no-reply@linkehoo.com>';
+    process.env.CONTACT_ADMIN_EMAIL = 'admin@linkehoo.com';
   });
 
   afterEach(() => {
@@ -160,8 +160,8 @@ describe('sendContactEmail', () => {
       reply_to: string;
       subject: string;
     };
-    expect(body.from).toBe('Linkhoo <no-reply@linkhoo.com>');
-    expect(body.to).toEqual(['admin@linkhoo.com']);
+    expect(body.from).toBe('Linkehoo <no-reply@linkehoo.com>');
+    expect(body.to).toEqual(['admin@linkehoo.com']);
     expect(body.reply_to).toBe('awa@exemple.ci');
     expect(body.subject).toContain('Sénégal');
   });

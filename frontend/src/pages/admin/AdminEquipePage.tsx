@@ -325,7 +325,7 @@ export default function AdminEquipePage() {
                   onChange={(e) => setCreateEmail(e.target.value)}
                   required
                   autoComplete="off"
-                  placeholder="prenom.nom@ilehya.ci"
+                  placeholder="prenom.nom@linkehoo.com"
                   autoFocus
                 />
               </label>

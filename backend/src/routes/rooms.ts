@@ -498,7 +498,7 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
       adminOwnerCreatedAt = (admin?.created_at as string | null) ?? null;
       gerant = {
         nom: (admin?.nom as string | null) ?? '',
-        prenom: (admin?.prenom as string | null) ?? 'Linkhoo',
+        prenom: (admin?.prenom as string | null) ?? 'Linkehoo',
         phone: null,
         is_verified: true,
         is_premium: false,

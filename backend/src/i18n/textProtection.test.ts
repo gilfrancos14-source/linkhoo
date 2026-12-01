@@ -3,7 +3,7 @@ import { protectText, similarity } from './textProtection';
 
 describe('protectText', () => {
   it('protège le montant, le téléphone et le glossaire', () => {
-    const protectedText = protectText('Appartement à 250 000 FCFA — contact 0700000000 — Linkhoo');
+    const protectedText = protectText('Appartement à 250 000 FCFA — contact 0700000000 — Linkehoo');
     expect(protectedText.text).not.toContain('FCFA');
     expect(protectedText.text).not.toContain('250 000');
     expect(protectedText.text).toMatch(/ZTOK\d+Z/);
@@ -11,7 +11,7 @@ describe('protectText', () => {
     const restored = protectedText.restore('Flat for ZTOK0Z — call ZTOK1Z — ZTOK2Z');
     expect(restored).toContain('250 000 FCFA');
     expect(restored).toContain('0700000000');
-    expect(restored).toContain('Linkhoo');
+    expect(restored).toContain('Linkehoo');
   });
 
   it('protège les noms propres transmis depuis la fiche', () => {

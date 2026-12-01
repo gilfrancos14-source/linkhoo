@@ -27,7 +27,7 @@ vi.mock('../lib/adminApi', () => ({
 
 const admin: AdminData = {
   id: 'admin-1',
-  email: 'admin@ilehya.ci',
+  email: 'admin@linkehoo.com',
   nom: 'Koffi',
   prenom: 'Aya',
 };

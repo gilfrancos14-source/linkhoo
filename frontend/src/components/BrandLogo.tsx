@@ -9,20 +9,20 @@ interface BrandLogoProps {
 /**
  * Logo du projet (public/logo.jpg).
  *
- * L'image est dotée d'un repli typographique « Linkhoo » : si le fichier ne
+ * L'image est dotée d'un repli typographique « Linkehoo » : si le fichier ne
  * se charge pas (cache service worker obsolète, asset absent, réponse non
  * image mise en cache), la marque reste affichée au lieu d'une icône d'image
  * cassée. `width`/`height` sont déclarés pour éviter tout décalage de mise en
  * page au chargement.
  */
-export default function BrandLogo({ className = 'sidebar-logo', alt = 'Logo Linkhoo' }: BrandLogoProps) {
+export default function BrandLogo({ className = 'sidebar-logo', alt = 'Logo Linkehoo' }: BrandLogoProps) {
   const [failed, setFailed] = useState(false);
 
   if (failed) {
     return (
       <span
         className="flex items-center gap-1.5 text-[19px] font-extrabold leading-none tracking-tight text-navy"
-        aria-label="Linkhoo"
+        aria-label="Linkehoo"
       >
         <svg
           viewBox="0 0 24 24"

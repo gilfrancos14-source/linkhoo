@@ -95,9 +95,9 @@ describe('Header', () => {
   it("affiche le logo en retour vers l'accueil du marché", () => {
     renderHeader();
 
-    const logo = screen.getByRole('link', { name: "Linkhoo — retour à l'accueil" });
+    const logo = screen.getByRole('link', { name: "Linkehoo — retour à l'accueil" });
     expect(logo).toHaveAttribute('href', '/ci');
-    expect(screen.getByAltText('Logo Linkhoo')).toHaveAttribute('src', '/logo.jpg');
+    expect(screen.getByAltText('Logo Linkehoo')).toHaveAttribute('src', '/logo.jpg');
   });
 
   it("présente le sélecteur de marché sur l'accueil et un burger fermé", () => {

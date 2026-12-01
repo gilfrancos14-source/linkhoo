@@ -59,7 +59,7 @@ vi.mock('../../lib/api', () => ({
 const gerantBrouillon: GerantData = {
   id: 'g-1',
   clerk_user_id: 'user_abc',
-  email: 'awa@ilehya.ci',
+  email: 'awa@linkehoo.com',
   nom: 'Koné',
   prenom: 'Awa',
   phone: '+225070102030',

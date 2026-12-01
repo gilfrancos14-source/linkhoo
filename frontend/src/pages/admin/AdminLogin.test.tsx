@@ -83,7 +83,7 @@ describe('AdminLogin', () => {
     expect(screen.getByLabelText('Email')).toBeRequired();
     expect(screen.getByLabelText('Mot de passe')).toBeRequired();
     expect(screen.getByRole('button', { name: 'Se connecter' })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('admin@linkhoo.com')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('admin@linkehoo.com')).toBeInTheDocument();
   });
 
   it('annonce le marché Côte d’Ivoire et les promesses du back-office sur /ci', () => {
@@ -95,7 +95,7 @@ describe('AdminLogin', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Suivi des réservations en temps réel')).toBeInTheDocument();
     expect(screen.getByText('Statistiques et performance')).toBeInTheDocument();
-    expect(screen.getByAltText('Linkhoo')).toBeInTheDocument();
+    expect(screen.getByAltText('Linkehoo')).toBeInTheDocument();
   });
 
   it('annonce le marché Bénin sur /bj/admin/login', () => {

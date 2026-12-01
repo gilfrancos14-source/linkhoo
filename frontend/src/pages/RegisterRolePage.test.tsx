@@ -256,7 +256,7 @@ describe('RegisterRolePage — rôle piloté par l’URL', () => {
     renderPage('/bj/inscription/gerant');
 
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Rejoignez les gérants Linkhoo' }),
+      screen.getByRole('heading', { level: 1, name: 'Rejoignez les gérants Linkehoo' }),
     ).toBeInTheDocument();
     expect(
       screen.getByText('Créez votre compte gérant pour publier vos biens et gérer vos réservations.'),
@@ -340,7 +340,7 @@ describe('RegisterRolePage — sélection du rôle', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Je suis gérant' }));
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Rejoignez les gérants Linkhoo' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Rejoignez les gérants Linkehoo' })).toBeInTheDocument();
     expect(screen.getByTestId('pathname')).toHaveTextContent('/ci/inscription/gerant');
     expect(screen.getByTestId('nav-type')).toHaveTextContent('REPLACE');
     expect(screen.getByRole('tab', { name: 'Je suis gérant' })).toHaveAttribute(
@@ -378,7 +378,7 @@ describe('RegisterRolePage — sélection du rôle', () => {
     const signupBefore = screen.getByTestId('clerk-signup');
 
     await user.click(screen.getByRole('tab', { name: 'Je suis gérant' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Rejoignez les gérants Linkhoo' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Rejoignez les gérants Linkehoo' })).toBeInTheDocument();
 
     expect(await screen.findByTestId('clerk-signup')).not.toBe(signupBefore);
   });

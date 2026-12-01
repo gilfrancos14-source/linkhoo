@@ -80,7 +80,7 @@ describe('ContactPage', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Nos coordonnées' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Notre localisation' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Questions fréquentes' })).toBeInTheDocument();
-    expect(screen.getByText('contact@linkhoo.com')).toBeInTheDocument();
+    expect(screen.getByText('contact@linkehoo.com')).toBeInTheDocument();
     expect(screen.getAllByText('Cotonou, Bénin').length).toBeGreaterThan(0);
     expect(
       screen.getByRole('link', { name: /Voir sur Google Maps/ }),
@@ -171,7 +171,7 @@ describe('ContactPage', () => {
   it('liste les questions fréquentes et renvoie vers le formulaire', () => {
     renderContact();
 
-    expect(screen.getByText('Comment réserver un logement sur Linkhoo ?')).toBeInTheDocument();
+    expect(screen.getByText('Comment réserver un logement sur Linkehoo ?')).toBeInTheDocument();
     expect(screen.getByText('Comment se règle le loyer ?')).toBeInTheDocument();
     expect(screen.getByText('Pourquoi mon compte gérant doit-il être vérifié ?')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Nous contacter/ })).toHaveAttribute(

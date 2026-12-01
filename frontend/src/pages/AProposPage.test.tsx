@@ -34,7 +34,7 @@ describe('AProposPage', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
       'Notre mission : rendre la location plus simple, plus sûre et plus proche de vous.',
     );
-    expect(screen.getByText('À propos de Linkhoo')).toBeInTheDocument();
+    expect(screen.getByText('À propos de Linkehoo')).toBeInTheDocument();
     const homeLinks = screen.getAllByRole('link', { name: 'Accueil' });
     expect(homeLinks.length).toBeGreaterThan(0);
     expect(homeLinks[0]).toHaveAttribute('href', '/');
@@ -75,7 +75,7 @@ describe('AProposPage', () => {
     expect(screen.getByText('99%')).toBeInTheDocument();
   });
 
-  it('met en avant les quatre avantages de Linkhoo', () => {
+  it('met en avant les quatre avantages de Linkehoo', () => {
     renderAPropos();
 
     expect(screen.getByRole('heading', { level: 3, name: 'Paiement sécurisé' })).toBeInTheDocument();
@@ -92,7 +92,7 @@ describe('AProposPage', () => {
     renderAPropos();
 
     expect(
-      screen.getByRole('heading', { level: 2, name: /Des passionnés derrière Linkhoo/ }),
+      screen.getByRole('heading', { level: 2, name: /Des passionnés derrière Linkehoo/ }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('heading', {

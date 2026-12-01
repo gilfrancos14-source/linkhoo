@@ -74,7 +74,7 @@ describe('AdminDashboardPage', () => {
     render(<MemoryRouter><AdminDashboardPage /></MemoryRouter>);
 
     expect(
-      await screen.findByText("Vue d'ensemble de la plateforme Linkhoo — tous les marchés"),
+      await screen.findByText("Vue d'ensemble de la plateforme Linkehoo — tous les marchés"),
     ).toBeInTheDocument();
     expect(screen.queryByText('Chargement...')).not.toBeInTheDocument();
   });
@@ -82,7 +82,7 @@ describe('AdminDashboardPage', () => {
   it('recharge les statistiques quand la période change', async () => {
     render(<MemoryRouter><AdminDashboardPage /></MemoryRouter>);
 
-    expect(await screen.findByText("Vue d'ensemble de la plateforme Linkhoo — tous les marchés")).toBeInTheDocument();
+    expect(await screen.findByText("Vue d'ensemble de la plateforme Linkehoo — tous les marchés")).toBeInTheDocument();
     expect(mocks.getStats).toHaveBeenLastCalledWith('all');
 
     await userEvent.click(screen.getByRole('button', { name: 'Trimestre' }));

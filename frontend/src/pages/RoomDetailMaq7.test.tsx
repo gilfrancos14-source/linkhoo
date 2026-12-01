@@ -201,7 +201,7 @@ describe('RoomDetailMaq7 — première section', () => {
     await screen.findByRole('heading', { name: 'Suite vue mer' });
     expect(
       within(screen.getByRole('contentinfo')).getByRole('link', {
-        name: "Linkhoo — retour à l'accueil",
+        name: "Linkehoo — retour à l'accueil",
       }),
     ).toHaveAttribute('href', '/ci');
   });

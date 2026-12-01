@@ -30,7 +30,7 @@
     "sentenceMasculine": "Le {{country}}"
   },
   "metadata": {
-    "title": "Linkhoo — Location d'appartements non meublés & hôtel",
+    "title": "Linkehoo — Location d'appartements non meublés & hôtel",
     "description": "Trouvez le lieu idéal pour votre prochain séjour en Afrique de l'Ouest : chambres, appartements et villas à louer en direct, sans intermédiaire."
   },
   "landing": {
@@ -40,7 +40,7 @@
       "close": "Fermer"
     },
     "header": {
-      "brandAria": "Linkhoo — accueil",
+      "brandAria": "Linkehoo — accueil",
       "searchAria": "Rechercher",
       "menuAria": "Menu",
       "mainNav": "Navigation principale",
@@ -51,7 +51,7 @@
     },
     "hero": {
       "eyebrow": "Location de chambres, appartements, villas et plus encore",
-      "titleBrand": "Linkhoo",
+      "titleBrand": "Linkehoo",
       "titleRest": " – La location directe en Afrique de l'Ouest",
       "subtitle": "Trouvez facilement le logement idéal pour vos séjours, vos voyages ou vos déplacements professionnels.",
       "keyword": "Mot-clé",
@@ -280,14 +280,14 @@
       "search": "Rechercher",
       "menu": "Menu",
       "mainNav": "Navigation principale",
-      "brandAria": "Linkhoo – accueil",
+      "brandAria": "Linkehoo – accueil",
       "breadcrumb": "Fil d'Ariane"
     },
     "hero": {
       "badge": "Nous contacter",
       "title1": "Une question ?",
       "title2": "Nous sommes là pour vous !",
-      "lead": "Notre équipe est à votre écoute pour répondre à toutes vos questions, vous accompagner et vous aider à profiter pleinement de Linkhoo. Que ce soit pour une demande d'information, un souci technique ou une suggestion, n'hésitez pas à nous écrire !",
+      "lead": "Notre équipe est à votre écoute pour répondre à toutes vos questions, vous accompagner et vous aider à profiter pleinement de Linkehoo. Que ce soit pour une demande d'information, un souci technique ou une suggestion, n'hésitez pas à nous écrire !",
       "script": "Votre satisfaction<br/>est notre priorité",
       "reply": "Nous répondons<br/>en moins de 24h"
     },
@@ -342,14 +342,14 @@
       "hours": "Lun - Ven : 8h - 22h",
       "address": "Adresse",
       "addressValue": "Cotonou, Bénin",
-      "headquarters": "Siège social de Linkhoo",
+      "headquarters": "Siège social de Linkehoo",
       "socialTitle": "Suivez-nous",
       "socialText": "Restez connecté avec nous sur les réseaux sociaux."
     },
     "location": {
       "title": "Notre localisation",
       "lead": "Nous sommes basés à Cotonou, au Bénin. N'hésitez pas à venir nous rendre visite !",
-      "mapTitle": "Carte Google Maps — Linkhoo à Cotonou, Bénin",
+      "mapTitle": "Carte Google Maps — Linkehoo à Cotonou, Bénin",
       "mapLink": "Voir sur Google Maps"
     },
     "faq": {
@@ -357,12 +357,12 @@
       "lead": "Vous avez une question ? Voici les réponses aux questions les plus courantes.",
       "items": [
         {
-          "question": "Comment réserver un logement sur Linkhoo ?",
+          "question": "Comment réserver un logement sur Linkehoo ?",
           "answer": "Choisissez votre pays, votre ville et vos dates, ouvrez la fiche du logement puis envoyez votre demande de réservation. Vous réglez le séjour en ligne au moment de la demande ; le gérant confirme ensuite la disponibilité. Si la demande est refusée ou annulée, le montant est remboursé intégralement. Vous pouvez aussi échanger avec le gérant via la messagerie intégrée."
         },
         {
           "question": "Comment se règle le loyer ?",
-          "answer": "Le séjour se règle en ligne au moment de la demande, par mobile money via notre prestataire pawaPay. Linkhoo encaisse le montant et le reverse au gérant après le séjour. En cas de refus du gérant ou d’annulation, le remboursement est effectué à 97 % du montant (frais d’annulation de 3 %, partagés entre la plateforme et le gérant)."
+          "answer": "Le séjour se règle en ligne au moment de la demande, par mobile money via notre prestataire pawaPay. Linkehoo encaisse le montant et le reverse au gérant après le séjour. En cas de refus du gérant ou d’annulation, le remboursement est effectué à 97 % du montant (frais d’annulation de 3 %, partagés entre la plateforme et le gérant)."
         },
         {
           "question": "Comment publier mon logement en tant que gérant ?",
@@ -399,7 +399,7 @@
       "newsletterText": "Restez informé de nos nouveautés<br/>et offres exclusives.",
       "emailPlaceholder": "Votre adresse e-mail",
       "send": "Envoyer",
-      "copyright": "© 2025 Linkhoo. Tous droits réservés.",
+      "copyright": "© 2025 Linkehoo. Tous droits réservés.",
       "legal": "Mentions légales",
       "terms": "Conditions d'utilisation",
       "privacy": "Politique de confidentialité",
@@ -452,7 +452,7 @@
     "badgeNew": "Nouveau",
     "badgeRecommended": "Recommandé",
     "pushTitle": "Notifications Push",
-    "pushDescription": "Recevez des notifications instantanées sur vos réservations, messages et actualités de Linkhoo.",
+    "pushDescription": "Recevez des notifications instantanées sur vos réservations, messages et actualités de Linkehoo.",
     "enable": "Activer",
     "enabling": "Activation...",
     "refuse": "Refuser",
@@ -473,7 +473,7 @@
     "retry": "Réessayer ({{count}})",
     "clear": "Effacer",
     "installTitle": "Installer l'application",
-    "installDescription": "Installez Linkhoo sur votre appareil pour accéder plus rapidement et recevoir des notifications push.",
+    "installDescription": "Installez Linkehoo sur votre appareil pour accéder plus rapidement et recevoir des notifications push.",
     "installing": "Installation...",
     "later": "Plus tard",
     "cacheTitle": "Gestion du cache",
@@ -491,7 +491,7 @@
     "about": "À propos de nous",
     "services": "Services",
     "contact": {
-      "email": "contact@linkhoo.com"
+      "email": "contact@linkehoo.com"
     },
     "privacy": "Politique de confidentialité",
     "terms": "Conditions d'utilisation",
@@ -524,7 +524,7 @@
     "legalNotice": "Mentions légales",
     "privacyLink": "Politique de confidentialité",
     "landing": {
-      "platformDescription": "Linkhoo est la plateforme de location directe en Afrique de l'Ouest. Des milliers de logements pour tous vos séjours.",
+      "platformDescription": "Linkehoo est la plateforme de location directe en Afrique de l'Ouest. Des milliers de logements pour tous vos séjours.",
       "mobileAppTitle": "Application mobile",
       "mobileAppDescription": "Téléchargez notre application pour une meilleure expérience.",
       "appStore": "App Store",
@@ -536,21 +536,21 @@
       "accountTitle": "Compte",
       "becomeHost": "Devenir hôte",
       "help": "Aide",
-      "copyright": "© 2025 Linkhoo. Tous droits réservés."
+      "copyright": "© 2025 Linkehoo. Tous droits réservés."
     },
     "aria": {
-      "logo": "Linkhoo — retour à l'accueil",
+      "logo": "Linkehoo — retour à l'accueil",
       "navigationMain": "Navigation principale",
       "navigationFooter": "Navigation du pied de page",
       "mobileMenu": "Menu mobile",
       "socialMedia": "Réseaux sociaux",
-      "facebook": "Linkhoo sur Facebook",
-      "x": "Linkhoo sur X",
-      "linkedin": "Linkhoo sur LinkedIn",
-      "instagram": "Linkhoo sur Instagram"
+      "facebook": "Linkehoo sur Facebook",
+      "x": "Linkehoo sur X",
+      "linkedin": "Linkehoo sur LinkedIn",
+      "instagram": "Linkehoo sur Instagram"
     },
     "logo": {
-      "alt": "Logo Linkhoo"
+      "alt": "Logo Linkehoo"
     },
     "social": {
       "facebook": "https://www.facebook.com/",
@@ -560,7 +560,7 @@
     },
     "press": {
       "lancement-ci": {
-        "title": "Linkhoo accélère la location directe en Côte d'Ivoire",
+        "title": "Linkehoo accélère la location directe en Côte d'Ivoire",
         "date": "12 mars 2026",
         "source": "actu-abidjan.ci"
       },
@@ -589,13 +589,13 @@
       "search": "Rechercher",
       "menu": "Menu",
       "mainNav": "Navigation principale",
-      "brandAria": "Linkhoo – accueil",
+      "brandAria": "Linkehoo – accueil",
       "breadcrumb": "Fil d'Ariane"
     },
     "hero": {
-      "badge": "À propos de Linkhoo",
+      "badge": "À propos de Linkehoo",
       "title": "Notre mission : <br/>rendre la location <brand>plus simple,</brand> <br/><grad>plus sûre</grad> et <grad>plus proche</grad> de vous<dot>.</dot>",
-      "lead1": "Linkhoo est une plateforme de location directe qui connecte les voyageurs aux propriétaires, partout en Afrique de l'Ouest.",
+      "lead1": "Linkehoo est une plateforme de location directe qui connecte les voyageurs aux propriétaires, partout en Afrique de l'Ouest.",
       "lead2": "Nous croyons qu'un bon séjour commence par une bonne expérience de recherche. C'est pourquoi nous mettons la technologie au service de l'hospitalité et de la confiance.",
       "cta": "Découvrir nos marchés",
       "hand": "Des séjours<br/>qui rapprochent<br/>les gens",
@@ -645,7 +645,7 @@
       ]
     },
     "why": {
-      "badge": "Pourquoi choisir Linkhoo ?",
+      "badge": "Pourquoi choisir Linkehoo ?",
       "title": "Une <brand>expérience unique</brand>",
       "lead1": "Nous ne sommes pas juste une plateforme de location.",
       "lead2": "Nous sommes votre allié pour des séjours réussis.",
@@ -670,7 +670,7 @@
     },
     "team": {
       "badge": "Notre équipe",
-      "title": "Des passionnés derrière <brand>Linkhoo</brand>",
+      "title": "Des passionnés derrière <brand>Linkehoo</brand>",
       "lead": "Nous sommes une équipe de jeunes professionnels, unis par une même ambition : faire de la location directe une réalité accessible à tous en Afrique de l'Ouest.",
       "hand": "Ensemble pour<br/>l'Afrique de l'Ouest<br/>plus connectée",
       "values": [
@@ -709,7 +709,7 @@
       "newsletterText": "Restez informé de nos nouveautés<br/>et offres exclusives.",
       "emailPlaceholder": "Votre adresse e-mail",
       "send": "Envoyer",
-      "copyright": "© 2025 Linkhoo. Tous droits réservés.",
+      "copyright": "© 2025 Linkehoo. Tous droits réservés.",
       "legal": "Mentions légales",
       "terms": "Conditions d'utilisation",
       "privacy": "Politique de confidentialité",
@@ -782,7 +782,7 @@
   "roomDetailSection2": {
     "aria": "Points forts et réservation",
     "favouriteBadge": "Coup de cœur voyageurs",
-    "favouriteText": "Un des logements préférés des voyageurs sur Linkhoo",
+    "favouriteText": "Un des logements préférés des voyageurs sur Linkehoo",
     "comments": "Commentaires",
     "locationTitle": "Dans le quartier de {{district}} à {{city}}",
     "locationText": "{{district}} · {{city}}, {{country}}",
@@ -808,7 +808,7 @@
     "hostUnverifiedText": "Les voyageurs peuvent réserver ce logement en toute confiance.",
     "superhostWithMonths": "Superhôte · {{months}} mois d’expérience",
     "hostWithMonths": "Hôte · {{months}} mois d’expérience",
-    "newHost": "Nouveau sur Linkhoo",
+    "newHost": "Nouveau sur Linkehoo",
     "responseRate": "Taux de réponse : {{rate}} % ({{answered}}/{{total}} demandes)",
     "contactTitle": "Vos informations",
     "lastName": "Nom",
@@ -846,7 +846,7 @@
     "aria": "Avis des voyageurs",
     "title": "Les voyageurs en parlent",
     "stars": "{{note}} étoiles",
-    "traveller": "Voyageur Linkhoo",
+    "traveller": "Voyageur Linkehoo",
     "shortStay": "Séjour de quelques nuits",
     "noComment": "Ce voyageur n’a pas laissé de commentaire.",
     "readMore": "Lire la suite",
@@ -880,7 +880,7 @@
     "aria": "Bannières de nos partenaires",
     "label": "Publicité",
     "defaultAlt": "Offre partenaire",
-    "slide1": "Linkhoo Voyages — Des séjours tout compris",
+    "slide1": "Linkehoo Voyages — Des séjours tout compris",
     "slide2": "Assurance Voyage — Partez l’esprit tranquille",
     "slide3": "PawaPay — Payez en toute simplicité",
     "discover": "En savoir plus"

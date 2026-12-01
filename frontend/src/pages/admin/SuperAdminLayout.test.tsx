@@ -32,7 +32,7 @@ vi.mock('../../lib/adminApi', () => ({
 function makeAdmin(overrides: Partial<AdminData> = {}): AdminData {
   return {
     id: 'adm-1',
-    email: 'root@ilehya.ci',
+    email: 'root@linkehoo.com',
     nom: 'Bar',
     prenom: 'Awa',
     is_superadmin: true,
@@ -163,7 +163,7 @@ describe('SuperAdminLayout — navigation de la barre latérale', () => {
     await waitNavLoaded();
 
     expect(container.querySelector('aside.sidebar')).not.toBeNull();
-    expect(screen.getByRole('img', { name: 'Logo Linkhoo' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Logo Linkehoo' })).toBeInTheDocument();
     expect(screen.getByText('Administration')).toBeInTheDocument();
     expect(await screen.findByText('Super administrateur')).toBeInTheDocument();
     expect(container.querySelector('nav.sidebar__nav')).not.toBeNull();
@@ -290,7 +290,7 @@ describe('SuperAdminLayout — navigation de la barre latérale', () => {
 
     renderLayout();
 
-    expect(await screen.findByText('root@ilehya.ci')).toBeInTheDocument();
+    expect(await screen.findByText('root@linkehoo.com')).toBeInTheDocument();
     expect(screen.queryByText('Awa')).not.toBeInTheDocument();
   });
 

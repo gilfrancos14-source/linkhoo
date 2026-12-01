@@ -528,7 +528,7 @@ export default function ClientMessagesMaq({
             <div>
               <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-[#1d3f8f]">Mes messages</h1>
               <p className="mt-1 text-sm text-slate-500">
-                Retrouvez tous vos échanges avec les propriétaires et l’équipe Linkhoo.
+                Retrouvez tous vos échanges avec les propriétaires et l’équipe Linkehoo.
               </p>
             </div>
           </div>

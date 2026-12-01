@@ -129,9 +129,9 @@ describe('SplitAuthLayout', () => {
     );
 
     const input = screen.getByLabelText('Adresse e-mail');
-    await userEvent.type(input, 'awa@ilehya.ci');
+    await userEvent.type(input, 'awa@linkehoo.com');
 
-    expect(input).toHaveValue('awa@ilehya.ci');
+    expect(input).toHaveValue('awa@linkehoo.com');
     expect(
       screen.getByRole('heading', { level: 1, name: 'Connexion' }),
     ).toBeInTheDocument();

@@ -39,7 +39,7 @@ vi.mock('../../lib/api', () => ({
 const gerant: GerantData = {
   id: 'gerant-1',
   clerk_user_id: 'clerk_1',
-  email: 'koffi@ilehya.ci',
+  email: 'koffi@linkehoo.com',
   nom: 'Mensah',
   prenom: 'Koffi',
   phone: null,
@@ -88,7 +88,7 @@ function makeReservation(overrides: Partial<Reservation> = {}): Reservation {
   return {
     id: 'res-1',
     clientName: 'Aïcha Diallo',
-    clientEmail: 'aicha@ilehya.ci',
+    clientEmail: 'aicha@linkehoo.com',
     clientPhone: '+225 01 01 01 01',
     roomId: 'room-1',
     roomTitle: 'Appartement lumineux avec vue sur la lagune',

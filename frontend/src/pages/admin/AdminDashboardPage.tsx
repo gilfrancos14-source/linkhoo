@@ -34,7 +34,7 @@ import { MARKETS, type MarketCode } from '../../config/markets';
 import { priceWithCurrency } from '../../lib/roomDisplay';
 import '../../styles/22-admin-dashboard.css';
 
-/** Drapeaux et métadonnées d'affichage pour les 12 marchés Linkhoo */
+/** Drapeaux et métadonnées d'affichage pour les 12 marchés Linkehoo */
 const MARKET_FLAGS: Record<string, string> = {
   CI: '🇨🇮',
   BJ: '🇧🇯',
@@ -181,7 +181,7 @@ export default function AdminDashboardPage() {
             <div className="dash-page-head" style={{ marginBottom: 0 }}>
               <h1 className="dash-header__title">Tableau de bord</h1>
               <p className="dash-header__subtitle">
-                Vue d'ensemble de la plateforme Linkhoo — tous les marchés
+                Vue d'ensemble de la plateforme Linkehoo — tous les marchés
               </p>
             </div>
           </div>

@@ -37,7 +37,7 @@ function makeNotification(
     type: 'reservation_confirmed',
     roomTitle: 'Suite vue mer',
     roomId: 'room-1',
-    clientEmail: 'awa@ilehya.ci',
+    clientEmail: 'awa@linkehoo.com',
     message: 'Votre réservation est confirmée.',
     date: '2026-01-15T10:00:00.000Z',
     read: false,

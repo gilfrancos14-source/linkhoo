@@ -34,7 +34,7 @@ describe('PartnerBanners', () => {
     render(<PartnerBanners market="CI" />);
 
     await waitFor(() => expect(mocks.list).toHaveBeenCalledWith('CI', 'hero'));
-    expect(screen.getByText(/Linkhoo Voyages/)).toBeInTheDocument();
+    expect(screen.getByText(/Linkehoo Voyages/)).toBeInTheDocument();
   });
 
   it('affiche le visuel et le lien de la bannière publiée par l’administrateur', async () => {
@@ -47,7 +47,7 @@ describe('PartnerBanners', () => {
     const image = container.querySelector('img.partner-banners__img');
     expect(image).toHaveAttribute('src', '/ads/offre.gif');
     expect(image).toHaveAttribute('alt', 'Offre Black Friday');
-    expect(screen.queryByText(/Linkhoo Voyages/)).toBeNull();
+    expect(screen.queryByText(/Linkehoo Voyages/)).toBeNull();
   });
 
   it('utilise le libellé par défaut quand la bannière n’a pas de texte alternatif', async () => {

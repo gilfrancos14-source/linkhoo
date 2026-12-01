@@ -182,8 +182,8 @@ export const gdprCompliance = (req: Request, res: Response, next: NextFunction):
   try {
     // Ajouter les en-têtes de conformité RGPD
     res.set({
-      'Privacy-Policy': 'https://ilehya.com/privacy-policy',
-      'Data-Subject-Access-Request': 'https://ilehya.com/dsar'
+      'Privacy-Policy': 'https://linkehoo.com/privacy-policy',
+      'Data-Subject-Access-Request': 'https://linkehoo.com/dsar'
     });
 
     // Vérifier si la requête contient un en-tête de suppression de données
@@ -207,8 +207,8 @@ export const ccpaCompliance = (req: Request, res: Response, next: NextFunction):
   try {
     // Ajouter les en-têtes de conformité CCPA
     res.set({
-      'Do-Not-Sell': 'https://ilehya.com/ccpa',
-      'Privacy-Policy': 'https://ilehya.com/privacy-policy'
+      'Do-Not-Sell': 'https://linkehoo.com/ccpa',
+      'Privacy-Policy': 'https://linkehoo.com/privacy-policy'
     });
 
     next();

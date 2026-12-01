@@ -183,11 +183,11 @@ describe('LaisserAvisPage — avis du logement', () => {
     renderPage();
     await screen.findByRole('heading', { name: 'Suite vue mer', level: 1 });
 
-    expect(screen.queryByText('À bientôt sur Linkhoo !')).not.toBeInTheDocument();
+    expect(screen.queryByText('À bientôt sur Linkehoo !')).not.toBeInTheDocument();
     expect(screen.queryByText('Merci pour votre confiance !')).not.toBeInTheDocument();
-    expect(screen.getByText('Linkhoo', { selector: '.acc-footer__name' })).toBeInTheDocument();
+    expect(screen.getByText('Linkehoo', { selector: '.acc-footer__name' })).toBeInTheDocument();
     expect(
-      screen.getByText('© 2025 Linkhoo. Tous droits réservés.'),
+      screen.getByText('© 2025 Linkehoo. Tous droits réservés.'),
     ).toBeInTheDocument();
   });
 

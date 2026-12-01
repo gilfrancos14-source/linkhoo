@@ -45,7 +45,7 @@ vi.mock('../../components/AdminGerantDrawer', () => ({
 function makeGerant(overrides: Partial<AdminGerant> = {}): AdminGerant {
   return {
     id: 'g-1',
-    email: 'awa.kone@ilehya.ci',
+    email: 'awa.kone@linkehoo.com',
     nom: 'Koné',
     prenom: 'Awa',
     phone: '+225070102030',
@@ -83,7 +83,7 @@ const fourGerants: AdminGerant[] = [
   }),
   makeGerant({
     id: 'g-3',
-    email: 'chef.moussa@ilehya.ci',
+    email: 'chef.moussa@linkehoo.com',
     nom: 'Moussa',
     prenom: 'Chef',
     verification_status: 'approved',
@@ -180,7 +180,7 @@ describe('AdminGerantsPage', () => {
 
     const scope = await desktopReady();
     expect(scope.getByText('Awa Koné')).toBeInTheDocument();
-    expect(scope.getByText('awa.kone@ilehya.ci')).toBeInTheDocument();
+    expect(scope.getByText('awa.kone@linkehoo.com')).toBeInTheDocument();
     expect(scope.getByText('Boli Traoré')).toBeInTheDocument();
     expect(scope.getByText('fatou.diallo@ilehya.bj')).toBeInTheDocument();
 
@@ -311,7 +311,7 @@ describe('AdminGerantsPage', () => {
     await user.click(within(awaRow).getByRole('button', { name: 'Documents' }));
 
     expect(await screen.findByTestId('gerant-drawer')).toBeInTheDocument();
-    expect(screen.getByTestId('gerant-drawer')).toHaveTextContent('awa.kone@ilehya.ci');
+    expect(screen.getByTestId('gerant-drawer')).toHaveTextContent('awa.kone@linkehoo.com');
 
     await user.click(screen.getByRole('button', { name: 'Fermer le drawer' }));
     expect(screen.queryByTestId('gerant-drawer')).not.toBeInTheDocument();

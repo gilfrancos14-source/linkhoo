@@ -8,7 +8,7 @@ const validCreate = {
   description: 'Événement annuel',
   event_date: '2026-10-12',
   img: 'https://cdn.example.com/e.webp',
-  alt: 'Stand Ilehya',
+  alt: 'Stand Linkehoo',
 };
 
 describe('eventQuerySchema', () => {

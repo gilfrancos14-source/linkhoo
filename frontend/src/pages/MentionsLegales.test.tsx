@@ -60,11 +60,11 @@ describe('MentionsLegales', () => {
   it('détaille l’éditeur et ses coordonnées', () => {
     renderMentions('/ci/mentions-legales');
 
-    expect(screen.getByText('linkhoo.com')).toBeInTheDocument();
+    expect(screen.getByText('linkehoo.com')).toBeInTheDocument();
     expect(screen.getByText('Directeur de la publication :')).toBeInTheDocument();
     expect(screen.getByText('M. Alassan H.')).toBeInTheDocument();
     // L'adresse email apparaît deux fois : coordonnées de l'éditeur et contact RGPD.
-    expect(screen.getAllByText('bonjour@linkhoo.com')).toHaveLength(2);
+    expect(screen.getAllByText('bonjour@linkehoo.com')).toHaveLength(2);
     expect(screen.getByText('+33 1 23 45 67 89')).toBeInTheDocument();
   });
 

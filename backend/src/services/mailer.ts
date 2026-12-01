@@ -66,7 +66,7 @@ export function buildContactEmail(input: ContactMessageInput): ContactEmail {
 
   // CORRECTIF : sanitize chaque champ user avant concaténation dans le subject.
   const subject = sanitizeHeaderValue(
-    `[Contact Linkhoo] ${input.pays} — ${sujetLibelle} — ${nomComplet}`,
+    `[Contact Linkehoo] ${input.pays} — ${sujetLibelle} — ${nomComplet}`,
   );
 
   const rows = [
@@ -112,8 +112,8 @@ export function buildContactEmail(input: ContactMessageInput): ContactEmail {
  */
 export async function sendContactEmail(input: ContactMessageInput): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.MAIL_FROM ?? 'Linkhoo <no-reply@linkhoo.com>';
-  const to = process.env.CONTACT_ADMIN_EMAIL ?? 'contact@linkhoo.com';
+  const from = process.env.MAIL_FROM ?? 'Linkehoo <no-reply@linkehoo.com>';
+  const to = process.env.CONTACT_ADMIN_EMAIL ?? 'contact@linkehoo.com';
 
   if (!apiKey) {
     throw new Error('RESEND_API_KEY manquant : envoi de mail de contact impossible.');
@@ -183,9 +183,9 @@ function safeActionUrl(actionPath?: string): string | null {
 }
 
 export function buildClientNotificationEmail(input: ClientNotificationEmailInput): ContactEmail {
-  const subject = sanitizeHeaderValue(`[Linkhoo] ${input.subject}`);
+  const subject = sanitizeHeaderValue(`[Linkehoo] ${input.subject}`);
   const actionUrl = safeActionUrl(input.actionPath);
-  const actionLabel = actionUrl ? (input.actionLabel ?? 'Voir sur Linkhoo') : null;
+  const actionLabel = actionUrl ? (input.actionLabel ?? 'Voir sur Linkehoo') : null;
 
   const html = [
     '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#12263a;max-width:600px;">',
@@ -196,7 +196,7 @@ export function buildClientNotificationEmail(input: ClientNotificationEmailInput
         '" style="display:inline-block;padding:11px 18px;background:#6d3fd9;color:#fff;text-decoration:none;border-radius:6px;">' +
         escapeHtml(actionLabel as string) + '</a></p>'
       : '',
-    '<p style="margin:24px 0 0;color:#6b7a88;font-size:12px;">Cet e-mail a été envoyé par Linkhoo. Merci de ne pas y répondre.</p>',
+    '<p style="margin:24px 0 0;color:#6b7a88;font-size:12px;">Cet e-mail a été envoyé par Linkehoo. Merci de ne pas y répondre.</p>',
     '</div>',
   ].join('\n');
 
@@ -206,7 +206,7 @@ export function buildClientNotificationEmail(input: ClientNotificationEmailInput
     input.message,
     actionUrl ? `\n${actionLabel} : ${actionUrl}` : '',
     '',
-    'Cet e-mail a été envoyé par Linkhoo. Merci de ne pas y répondre.',
+    'Cet e-mail a été envoyé par Linkehoo. Merci de ne pas y répondre.',
   ].join('\n');
 
   return { subject, html, text };
@@ -222,7 +222,7 @@ export interface ReceiptEmailInput {
 }
 
 export function buildReceiptEmail(input: ReceiptEmailInput): ContactEmail {
-  const subject = sanitizeHeaderValue('[Linkhoo] Votre reçu de paiement Linkhoo');
+  const subject = sanitizeHeaderValue('[Linkehoo] Votre reçu de paiement Linkehoo');
   const url = input.receiptUrl.startsWith('https://') ? input.receiptUrl : '';
   const safeUrl = escapeHtml(url);
 
@@ -236,7 +236,7 @@ export function buildReceiptEmail(input: ReceiptEmailInput): ContactEmail {
       : '',
     '<p style="margin:18px 0 0;color:#6b7a88;font-size:12px;">Ce lien est personnel et valable 90 jours. Si le bouton ne fonctionne pas, copiez cette adresse dans votre navigateur :</p>',
     `<p style="margin:6px 0;color:#6b7a88;font-size:11px;word-break:break-all;">${safeUrl}</p>`,
-    '<p style="margin:24px 0 0;color:#6b7a88;font-size:12px;">Une question ? contact@linkhoo.com</p>',
+    '<p style="margin:24px 0 0;color:#6b7a88;font-size:12px;">Une question ? contact@linkehoo.com</p>',
     '</div>',
   ].join('\n');
 
@@ -248,7 +248,7 @@ export function buildReceiptEmail(input: ReceiptEmailInput): ContactEmail {
     'Téléchargez votre reçu :',
     url,
     '',
-    'Une question ? contact@linkhoo.com',
+    'Une question ? contact@linkehoo.com',
   ].join('\n');
 
   return { subject, html, text };
@@ -261,7 +261,7 @@ export async function sendClientNotificationEmail(
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return;
 
-  const from = process.env.MAIL_FROM ?? 'Linkhoo <no-reply@linkhoo.com>';
+  const from = process.env.MAIL_FROM ?? 'Linkehoo <no-reply@linkehoo.com>';
   const { subject, html, text } = buildClientNotificationEmail(input);
 
   const controller = new AbortController();
@@ -293,7 +293,7 @@ export async function sendReceiptEmail(input: ReceiptEmailInput): Promise<void> 
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return;
 
-  const from = process.env.MAIL_FROM ?? 'Linkhoo <no-reply@linkhoo.com>';
+  const from = process.env.MAIL_FROM ?? 'Linkehoo <no-reply@linkehoo.com>';
   const { subject, html, text } = buildReceiptEmail(input);
 
   const controller = new AbortController();

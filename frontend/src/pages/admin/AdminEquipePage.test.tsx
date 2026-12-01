@@ -45,7 +45,7 @@ const catalog: AdminPermissionDef[] = [
 function makeMe(overrides: Partial<AdminData> = {}): AdminData {
   return {
     id: 'adm-1',
-    email: 'root@ilehya.ci',
+    email: 'root@linkehoo.com',
     nom: 'Bar',
     prenom: 'Awa',
     is_superadmin: true,
@@ -57,7 +57,7 @@ function makeMe(overrides: Partial<AdminData> = {}): AdminData {
 function makeMember(overrides: Partial<AdminTeamMember> = {}): AdminTeamMember {
   return {
     id: 'adm-2',
-    email: 'limite@ilehya.ci',
+    email: 'limite@linkehoo.com',
     nom: 'Konan',
     prenom: 'Yao',
     is_superadmin: false,
@@ -82,7 +82,7 @@ beforeEach(() => {
   mocks.listTeam.mockResolvedValue([
     makeMember({
       id: 'adm-1',
-      email: 'root@ilehya.ci',
+      email: 'root@linkehoo.com',
       nom: 'Bar',
       prenom: 'Awa',
       is_superadmin: true,
@@ -91,7 +91,7 @@ beforeEach(() => {
     makeMember(),
   ]);
   mocks.getPermissionCatalog.mockResolvedValue(catalog);
-  mocks.createTeamMember.mockResolvedValue(makeMember({ id: 'adm-3', email: 'nouveau@ilehya.ci' }));
+  mocks.createTeamMember.mockResolvedValue(makeMember({ id: 'adm-3', email: 'nouveau@linkehoo.com' }));
   mocks.updateTeamMember.mockResolvedValue(makeMember());
   mocks.deleteTeamMember.mockResolvedValue(undefined);
 });
@@ -117,13 +117,13 @@ describe('AdminEquipePage — chargement', () => {
     renderPage();
 
     expect(await screen.findByText('Awa Bar')).toBeInTheDocument();
-    expect(screen.getByText('root@ilehya.ci')).toBeInTheDocument();
+    expect(screen.getByText('root@linkehoo.com')).toBeInTheDocument();
     expect(screen.getByText('Superadmin')).toBeInTheDocument();
     expect(screen.getByText('Vous')).toBeInTheDocument();
     expect(screen.getByText('Toutes les sections')).toBeInTheDocument();
 
     expect(screen.getByText('Yao Konan')).toBeInTheDocument();
-    expect(screen.getByText('limite@ilehya.ci')).toBeInTheDocument();
+    expect(screen.getByText('limite@linkehoo.com')).toBeInTheDocument();
     expect(screen.getByText('Réservations')).toBeInTheDocument();
     expect(screen.getByText('Bannières')).toBeInTheDocument();
     const yaoCard = screen.getByText('Yao Konan').closest('.panel') as HTMLElement;
@@ -184,7 +184,7 @@ describe('AdminEquipePage — création', () => {
     await screen.findByText('Yao Konan');
 
     await u.click(screen.getByRole('button', { name: 'Ajouter un administrateur' }));
-    await u.type(screen.getByLabelText('Email'), 'nouveau@ilehya.ci');
+    await u.type(screen.getByLabelText('Email'), 'nouveau@linkehoo.com');
     await u.type(screen.getByLabelText('Prénom'), 'Aya');
     await u.type(screen.getByLabelText('Nom'), 'Diabaté');
     await u.type(screen.getByLabelText('Mot de passe provisoire'), 'abc');
@@ -202,7 +202,7 @@ describe('AdminEquipePage — création', () => {
     await screen.findByText('Yao Konan');
 
     await u.click(screen.getByRole('button', { name: 'Ajouter un administrateur' }));
-    await u.type(screen.getByLabelText('Email'), 'nouveau@ilehya.ci');
+    await u.type(screen.getByLabelText('Email'), 'nouveau@linkehoo.com');
     await u.type(screen.getByLabelText('Prénom'), 'Aya');
     await u.type(screen.getByLabelText('Nom'), 'Diabaté');
     await u.type(screen.getByLabelText('Mot de passe provisoire'), 'secret-1');
@@ -211,7 +211,7 @@ describe('AdminEquipePage — création', () => {
 
     expect(mocks.createTeamMember).toHaveBeenCalledTimes(1);
     expect(mocks.createTeamMember).toHaveBeenCalledWith({
-      email: 'nouveau@ilehya.ci',
+      email: 'nouveau@linkehoo.com',
       password: 'secret-1',
       nom: 'Diabaté',
       prenom: 'Aya',
@@ -219,7 +219,7 @@ describe('AdminEquipePage — création', () => {
     });
     expect(
       await screen.findByText(
-        'Compte créé pour nouveau@ilehya.ci — transmettez-lui le mot de passe hors plateforme.',
+        'Compte créé pour nouveau@linkehoo.com — transmettez-lui le mot de passe hors plateforme.',
       ),
     ).toBeInTheDocument();
     await waitFor(() => expect(mocks.listTeam).toHaveBeenCalledTimes(2));
@@ -235,7 +235,7 @@ describe('AdminEquipePage — création', () => {
     await screen.findByText('Yao Konan');
 
     await u.click(screen.getByRole('button', { name: 'Ajouter un administrateur' }));
-    await u.type(screen.getByLabelText('Email'), 'limite@ilehya.ci');
+    await u.type(screen.getByLabelText('Email'), 'limite@linkehoo.com');
     await u.type(screen.getByLabelText('Prénom'), 'Aya');
     await u.type(screen.getByLabelText('Nom'), 'Diabaté');
     await u.type(screen.getByLabelText('Mot de passe provisoire'), 'secret-1');
@@ -244,7 +244,7 @@ describe('AdminEquipePage — création', () => {
     expect(
       await screen.findByText('Un compte existe déjà avec cet email'),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText('Email')).toHaveValue('limite@ilehya.ci');
+    expect(screen.getByLabelText('Email')).toHaveValue('limite@linkehoo.com');
   });
 });
 
@@ -349,7 +349,7 @@ describe('AdminEquipePage — suppression', () => {
     const card = screen.getByText('Yao Konan').closest('.panel') as HTMLElement;
     await u.click(within(card).getByRole('button', { name: 'Supprimer' }));
 
-    expect(confirmSpy).toHaveBeenCalledWith('Supprimer le compte de limite@ilehya.ci ?');
+    expect(confirmSpy).toHaveBeenCalledWith('Supprimer le compte de limite@linkehoo.com ?');
     expect(mocks.deleteTeamMember).not.toHaveBeenCalled();
     confirmSpy.mockRestore();
   });

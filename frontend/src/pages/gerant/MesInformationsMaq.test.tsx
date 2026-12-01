@@ -24,7 +24,7 @@ function makeGerant(overrides: Partial<GerantData> = {}): GerantData {
   return {
     id: 'gerant-1',
     clerk_user_id: 'clerk_1',
-    email: 'awa@ilehya.ci',
+    email: 'awa@linkehoo.com',
     nom: 'Kouassi',
     prenom: 'Awa',
     phone: '+225 07 00 00 00',
@@ -138,7 +138,7 @@ describe('MesInformationsMaq', () => {
     expect(container.querySelector('.verif-maq')).toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 1, name: 'Mes informations' })).toBeInTheDocument();
     expect((await screen.findAllByText('Awa Kouassi')).length).toBeGreaterThan(0);
-    expect((await screen.findAllByText('awa@ilehya.ci')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('awa@linkehoo.com')).length).toBeGreaterThan(0);
     expect((await screen.findAllByText('+225 07 00 00 00')).length).toBeGreaterThan(0);
     expect(await screen.findByRole('heading', { name: 'Informations personnelles' })).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Informations professionnelles' })).toBeInTheDocument();

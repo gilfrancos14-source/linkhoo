@@ -59,7 +59,7 @@ vi.mock('./PropertyMap', () => ({
 
 const pendingGerant: AdminGerant = {
   id: 'g-1',
-  email: 'awa.kone@ilehya.ci',
+  email: 'awa.kone@linkehoo.com',
   nom: 'Koné',
   prenom: 'Awa',
   phone: '+225070102030',
@@ -203,7 +203,7 @@ describe('AdminGerantDrawer', () => {
     const headerInfo = heading.parentElement;
     if (!(headerInfo instanceof HTMLElement)) throw new Error('en-tête absent');
 
-    expect(within(headerInfo).getByText('awa.kone@ilehya.ci')).toBeInTheDocument();
+    expect(within(headerInfo).getByText('awa.kone@linkehoo.com')).toBeInTheDocument();
     expect(within(headerInfo).getByText('CI')).toBeInTheDocument();
     expect(within(headerInfo).getByText('En attente')).toBeInTheDocument();
   });

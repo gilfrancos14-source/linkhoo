@@ -38,7 +38,7 @@ export default function AdminLogin() {
     <div className="admin-login">
       <div className="admin-login__left">
         <div className="admin-login__brand">
-          <h1 className="admin-login__brand-title">Linkhoo</h1>
+          <h1 className="admin-login__brand-title">Linkehoo</h1>
           <p className="admin-login__brand-subtitle">
             Gérez votre espace {marketLabel}
           </p>
@@ -58,14 +58,14 @@ export default function AdminLogin() {
           </ul>
         </div>
         <div className="admin-login__left-footer">
-          © {new Date().getFullYear()} Linkhoo. Tous droits réservés.
+          © {new Date().getFullYear()} Linkehoo. Tous droits réservés.
         </div>
       </div>
 
       <div className="admin-login__right">
         <div className="admin-login__form-wrapper">
-          <Link to={marketSlug ? `/${marketSlug}` : '/'} aria-label="Linkhoo — retour à l'accueil">
-            <img src="/logo.jpg" alt="Linkhoo" className="admin-login__mobile-logo" width="140" />
+          <Link to={marketSlug ? `/${marketSlug}` : '/'} aria-label="Linkehoo — retour à l'accueil">
+            <img src="/logo.jpg" alt="Linkehoo" className="admin-login__mobile-logo" width="140" />
           </Link>
           <div className="admin-login__form-header">
             <h2>Bienvenue</h2>
@@ -91,7 +91,7 @@ export default function AdminLogin() {
                   onChange={(e) => setEmail(e.target.value)}
                   required
                   autoComplete="email"
-                  placeholder="admin@linkhoo.com"
+                  placeholder="admin@linkehoo.com"
                 />
               </div>
             </div>

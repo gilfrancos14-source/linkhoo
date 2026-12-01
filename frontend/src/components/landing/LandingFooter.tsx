@@ -88,7 +88,7 @@ export default function LandingFooter() {
               <span className="acc-footer__mark">
                 <Icon name="house" size={20} />
               </span>
-              <span className="acc-footer__name">Linkhoo</span>
+              <span className="acc-footer__name">Linkehoo</span>
             </Link>
             <p className="acc-footer__desc">
               {t('footer.landing.platformDescription')}

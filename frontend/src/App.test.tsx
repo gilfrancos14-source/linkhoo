@@ -164,7 +164,7 @@ vi.mock('./lib/adminApi', () => ({
   AdminUnauthorizedError: mocks.AdminUnauthorizedError,
   apiAdmin: {
     getMe: mocks.adminGetMe,
-    login: vi.fn(() => Promise.resolve({ admin: { id: 'admin-1', email: 'admin@ilehya.ci' } })),
+    login: vi.fn(() => Promise.resolve({ admin: { id: 'admin-1', email: 'admin@linkehoo.com' } })),
   },
 }));
 
@@ -278,7 +278,7 @@ beforeEach(() => {
   mocks.featured.mockResolvedValue([]);
   mocks.subscribe.mockResolvedValue(undefined);
   mocks.getAdminToken.mockReturnValue(null);
-  mocks.adminGetMe.mockResolvedValue({ id: 'admin-1', email: 'admin@ilehya.ci' });
+  mocks.adminGetMe.mockResolvedValue({ id: 'admin-1', email: 'admin@linkehoo.com' });
   mocks.getClientNotifications.mockResolvedValue([]);
   mocks.markClientNotificationAsRead.mockResolvedValue(undefined);
   mocks.fetchRoomsByMarket.mockResolvedValue([]);
@@ -568,7 +568,7 @@ describe('App — back-office admin', () => {
   it("rend la connexion admin racine sur /admin/login", async () => {
     renderApp('/admin/login');
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Linkhoo' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Linkehoo' })).toBeInTheDocument();
     expect(screen.getByLabelText('Email')).toBeInTheDocument();
     expect(screen.queryByRole('banner')).not.toBeInTheDocument();
   });
@@ -581,13 +581,13 @@ describe('App — back-office admin', () => {
     renderApp('/admin');
 
     await waitFor(() => expect(screen.getByTestId('pathname')).toHaveTextContent('/admin/login'));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Linkhoo' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Linkehoo' })).toBeInTheDocument();
     expect(mocks.adminGetMe).toHaveBeenCalled();
   });
 
   it("ouvre la console admin authentifiée sur /admin", async () => {
     mocks.getAdminToken.mockReturnValue('jwt-admin');
-    mocks.adminGetMe.mockResolvedValue({ id: 'admin-1', email: 'admin@ilehya.ci' });
+    mocks.adminGetMe.mockResolvedValue({ id: 'admin-1', email: 'admin@linkehoo.com' });
 
     renderApp('/admin');
 
@@ -602,7 +602,7 @@ describe('App — back-office admin', () => {
     renderApp('/bj/admin');
 
     await waitFor(() => expect(screen.getByTestId('pathname')).toHaveTextContent('/bj/admin/login'));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Linkhoo' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Linkehoo' })).toBeInTheDocument();
     expect(screen.queryByRole('banner')).not.toBeInTheDocument();
   });
 });

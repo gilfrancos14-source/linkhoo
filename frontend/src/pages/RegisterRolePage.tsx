@@ -140,7 +140,7 @@ export default function RegisterRolePage() {
           <h1 className="register-page__title">
             {role === 'client'
               ? 'Votre espace client vous attend'
-              : 'Rejoignez les gérants Linkhoo'}
+              : 'Rejoignez les gérants Linkehoo'}
           </h1>
           <p className="register-page__subtitle">
             {role === 'client'

@@ -17,8 +17,9 @@ const PROTECTED_PATTERNS: readonly RegExp[] = [
 const GLOSSARY: Readonly<Record<string, string>> = {
   fcfa: 'FCFA',
   xof: 'XOF',
-  linkhoo: 'Linkhoo',
-  ilehya: 'Ilehya',
+  linkehoo: 'Linkehoo',
+  linkhoo: 'Linkehoo',
+  ilehya: 'Linkehoo',
 };
 
 export interface ProtectedText {

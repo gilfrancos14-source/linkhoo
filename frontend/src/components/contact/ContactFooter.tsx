@@ -22,7 +22,7 @@ export default function ContactFooter() {
           <div className="ct-footer__brand">
             <Link to="/" className="ct-footer__logo">
               <Icon name="house" size={26} />
-              <span>Linkhoo</span>
+              <span>Linkehoo</span>
             </Link>
             <p className="ct-footer__desc">
               <Trans i18nKey="contact.footer.desc" components={{ br: <br /> }} />

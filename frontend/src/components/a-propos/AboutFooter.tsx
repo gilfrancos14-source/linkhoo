@@ -21,7 +21,7 @@ export default function AboutFooter() {
           <div className="ab-footer__brand">
             <Link to="/" className="ab-footer__logo">
               <Icon name="house" size={26} />
-              <span>Linkhoo</span>
+              <span>Linkehoo</span>
             </Link>
             <p className="ab-footer__desc">
               <Trans i18nKey="about.footer.desc" components={{ br: <br /> }} />

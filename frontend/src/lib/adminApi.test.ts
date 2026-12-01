@@ -26,7 +26,7 @@ function firstCall(): { url: string; init: RequestInit } {
 
 const admin: AdminData = {
   id: 'admin-1',
-  email: 'admin@ilehya.ci',
+  email: 'admin@linkehoo.com',
   nom: 'Koffi',
   prenom: 'Aya',
 };
@@ -98,13 +98,13 @@ describe('apiAdmin.login', () => {
   it('envoie les credentials en JSON sur /api/admin/login', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ admin }));
 
-    const result = await apiAdmin.login('admin@ilehya.ci', 'secret');
+    const result = await apiAdmin.login('admin@linkehoo.com', 'secret');
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const { url, init } = firstCall();
     expect(url).toBe('/api/admin/login');
     expect(init.method).toBe('POST');
-    expect(init.body).toBe(JSON.stringify({ email: 'admin@ilehya.ci', password: 'secret' }));
+    expect(init.body).toBe(JSON.stringify({ email: 'admin@linkehoo.com', password: 'secret' }));
     expect(init.headers).toMatchObject({ 'Content-Type': 'application/json' });
     expect(result).toEqual({ admin });
   });
@@ -112,7 +112,7 @@ describe('apiAdmin.login', () => {
   it("s'authentifie par cookie : credentials include et aucun Bearer", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ admin }));
 
-    await apiAdmin.login('admin@ilehya.ci', 'secret');
+    await apiAdmin.login('admin@linkehoo.com', 'secret');
 
     const { init } = firstCall();
     const headers = (init.headers ?? {}) as Record<string, string>;

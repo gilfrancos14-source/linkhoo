@@ -41,7 +41,7 @@ function makeGerant(overrides: Partial<GerantData> = {}): GerantData {
   return {
     id: 'gerant-1',
     clerk_user_id: 'clerk_1',
-    email: 'awa@ilehya.ci',
+    email: 'awa@linkehoo.com',
     nom: 'Kouassi',
     prenom: 'Awa',
     phone: '+225 07 00 00 00',
@@ -163,7 +163,7 @@ describe('SuiviVerificationPage', () => {
 
     // Identité et complétude réelles.
     expect(screen.getAllByText('Awa Kouassi').length).toBeGreaterThan(0);
-    expect(screen.getByText('awa@ilehya.ci')).toBeInTheDocument();
+    expect(screen.getByText('awa@linkehoo.com')).toBeInTheDocument();
     expect(screen.getByText('3 / 3')).toBeInTheDocument();
 
     // L'étape « examen » est bien celle en cours.

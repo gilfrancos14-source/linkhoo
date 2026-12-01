@@ -65,11 +65,11 @@ describe('PolitiqueConfidentialite', () => {
 
     const responsable = screen
       .getAllByRole('list')
-      .find((list) => within(list).queryByText('Linkhoo SAS'));
+      .find((list) => within(list).queryByText('Linkehoo SAS'));
     expect(responsable).toBeDefined();
     const box = within(responsable as HTMLElement);
     expect(box.getByText('12 Avenue des Artisans, 75010 Paris')).toBeInTheDocument();
-    expect(box.getByText('bonjour@linkhoo.com')).toBeInTheDocument();
+    expect(box.getByText('bonjour@linkehoo.com')).toBeInTheDocument();
     expect(box.getByText('+33 1 23 45 67 89')).toBeInTheDocument();
   });
 
