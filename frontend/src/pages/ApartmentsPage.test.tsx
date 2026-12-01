@@ -6,7 +6,7 @@ import { apiRooms } from '../lib/api';
 import ApartmentsPage from './ApartmentsPage';
 
 vi.mock('../lib/api', () => ({
-  apiRooms: { list: vi.fn() },
+  apiRooms: { byMarket: vi.fn() },
   apiDiscover: { market: vi.fn(async () => ({ market: null })) },
 }));
 
@@ -50,23 +50,24 @@ function renderPage() {
 }
 
 beforeEach(() => {
-  vi.mocked(apiRooms.list).mockResolvedValue([
-    room({ id: 'ci-1', title: 'Appartement Abidjan' }),
-    room({ id: 'ci-2', title: 'Appartement indisponible', disponible: false }),
-    room({
-      id: 'bj-1',
-      title: 'Appartement Cotonou',
+  vi.mocked(apiRooms.byMarket).mockResolvedValue([
+    {
+      market: 'CI',
+      rooms: [room({ id: 'ci-1', title: 'Appartement Abidjan' })],
+    },
+    {
       market: 'BJ',
-      pays: 'Bénin',
-      category: 'bj-appartements',
-      ville: 'Cotonou',
-    }),
-    room({
-      id: 'ci-3',
-      title: 'Hôtel test',
-      category: 'ci-hotels',
-      category_title: 'Hôtel',
-    }),
+      rooms: [
+        room({
+          id: 'bj-1',
+          title: 'Appartement Cotonou',
+          market: 'BJ',
+          pays: 'Bénin',
+          category: 'bj-appartements',
+          ville: 'Cotonou',
+        }),
+      ],
+    },
   ] as never);
 });
 
@@ -85,9 +86,7 @@ describe('ApartmentsPage', () => {
     expect(screen.getByRole('heading', { level: 2, name: "Côte d'Ivoire" })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Bénin' })).toBeInTheDocument();
     expect(document.querySelectorAll('.ap-card')).toHaveLength(2);
-    expect(screen.getAllByRole('link', { name: 'Appartement' }).length).toBeGreaterThan(0);
-    expect(screen.queryByText('Appartement indisponible')).not.toBeInTheDocument();
-    expect(screen.queryByText('Hôtel test')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'Voir tous' })).toHaveLength(2);
   });
 
   it('pointe chaque carte vers la fiche du bon marché', async () => {

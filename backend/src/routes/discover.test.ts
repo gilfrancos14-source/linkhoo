@@ -190,3 +190,71 @@ describe('GET /api/discover/weekend-rooms', () => {
     expect(res.body.rooms[0].id).toBe('libre');
   });
 });
+
+describe('GET /api/discover/top-cities', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(marketFromRequest).mockResolvedValue({
+      market: 'CI',
+      countryCode: 'CI',
+      status: 'ok',
+    });
+    useSupabaseTables(supabasePublic.from, {
+      rooms: fakeChain({
+        data: [
+          { market: 'BJ', ville: 'Cotonou', disponible: true, img: '/images/a.webp' },
+          { market: 'BJ', ville: 'Cotonou', disponible: true, img: '/images/b.webp' },
+          { market: 'CI', ville: 'Abidjan', disponible: true, img: '/images/c.webp' },
+          { market: 'CI', ville: 'Abidjan', disponible: false, img: '/images/d.webp' },
+          { market: 'CI', ville: 'Bouaké', disponible: true, img: '/images/e.webp' },
+          { market: 'CI', ville: null, disponible: true, img: '/images/f.webp' },
+        ],
+        error: null,
+      }),
+    });
+  });
+
+  it('met les villes du marché détecté en premier, puis classe par logements', async () => {
+    const res = await request(app).get('/api/discover/top-cities?limit=4');
+
+    expect(res.status).toBe(200);
+    expect(res.body.cities).toEqual([
+      { market: 'CI', ville: 'Abidjan', count: 1 },
+      { market: 'CI', ville: 'Bouaké', count: 1 },
+      { market: 'BJ', ville: 'Cotonou', count: 2 },
+    ]);
+  });
+
+  it('honore ?market= hors production pour simuler un visiteur', async () => {
+    const res = await request(app).get('/api/discover/top-cities?limit=4&market=bj');
+
+    expect(res.status).toBe(200);
+    expect(res.body.cities[0]).toEqual({ market: 'BJ', ville: 'Cotonou', count: 2 });
+    expect(marketFromRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/discover/city-rooms', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useSupabaseTables(supabasePublic.from, {
+      rooms: fakeChain({
+        data: [{ id: 'r1', title: 'Studio Cotonou', market: 'BJ', ville: 'Cotonou' }],
+        error: null,
+      }),
+    });
+  });
+
+  it('renvoie les logements de la ville demandée', async () => {
+    const res = await request(app).get('/api/discover/city-rooms?market=bj&ville=Cotonou&limit=3');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ market: 'BJ', ville: 'Cotonou' });
+    expect(res.body.rooms).toHaveLength(1);
+  });
+
+  it('refuse un marché inconnu', async () => {
+    const res = await request(app).get('/api/discover/city-rooms?market=zz&ville=Cotonou');
+    expect(res.status).toBe(400);
+  });
+});

@@ -160,3 +160,45 @@ html[data-market] .partner-banners {
     transition: none;
   }
 }
+
+/* ---------- Mobile : bandeau horizontal juste après le hero ----------
+   Le cercle du hero reste réservé au desktop (`hidden lg:block`) ; ici on
+   réutilise le même composant en flux, large et plat, sous le hero. */
+.partner-banners-mobile-slot {
+  width: 100%;
+  padding: 0;
+  margin: 0;
+}
+
+.partner-banners.partner-banners--mobile {
+  /* `relative` est indispensable : les slides sont en `absolute; inset: 0`,
+     sinon elles se positionnent par rapport au hero et le recouvrent. */
+  position: relative;
+  top: auto;
+  right: auto;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2.5 / 1;
+  margin: 0;
+  border-radius: 0;
+}
+
+.partner-banners--mobile .partner-banners__slide,
+.partner-banners--mobile .partner-banners__img,
+.partner-banners--mobile .partner-banners__link,
+.partner-banners--mobile .partner-banners__fallback {
+  border-radius: inherit;
+}
+
+.partner-banners--mobile .partner-banners__fallback {
+  padding: 14px 20px;
+  gap: 6px;
+}
+
+.partner-banners--mobile .partner-banners__fallback strong {
+  font-size: 16px;
+}
+
+.partner-banners--mobile .partner-banners__dots {
+  bottom: 8px;
+}

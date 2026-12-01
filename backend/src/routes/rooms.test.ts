@@ -1026,3 +1026,34 @@ it('200 : calcule le taux de réponse depuis les demandes traitées', async () =
   expect(res.body.host_response_answered).toBe(2);
   expect(res.body.host_response_total).toBe(3);
 });
+
+describe('GET /api/rooms/by-market', () => {
+  it('regroupe par marché et limite le nombre d’annonces par marché', async () => {
+    const rows = [
+      ...Array.from({ length: 8 }, (_, index) => ({
+        id: `ci-${index}`,
+        market: 'CI',
+        category: 'ci-appartements',
+        disponible: true,
+      })),
+      { id: 'bj-1', market: 'BJ', category: 'bj-appartements', disponible: true },
+    ];
+    useSupabaseTables(supabasePublic.from, {
+      rooms: fakeChain({ data: rows, error: null }),
+    });
+
+    const res = await request(app).get('/api/rooms/by-market?limit=2');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(2);
+    expect(res.body[0].market).toBe('CI');
+    expect(res.body[0].rooms).toHaveLength(2);
+    expect(res.body[1].market).toBe('BJ');
+    expect(res.body[1].rooms).toHaveLength(1);
+  });
+
+  it('refuse un limit hors bornes', async () => {
+    const res = await request(app).get('/api/rooms/by-market?limit=99');
+    expect(res.status).toBe(400);
+  });
+});

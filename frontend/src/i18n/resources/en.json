@@ -136,6 +136,20 @@
       "showAll": "Show all",
       "prev": "Previous places",
       "next": "Next places"
+    },
+    "cityRooms": {
+      "eyebrow": "Explore · {{city}}",
+      "title": "Places to stay · {{city}}, {{country}}",
+      "subtitle": "Browse available rentals in {{city}}, one of the most searched cities.",
+      "viewAll": "See all rentals in {{city}}",
+      "from": "From",
+      "property": "Apartment",
+      "currency": "FCFA",
+      "night": "night",
+      "badge": "Travelers’ favourite",
+      "showAll": "Show all",
+      "prev": "Previous places",
+      "next": "Next places"
     }
   },
   "navigation": {
@@ -771,6 +785,7 @@
     "title": "Available apartments",
     "subtitle": "Browse available apartments, grouped by market.",
     "count": "{{count}} apartment(s)",
+    "viewAll": "See all",
     "empty": "No apartments available right now."
   },
   "hotels": {

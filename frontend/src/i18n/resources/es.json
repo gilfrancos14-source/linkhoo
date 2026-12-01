@@ -136,6 +136,20 @@
       "showAll": "Ver todo",
       "prev": "Alojamientos anteriores",
       "next": "Alojamientos siguientes"
+    },
+    "cityRooms": {
+      "eyebrow": "Descubre · {{city}}",
+      "title": "Alojamientos disponibles · {{city}}, {{country}}",
+      "subtitle": "Descubre alojamientos disponibles en {{city}}, una de las ciudades más buscadas.",
+      "viewAll": "Ver todos los alojamientos en {{city}}",
+      "from": "Desde",
+      "property": "Apartamento",
+      "currency": "FCFA",
+      "night": "noche",
+      "badge": "Favorito de viajeros",
+      "showAll": "Ver todo",
+      "prev": "Alojamientos anteriores",
+      "next": "Alojamientos siguientes"
     }
   },
   "navigation": {
@@ -771,6 +785,7 @@
     "title": "Apartamentos disponibles",
     "subtitle": "Descubre los apartamentos disponibles, agrupados por mercado.",
     "count": "{{count}} apartamento(s)",
+    "viewAll": "Ver todo",
     "empty": "No hay apartamentos disponibles por ahora."
   },
   "hotels": {

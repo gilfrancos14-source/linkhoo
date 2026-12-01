@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import type { CityRoomsResponse, TopCitiesResponse } from '../lib/api';
 import { MarketProvider } from '../contexts/MarketContext';
 import LandingPage from './LandingPage';
 
@@ -14,6 +15,12 @@ const mocks = vi.hoisted(() => ({
   localRooms: vi.fn(async () => ({ market: null, rooms: [] })),
   neighborRooms: vi.fn(async () => ({ market: null, rooms: [] })),
   weekendRooms: vi.fn(async () => ({ market: null, rooms: [] })),
+  topCities: vi.fn<() => Promise<TopCitiesResponse>>(async () => ({ cities: [] })),
+  cityRooms: vi.fn<() => Promise<CityRoomsResponse>>(async () => ({
+    market: null,
+    ville: '',
+    rooms: [],
+  })),
   banners: vi.fn(async () => []),
 }));
 
@@ -26,6 +33,8 @@ vi.mock('../lib/api', () => ({
     localRooms: mocks.localRooms,
     neighborRooms: mocks.neighborRooms,
     weekendRooms: mocks.weekendRooms,
+    topCities: mocks.topCities,
+    cityRooms: mocks.cityRooms,
   },
   apiBanners: {
     list: mocks.banners,
@@ -79,9 +88,23 @@ describe('LandingPage — maquette accueil', () => {
   it('affiche l’espace publicitaire du hero sous forme de cercle', () => {
     renderLanding();
 
-    const ad = document.querySelector('.partner-banners');
-    expect(ad).not.toBeNull();
-    expect(ad?.className).not.toMatch(/partner-banners--/);
+    const ads = document.querySelectorAll('.partner-banners');
+    expect(ads.length).toBeGreaterThanOrEqual(2);
+    expect(ads[0]?.className).not.toMatch(/partner-banners--/);
+  });
+
+  it('place le bandeau publicitaire horizontal juste avant les drapeaux des marchés', () => {
+    renderLanding();
+
+    const mobileAd = document.querySelector('.partner-banners--mobile');
+    const countries = document.querySelector('.acc-countries-section');
+    expect(mobileAd).not.toBeNull();
+    expect(countries).not.toBeNull();
+    expect(mobileAd?.parentElement?.className).toContain('lg:hidden');
+    expect(mobileAd?.parentElement?.className).not.toContain('acc-container');
+    expect(
+      mobileAd!.compareDocumentPosition(countries as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("affiche l'en-tête et le hero sans bandeau hors ligne quand la connexion est disponible", async () => {
@@ -213,4 +236,57 @@ describe('LandingPage — maquette accueil', () => {
     expect(screen.getByText('Newsletter')).toBeInTheDocument();
     expect(screen.getByText('© 2025 Linkehoo. Tous droits réservés.')).toBeInTheDocument();
   }, 20000);
+
+  it('place les drapeaux des marchés juste avant la section Découvrez l’Afrique', () => {
+    renderLanding();
+
+    const countries = document.querySelector('.acc-countries-section');
+    const slider = document.querySelector('.acc-slider');
+    expect(countries).not.toBeNull();
+    expect(slider).not.toBeNull();
+    expect(countries?.parentElement?.nextElementSibling).toBe(slider?.parentElement);
+  });
+
+  it('affiche une section d’offres pour chaque ville la plus fournie', async () => {
+    mocks.topCities.mockResolvedValueOnce({
+      cities: [{ market: 'BJ', ville: 'Cotonou', count: 2 }],
+    });
+    mocks.cityRooms.mockResolvedValueOnce({
+      market: 'BJ',
+      ville: 'Cotonou',
+      rooms: [
+        {
+          id: 'r1',
+          title: 'Studio Cotonou',
+          subtitle: 'Centre-ville',
+          info: '1 ch.',
+          price: '25 000',
+          price_num: 25000,
+          price_unit: '/ mois',
+          img: '/images/studio.webp',
+          alt: 'Studio Cotonou',
+          images: ['/images/studio.webp'],
+          description: 'Studio lumineux',
+          category: 'studio',
+          market: 'BJ',
+          pays: 'Bénin',
+          ville: 'Cotonou',
+          quartier: 'Centre-ville',
+          chambres: 1,
+          douches: 1,
+          disponible: true,
+          date_dispo: '',
+          conditions: 'Caution 1 mois',
+          is_popular: false,
+        },
+      ],
+    });
+
+    renderLanding();
+
+    expect(
+      await screen.findByText(/Logements disponibles · Cotonou/),
+    ).toBeInTheDocument();
+    expect(document.querySelector('.acc-local--city')).not.toBeNull();
+  });
 });

@@ -76,6 +76,20 @@
   font-size: 12px;
 }
 
+.ap-market__all {
+  margin-left: auto;
+  color: #f97316;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ap-market__all:hover {
+  color: #ea580c;
+  text-decoration: underline;
+}
+
 /* Une seule ligne par marché, avec défilement horizontal. */
 .ap-grid {
   display: flex;

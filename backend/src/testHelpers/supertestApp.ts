@@ -14,6 +14,7 @@ export interface FakeChain {
   upsert: AnyFn;
   delete: AnyFn;
   eq: AnyFn;
+  ilike: AnyFn;
   neq: AnyFn;
   gt: AnyFn;
   gte: AnyFn;
@@ -47,6 +48,7 @@ export function fakeChain(result: { data?: unknown; error?: unknown; count?: num
   chain.upsert = vi.fn(chainable);
   chain.delete = vi.fn(chainable);
   chain.eq = vi.fn(chainable);
+  chain.ilike = vi.fn(chainable);
   chain.neq = vi.fn(chainable);
   chain.gt = vi.fn(chainable);
   chain.gte = vi.fn(chainable);

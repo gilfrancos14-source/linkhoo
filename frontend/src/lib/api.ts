@@ -281,6 +281,12 @@ export interface RoomData {
   restauration?: string | null;
 }
 
+/** Groupe de logements d'un marché (catalogue limité par marché). */
+export interface MarketRoomGroup {
+  market: MarketCode;
+  rooms: RoomData[];
+}
+
 /** Chambre favorite : données de la chambre + date d'ajout au favori. */
 export interface FavoriteRoomData extends RoomData {
   favorited_at: string;
@@ -316,6 +322,11 @@ export const apiRooms = {
     if (opts?.fresh) return request<RoomData[]>(path, { cache: 'no-cache' });
     return cachedGet<RoomData[]>(path);
   },
+  /** Catalogue groupé par marché, plafonné à `limit` annonces par marché. */
+  byMarket: (limit = 6, category = 'appartement') =>
+    cachedGet<MarketRoomGroup[]>(
+      withLang(`/rooms/by-market?limit=${limit}&category=${encodeURIComponent(category)}`),
+    ),
   // Liste filtrée et paginée côté serveur : la page ne télécharge plus
   // tout le catalogue pour filtrer en mémoire.
   listPaged: (params: RoomListParams) => {
@@ -388,6 +399,21 @@ export interface DetectedMarketResponse {
   status?: 'ok' | 'review' | 'unknown';
 }
 
+/** Ville la plus fournie en logements, utilisée pour une section dédiée. */
+export interface TopCity {
+  market: MarketCode;
+  ville: string;
+  count: number;
+}
+
+export interface TopCitiesResponse {
+  cities: TopCity[];
+}
+
+export interface CityRoomsResponse extends LocalRoomsResponse {
+  ville: string;
+}
+
 /**
  * Surcharge de marché réservée au développement : une IP locale (127.0.0.1)
  * ne donne aucun pays. Le backend n'honore `market` QUE hors production, donc
@@ -424,6 +450,24 @@ export const apiDiscover = {
     cachedGet<LocalRoomsResponse>(withLang(`/discover/neighbor-rooms?limit=${limit}`)),
   weekendRooms: (limit = 4) =>
     cachedGet<LocalRoomsResponse>(withLang(`/discover/weekend-rooms?limit=${limit}`)),
+  /**
+   * Villes avec le plus de logements disponibles, avec celles du marché du
+   * visiteur (IP) en premier. Réponse dépendante de l'IP : aucun cache public.
+   */
+  topCities: (limit = 8) => {
+    const override = discoverMarketOverride();
+    const suffix = override ? `&market=${override}` : '';
+    return request<TopCitiesResponse>(`/discover/top-cities?limit=${limit}${suffix}`, {
+      public: true,
+    });
+  },
+  /** Logements disponibles d'une ville précise. */
+  cityRooms: (market: string, ville: string, limit = 4) =>
+    cachedGet<CityRoomsResponse>(
+      withLang(
+        `/discover/city-rooms?market=${encodeURIComponent(market)}&ville=${encodeURIComponent(ville)}&limit=${limit}`,
+      ),
+    ),
 };
 
 export interface BannerData {

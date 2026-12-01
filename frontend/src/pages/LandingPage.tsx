@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import LandingBackToTop from '../components/landing/LandingBackToTop';
+import LandingCityRooms from '../components/landing/LandingCityRooms';
 import LandingCountries from '../components/landing/LandingCountries';
 import LandingFooter from '../components/landing/LandingFooter';
 import LandingHeader from '../components/landing/LandingHeader';
 import { LANDING_NAV_ITEMS } from '../hooks/useLandingNavItems';
 import LandingHero from '../components/landing/LandingHero';
 import LandingLocalRooms from '../components/landing/LandingLocalRooms';
+import PartnerBanners from '../components/landing/PartnerBanners';
 import LandingReviews from '../components/landing/LandingReviews';
 import LandingSlider from '../components/landing/LandingSlider';
 import LandingTopBar from '../components/landing/LandingTopBar';
@@ -34,9 +36,6 @@ export default function LandingPage() {
       <main>
         <LandingHero country={country} onCountryChange={setCountry} />
         <AnimatedSection>
-          <LandingCountries country={country} onCountryChange={setCountry} />
-        </AnimatedSection>
-        <AnimatedSection>
           <LandingLocalRooms />
         </AnimatedSection>
         <AnimatedSection>
@@ -44,6 +43,13 @@ export default function LandingPage() {
         </AnimatedSection>
         <AnimatedSection>
           <LandingLocalRooms variant="weekend" />
+        </AnimatedSection>
+        <LandingCityRooms />
+        <div className="partner-banners-mobile-slot lg:hidden">
+          <PartnerBanners className="partner-banners--mobile" market={country?.code} />
+        </div>
+        <AnimatedSection>
+          <LandingCountries country={country} onCountryChange={setCountry} />
         </AnimatedSection>
         <AnimatedSection>
           <LandingSlider />

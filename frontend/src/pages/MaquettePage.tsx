@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import LandingFooter from '../components/landing/LandingFooter';
 import MarketHeader from '../components/landing/MarketHeader';
+import PartnerBanners from '../components/landing/PartnerBanners';
 import { useMarket } from '../contexts/MarketContext';
 import MaquetteHome from '../maquette/MaquetteHome';
 import { useMaquetteData } from '../maquette/useMaquetteData';

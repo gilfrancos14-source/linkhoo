@@ -1,6 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { randomUUID } from 'crypto';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { supabaseAdmin, supabasePublic } from '../config/supabase';
 import { requireClerkAuth } from '../middleware/clerkAuth';
 import { requireGerantMarket } from '../middleware/requireGerantMarket';
@@ -23,6 +23,7 @@ import { normalizeCity } from '../utils/city';
 import { isPremiumActive } from '../utils/premium';
 import { interleaveRooms, rankWindowRows } from '../utils/rankRooms';
 import { ROOM_COLUMNS } from '../utils/selects';
+import { MARKETS } from '../config/markets';
 
 const router = Router();
 
@@ -208,6 +209,50 @@ router.get('/popular', async (req: Request, res: Response, next: NextFunction) =
 
     const result = [...popular, ...topBooked].slice(0, 6);
     res.json(await attachTranslations(result, 'room', resolveLocale(req.query.lang)));
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Catalogue groupé par marché, avec un nombre maximal d'annonces par marché.
+ * Évite de télécharger tout le catalogue côté client (page « Appartements ») :
+ * le rendu reste groupé, chaque lien « Voir tous » mène à la recherche filtrée.
+ */
+router.get('/by-market', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = z
+      .object({
+        limit: z.coerce.number().int().min(1).max(12).optional(),
+        lang: z.enum(['fr', 'en', 'es']).optional(),
+        category: z.string().trim().regex(/^[a-zA-Z-]+$/).optional(),
+      })
+      .strict()
+      .safeParse(req.query);
+    if (!parsed.success) return res.status(400).json({ error: 'Paramètres invalides' });
+
+    const limit = parsed.data.limit ?? 6;
+    const locale = resolveLocale(parsed.data.lang);
+    const keyword = parsed.data.category ?? 'appartement';
+
+    const rows = await fetchAllRows<Record<string, unknown>>((from, to) =>
+      supabasePublic
+        .from('rooms')
+        .select(ROOM_COLUMNS)
+        .eq('disponible', true)
+        .ilike('category', `%${keyword}%`)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, to),
+    );
+    const localized = await attachTranslations(rows, 'room', locale);
+
+    const groups = MARKETS.map((market) => ({
+      market: market.code,
+      rooms: localized.filter((room) => room.market === market.code).slice(0, limit),
+    })).filter((group) => group.rooms.length > 0);
+
+    return res.json(groups);
   } catch (err) {
     next(err);
   }

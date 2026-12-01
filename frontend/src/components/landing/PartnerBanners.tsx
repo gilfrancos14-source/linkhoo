@@ -42,6 +42,18 @@ function asSlides(items: BannerData[], defaultAlt: string): HeroSlide[] {
 export default function PartnerBanners({ className = '', market }: PartnerBannersProps) {
   const { t, i18n } = useTranslation();
   const language = i18n.language.split('-')[0];
+  const [isMobile, setIsMobile] = useState(false);
+  
+  useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(window.innerWidth < 1024);
+    };
+    
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
+  
   const [banners, setBanners] = useState<BannerData[]>([]);
   const [index, setIndex] = useState(0);
   const [loaded, setLoaded] = useState<Record<string, boolean>>({});
@@ -84,8 +96,9 @@ export default function PartnerBanners({ className = '', market }: PartnerBanner
   const activeIndex = index % slideCount;
 
   return (
-    <div className={`partner-banners ${className}`} aria-label={t('partnerAds.aria')}>
-      <div className="partner-banners__slides">
+    <div className={isMobile ? 'partner-banners-mobile-slot' : ''}>
+      <div className={`partner-banners ${isMobile ? 'partner-banners--mobile' : ''} ${className}`} aria-label={t('partnerAds.aria')}>
+        <div className="partner-banners__slides">
         {slides.map((slide, position) => {
           const content = (
             <>
@@ -136,6 +149,7 @@ export default function PartnerBanners({ className = '', market }: PartnerBanner
           />
         ))}
       </div>
+    </div>
     </div>
   );
 }

@@ -43,6 +43,7 @@ const NEVER_INTERCEPT = [
   // Détection de marché : dépend de l'IP du visiteur. Une réponse mise en
   // cache sous l'URL serait resservie à un autre appareil / après un voyage.
   /\/api\/discover\/market(?:\/|$)/,
+  /\/api\/discover\/top-cities(?:\/|$)/,
   /\/api\/reservations\/payment\/confirm(?:\/|$)/,
   /\/api\/reservations\/[^/]+\/payment(?:\/|$)/,
   /\/api\/premium\/(?:initiate|confirm)(?:\/|$)/,

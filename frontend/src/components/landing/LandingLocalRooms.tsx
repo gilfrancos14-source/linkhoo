@@ -10,7 +10,10 @@ import '../../styles/51-landing-local-rooms.css';
 
 interface Props {
   limit?: number;
-  variant?: 'local' | 'neighbor' | 'weekend';
+  variant?: 'local' | 'neighbor' | 'weekend' | 'city';
+  /** Marché et ville ciblés, obligatoires pour `variant="city"`. */
+  market?: string;
+  ville?: string;
 }
 
 /**
@@ -18,14 +21,21 @@ interface Props {
  * (`local`) et du pays voisin le plus proche (`neighbor`). Même présentation
  * éditoriale : carrousel de cartes photo + tuile « Tout afficher ».
  */
-export default function LandingLocalRooms({ limit = 4, variant = 'local' }: Props) {
+export default function LandingLocalRooms({
+  limit = 4,
+  variant = 'local',
+  market: requestedMarket,
+  ville: requestedVille,
+}: Props) {
   const { t } = useTranslation();
   const keys =
     variant === 'neighbor'
       ? 'landing.neighborRooms'
       : variant === 'weekend'
         ? 'landing.weekendRooms'
-        : 'landing.localRooms';
+        : variant === 'city'
+          ? 'landing.cityRooms'
+          : 'landing.localRooms';
   const favorites = useFavorites();
   const gridRef = useRef<HTMLDivElement>(null);
   const [market, setMarket] = useState<string | null>(null);
@@ -33,25 +43,34 @@ export default function LandingLocalRooms({ limit = 4, variant = 'local' }: Prop
 
   useEffect(() => {
     let alive = true;
+    const apply = (data: { market?: string | null; rooms?: RoomData[] } | null) => {
+      if (!alive || !data?.market || !Array.isArray(data.rooms)) return;
+      setMarket(data.market);
+      setRooms(data.rooms.slice(0, limit));
+    };
+    const ignore = () => {
+      // silencieux : la section reste masquée, le reste de la page est intact
+    };
+
+    if (variant === 'city') {
+      if (!requestedMarket || !requestedVille) return;
+      apiDiscover.cityRooms(requestedMarket, requestedVille, limit).then(apply).catch(ignore);
+      return () => {
+        alive = false;
+      };
+    }
+
     const loader =
       variant === 'neighbor'
         ? apiDiscover.neighborRooms
         : variant === 'weekend'
           ? apiDiscover.weekendRooms
           : apiDiscover.localRooms;
-    loader(limit)
-      .then((data) => {
-        if (!alive || !data?.market || !Array.isArray(data.rooms)) return;
-        setMarket(data.market);
-        setRooms(data.rooms.slice(0, limit));
-      })
-      .catch(() => {
-        // silencieux : la section reste masquée, le reste de la page est intact
-      });
+    loader(limit).then(apply).catch(ignore);
     return () => {
       alive = false;
     };
-  }, [limit, variant]);
+  }, [limit, variant, requestedMarket, requestedVille]);
 
   const scroll = (direction: -1 | 1) => {
     const grid = gridRef.current;
@@ -65,20 +84,27 @@ export default function LandingLocalRooms({ limit = 4, variant = 'local' }: Prop
 
   const slug = MARKETS.find((item) => item.code === market)?.slug ?? market.toLowerCase();
   const countryName = t(`markets.${market}`);
-  const showAllLabel = t(`${keys}.viewAll`, { country: countryName });
+  const city = requestedVille ?? '';
+  const sectionId =
+    variant === 'city'
+      ? `acc-local-title-city-${market}-${city.replace(/[^a-zA-Z0-9]/g, '')}`
+      : `acc-local-title-${variant}`;
+  const viewAllHref =
+    variant === 'city' ? `/${slug}/recherche?ville=${encodeURIComponent(city)}` : `/${slug}`;
+  const showAllLabel = t(`${keys}.viewAll`, { country: countryName, city });
 
   return (
     <section
-      className={`acc-local${variant === 'neighbor' ? ' acc-local--neighbor' : ''}`}
-      aria-labelledby={`acc-local-title-${variant}`}
+      className={`acc-local${variant === 'neighbor' ? ' acc-local--neighbor' : ''}${variant === 'city' ? ' acc-local--city' : ''}`}
+      aria-labelledby={sectionId}
     >
       <div className="acc-container">
         <div className="acc-local__head">
           <div className="acc-local__heading">
-            <h2 id={`acc-local-title-${variant}`} className="acc-local__title">
-              {t(`${keys}.title`, { country: countryName })}
+            <h2 id={sectionId} className="acc-local__title">
+              {t(`${keys}.title`, { country: countryName, city })}
               <Link
-                to={`/${slug}`}
+                to={viewAllHref}
                 className="acc-local__all"
                 aria-label={showAllLabel}
                 title={showAllLabel}
@@ -150,7 +176,7 @@ export default function LandingLocalRooms({ limit = 4, variant = 'local' }: Prop
             );
           })}
 
-          <Link to={`/${slug}`} className="acc-local__showall">
+          <Link to={viewAllHref} className="acc-local__showall">
             <span className="acc-local__stack" aria-hidden="true">
               {rooms.slice(0, 3).map((room, index) => (
                 <img

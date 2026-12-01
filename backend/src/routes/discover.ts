@@ -238,4 +238,130 @@ router.get('/weekend-rooms', discoverLimiter, async (req: Request, res: Response
   }
 });
 
+const cityQuerySchema = z
+  .object({
+    market: z.string().length(2),
+    ville: z.string().trim().min(1).max(150),
+    limit: z.coerce.number().int().min(1).max(6).optional(),
+    lang: z.enum(['fr', 'en', 'es']).optional(),
+  })
+  .strict();
+
+interface CitySummary {
+  market: MarketCode;
+  ville: string;
+  count: number;
+}
+
+/**
+ * GET /api/discover/top-cities — villes qui ont le plus de logements
+ * disponibles, tous marchés confondus. Sert à générer une section d'offres
+ * par ville sur la landing, sans figer la liste dans le code.
+ */
+router.get('/top-cities', discoverLimiter, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = z
+      .object({
+        limit: z.coerce.number().int().min(1).max(12).optional(),
+        market: z.string().length(2).optional(),
+      })
+      .strict()
+      .safeParse(req.query);
+    if (!parsed.success) return res.status(400).json({ error: 'Paramètres invalides' });
+
+    const limit = parsed.data.limit ?? 8;
+
+    // Le marché du visiteur (IP) passe en premier. En développement, `?market=`
+    // permet de simuler un pays depuis une IP locale.
+    let preferredMarket: MarketCode | null = null;
+    if (process.env.NODE_ENV !== 'production' && parsed.data.market) {
+      const code = parsed.data.market.toUpperCase();
+      if (!isMarketCode(code)) return res.status(400).json({ error: 'Marché inconnu' });
+      preferredMarket = code;
+    } else {
+      const detected = await marketFromRequest(req);
+      preferredMarket = detected.market;
+    }
+
+    const cacheKey = `top-cities:${limit}:${preferredMarket ?? 'none'}`;
+    const cached = responseCache.get<{ cities: CitySummary[] }>(cacheKey);
+    if (cached) return res.json(cached);
+
+    const rows = await fetchAllRows<{
+      market: string | null;
+      ville: string | null;
+      disponible: boolean | null;
+      img: string | null;
+    }>((from, to) =>
+      supabasePublic
+        .from('rooms')
+        .select('market, ville, disponible, img')
+        .not('ville', 'is', null)
+        .order('id', { ascending: true })
+        .range(from, to),
+    );
+
+    const counts = new Map<string, CitySummary>();
+    for (const row of rows) {
+      const ville = (row.ville ?? '').trim();
+      if (!ville || !row.disponible || !row.img || !isMarketCode(row.market ?? '')) continue;
+      const market = row.market as MarketCode;
+      const key = `${market}:${ville.toLocaleLowerCase('fr')}`;
+      const existing = counts.get(key);
+      if (existing) existing.count += 1;
+      else counts.set(key, { market, ville, count: 1 });
+    }
+
+    const cities = [...counts.values()]
+      .sort((a, b) => {
+        const rankA = preferredMarket && a.market === preferredMarket ? 0 : 1;
+        const rankB = preferredMarket && b.market === preferredMarket ? 0 : 1;
+        return rankA - rankB || b.count - a.count || a.ville.localeCompare(b.ville, 'fr');
+      })
+      .slice(0, limit);
+    const payload = { cities };
+    responseCache.set(cacheKey, payload, 300);
+    return res.json(payload);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** GET /api/discover/city-rooms — offres d'une ville précise (marché + ville). */
+router.get('/city-rooms', discoverLimiter, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = cityQuerySchema.safeParse(req.query);
+    if (!parsed.success) return res.status(400).json({ error: 'Paramètres invalides' });
+
+    const market = parsed.data.market.toUpperCase() as MarketCode;
+    if (!isMarketCode(market)) return res.status(400).json({ error: 'Marché inconnu' });
+
+    const ville = parsed.data.ville.trim();
+    const limit = parsed.data.limit ?? 4;
+    const locale = resolveLocale(parsed.data.lang);
+    const cacheKey = `city-rooms:${market}:${ville.toLowerCase()}:${locale}:${limit}`;
+    const cached = responseCache.get<DiscoverResponse & { ville: string }>(cacheKey);
+    if (cached) return res.json(cached);
+
+    const { data, error } = await supabasePublic
+      .from('rooms')
+      .select(ROOM_COLUMNS)
+      .eq('market', market)
+      .ilike('ville', ville)
+      .eq('disponible', true)
+      .not('img', 'is', null)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
+      .limit(limit);
+    if (error) throw error;
+
+    const rooms = await attachTranslations(Array.isArray(data) ? data : [], 'room', locale);
+    const payload: DiscoverResponse & { ville: string } = { market, ville, rooms };
+    responseCache.set(cacheKey, payload, 300);
+    return res.json(payload);
+  } catch (err) {
+    next(err);
+  }
+});
+
 export default router;
