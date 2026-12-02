@@ -11,6 +11,13 @@
   user-select: auto;
 }
 
+/* Wrapper pour gérer le responsive */
+.partner-banners-wrapper,
+.partner-banners-mobile-slot {
+  width: 100%;
+  position: relative;
+}
+
 .partner-banners {
   /* Landing : orange soutenu (texte blanc lisible), les pages marché
      surchargent ces variables avec la couleur dominante de leur drapeau. */
@@ -164,56 +171,55 @@ html[data-market] .partner-banners {
 /* ---------- Mobile : bandeau horizontal juste après le hero ----------
    Le cercle du hero reste réservé au desktop (`hidden lg:block`) ; ici on
    réutilise le même composant en flux, large et plat, sous le hero. */
-.partner-banners-mobile-slot {
-  width: 100%;
-  padding: 0;
-  margin: 0;
-}
-
-.partner-banners.partner-banners--mobile {
-  /* `relative` est indispensable : les slides sont en `absolute; inset: 0`,
-     sinon elles se positionnent par rapport au hero et le recouvrent. */
-  position: relative;
-  top: auto;
-  right: auto;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 2.5 / 1;
-  margin: 0;
-  border-radius: 0;
-}
-
-.partner-banners--mobile .partner-banners__slide,
-.partner-banners--mobile .partner-banners__img,
-.partner-banners--mobile .partner-banners__link,
-.partner-banners--mobile .partner-banners__fallback {
-  border-radius: inherit;
-}
-
-.partner-banners--mobile .partner-banners__fallback {
-  padding: 14px 20px;
-  gap: 6px;
-}
-
-.partner-banners--mobile .partner-banners__fallback strong {
-  font-size: 16px;
-}
-
-.partner-banners--mobile .partner-banners__dots {
-  bottom: 8px;
+@media (max-width: 1023px) {
+  .partner-banners-wrapper {
+    margin-top: 1.5rem;
+  }
+  
+  .partner-banners {
+    /* `relative` est indispensable : les slides sont en `absolute; inset: 0`,
+       sinon elles se positionnent par rapport au hero et le recouvrent. */
+    position: relative !important;
+    top: auto !important;
+    right: auto !important;
+    width: 100% !important;
+    height: auto !important;
+    aspect-ratio: 2.5 / 1;
+    margin: 0;
+    border-radius: 0;
+  }
+  
+  .partner-banners__slide,
+  .partner-banners__img,
+  .partner-banners__link,
+  .partner-banners__fallback {
+    border-radius: inherit;
+  }
+  
+  .partner-banners__fallback {
+    padding: 14px 20px;
+    gap: 6px;
+  }
+  
+  .partner-banners__fallback strong {
+    font-size: 16px;
+  }
+  
+  .partner-banners__dots {
+    bottom: 8px;
+  }
 }
 
 /* Sur mobile, l'espace publicitaire occupe toute la largeur de l'écran :
    aucune marge autour, même lorsqu'il est placé dans un conteneur avec
    padding horizontal (px-4 des pages marché) ou une marge verticale (mt-6). */
 @media (max-width: 767px) {
-  .partner-banners-mobile-slot,
-  .partner-banners.partner-banners--mobile {
+  .partner-banners-wrapper {
     width: 100vw;
     margin: 0 calc(50% - 50vw);
   }
 
-  .mt-6:has(> .partner-banners-mobile-slot) {
+  .mt-6:has(> .partner-banners-wrapper) {
     margin-top: 0;
   }
 }
