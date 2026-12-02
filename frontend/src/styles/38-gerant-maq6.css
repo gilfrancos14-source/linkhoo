@@ -97,3 +97,31 @@ html:has(.gerant-maq6)::before {
 .gerant-maq6 aside::-webkit-scrollbar {
   display: none;
 }
+
+/* ===== Page de chat : fond blanc forcé =====
+   Même si le tableau de bord est en thème sombre, l'écran de conversation
+   reste clair : une seule surface blanche, sans bandeau coloré. */
+.admin.admin--blank.gerant-dark:has(.messagerie-chat),
+.admin.admin--blank.gerant-dark:has(.messagerie-chat) .admin-main,
+.admin.gerant-dark .admin-content > div.gerant-maq6.messagerie-chat {
+  background: #fff !important;
+  color: #1e2a44 !important;
+}
+
+.gerant-maq6.messagerie-chat .card,
+.gerant-maq6.messagerie-chat header,
+.gerant-maq6.messagerie-chat section {
+  background-color: #fff !important;
+  border-color: #e6ebf5 !important;
+  box-shadow: none !important;
+}
+
+.gerant-maq6.messagerie-chat .card * {
+  color: #1e2a44;
+}
+
+/* Le thème sombre force `.bg-white` en bleu nuit : on le rétablit en blanc
+   sur l'écran de chat (avatars, pastilles, champs). */
+.gerant-maq6.messagerie-chat .bg-white {
+  background-color: #fff !important;
+}

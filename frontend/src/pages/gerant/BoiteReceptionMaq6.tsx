@@ -270,10 +270,14 @@ export default function BoiteReceptionMaq6() {
 
   const clientInitials = selected ? initialsOf(selected.client_name) : 'CL';
   const clientColor = selected ? colorOf(selected.client_name) : AVATAR_COLORS[0];
+  // Sur la page de chat, le thème est blanc : pas d'avatar coloré.
+  const avatarCls = conversationId
+    ? 'border border-slate-200 bg-white text-[#1E2A44]'
+    : clientColor;
   const roomTitle = room?.title ?? selected?.room?.title ?? 'Chambre';
 
   return (
-    <div className={`gerant-maq6 min-h-screen bg-[#F7F9FC] font-sans text-[#1E2A44] antialiased${themeClass}`}>
+    <div className={`gerant-maq6 min-h-screen font-sans text-[#1E2A44] antialiased${conversationId ? ' messagerie-chat bg-white' : ` bg-[#F7F9FC]${themeClass}`}`}>
       <svg className="hidden" aria-hidden="true">
         <symbol id="home" viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M9 22V12h6v10" /></symbol>
         <symbol id="bed" viewBox="0 0 24 24"><path d="M2 20v-9a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v9M2 16h20M6 9V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3" /></symbol>
@@ -327,7 +331,7 @@ export default function BoiteReceptionMaq6() {
                 {chrome.messagesUnread > 0 && <span className="absolute -right-2 -top-2 grid h-4 w-4 place-items-center rounded-full bg-[#F26A21] text-[10px] font-bold text-white">{chrome.messagesUnread}</span>}
               </button>
               <div className={`flex items-center gap-3 py-2 pl-2 pr-4 text-left ${cardCls}`}>
-                <span className="grid h-10 w-10 place-items-center rounded-full bg-amber-200 text-sm font-bold text-amber-800">{chrome.initials}</span>
+                <span className="grid h-10 w-10 place-items-center rounded-full border border-slate-200 bg-white text-sm font-bold text-[#1E2A44]">{chrome.initials}</span>
                 <span className="hidden leading-tight sm:block"><span className="block text-sm font-bold">{chrome.displayName}</span><span className="text-xs text-slate-500">Gérant</span></span>
                 <GerantLogoutButton className="text-slate-500" />
               </div>
@@ -411,13 +415,13 @@ export default function BoiteReceptionMaq6() {
                           >
                             <svg className="ico h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
                           </Link>
-                          <span className={`${avCls} ${clientColor}`}>{clientInitials}</span>
+                          <span className={`${avCls} ${avatarCls}`}>{clientInitials}</span>
                           <div className="leading-tight"><p className="text-sm font-bold">{selected.client_name}</p><p className="text-xs text-slate-500">{selected.client_email}</p></div>
                           <div className="ml-4 hidden min-w-0 items-center gap-3 md:flex">
                             {room?.img ? (
                               <img src={room.img} alt="" className="h-11 w-14 shrink-0 rounded-md object-cover" />
                             ) : (
-                              <span className="h-11 w-14 shrink-0 rounded-md bg-gradient-to-br from-sky-300 to-amber-200"></span>
+                              <span className="h-11 w-14 shrink-0 rounded-md border border-slate-200 bg-white"></span>
                             )}
                             <div className="min-w-0 leading-tight"><p className="truncate text-sm font-bold">{roomTitle}</p><p className="text-xs text-slate-500">{[room?.quartier, room?.ville].filter(Boolean).join(', ') || selected.room?.market || '—'}{room ? ` · ${room.chambres} chambre${room.chambres > 1 ? 's' : ''}` : ''}</p></div>
                           </div>
@@ -434,7 +438,7 @@ export default function BoiteReceptionMaq6() {
                               </div>
                             ) : (
                               <div key={message.id} className="flex items-start gap-3">
-                                <span className={`${avCls} h-9 w-9 text-xs ${clientColor}`}>{clientInitials}</span>
+                                <span className={`${avCls} h-9 w-9 text-xs ${avatarCls}`}>{clientInitials}</span>
                                 <p className="max-w-[75%] whitespace-pre-line rounded-xl bg-[#EAF0F8] px-4 py-3 text-sm leading-relaxed text-[#1E2A44]">{message.body}<time className="mt-2 block text-[11px] text-slate-400">{formatTime(message.created_at)}</time></p>
                               </div>
                             )
@@ -472,7 +476,7 @@ export default function BoiteReceptionMaq6() {
 
               <aside className="hidden space-y-4 xl:block">
                 <div className={`p-3 ${cardCls}`}>
-                  <div className="relative h-28 overflow-hidden rounded-lg bg-gradient-to-br from-sky-300 via-amber-100 to-orange-200">
+                  <div className="relative h-28 overflow-hidden rounded-lg border border-slate-200 bg-white">
                     {room?.img && <img src={room.img} alt="" className="h-full w-full object-cover" />}
                     <span className="absolute left-2 top-2 rounded-full bg-green-500 px-3 py-0.5 text-xs font-bold text-white">{room ? (room.disponible ? 'Disponible' : 'Indisponible') : '—'}</span>
                   </div>
@@ -497,7 +501,7 @@ export default function BoiteReceptionMaq6() {
                 <div className={`p-4 ${cardCls}`}>
                   <h2 className="text-sm font-bold">Informations du client</h2>
                   <div className="mt-3 flex items-center gap-3">
-                    <span className={`${avCls} ${clientColor}`}>{clientInitials}</span>
+                    <span className={`${avCls} ${avatarCls}`}>{clientInitials}</span>
                     <div className="min-w-0 flex-1 text-xs leading-snug">
                       <p className="flex items-center justify-between gap-2"><b className="text-sm">{selected?.client_name ?? '—'}</b>{selected && <span className="rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-bold text-green-700">Client</span>}</p>
                       <p className="truncate text-slate-500">{selected?.client_email ?? '—'}</p>

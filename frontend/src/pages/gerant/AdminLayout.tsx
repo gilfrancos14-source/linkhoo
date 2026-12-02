@@ -116,6 +116,7 @@ export default function AdminLayout() {
     pathname === `${gerantPath}/reservations/calendrier/` ||
     pathname === `${gerantPath}/messages/boite-reception` ||
     pathname === `${gerantPath}/messages/boite-reception/` ||
+    pathname.startsWith(`${gerantPath}/messages/boite-reception/`) ||
     pathname === `${gerantPath}/verification` ||
     pathname === `${gerantPath}/verification/` ||
     pathname === `${gerantPath}/verification/suivi` ||
