@@ -45,8 +45,8 @@ export default function LandingPage() {
           <LandingLocalRooms variant="weekend" />
         </AnimatedSection>
         <LandingCityRooms />
-        <div className="partner-banners-mobile-slot lg:hidden">
-          <PartnerBanners className="partner-banners--mobile" market={country?.code} />
+        <div className="partner-banners-wrapper lg:hidden">
+          <PartnerBanners market={country?.code} />
         </div>
         <AnimatedSection>
           <LandingCountries country={country} onCountryChange={setCountry} />
