@@ -25,7 +25,7 @@
   <!-- Pré-ouverture des connexions tierces (DNS + TLS payés une fois) -->
   <link rel="preconnect" href="https://epic-sponge-8933.clerk.accounts.dev" crossorigin />
   <link rel="preconnect" href="https://clerk.linkehoo.com" crossorigin />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'sha256-E4BI2Tvliq60c5bmCiusjVhisTakJA6lCb/3hnuHJEk='; script-src 'self' 'sha256-E4BI2Tvliq60c5bmCiusjVhisTakJA6lCb/3hnuHJEk=' https://clerk.linkehoo.com https://epic-sponge-8933.clerk.accounts.dev; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https:; font-src 'self' data:; object-src 'none'; frame-src https://clerk.linkehoo.com https://epic-sponge-8933.clerk.accounts.dev; worker-src 'self' blob:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'sha256-E4BI2Tvliq60c5bmCiusjVhisTakJA6lCb/3hnuHJEk='; script-src 'self' 'sha256-E4BI2Tvliq60c5bmCiusjVhisTakJA6lCb/3hnuHJEk=' https://clerk.linkehoo.com https://epic-sponge-8933.clerk.accounts.dev https://cdn.protect.clerk.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https:; font-src 'self' data:; object-src 'none'; frame-src https://clerk.linkehoo.com https://epic-sponge-8933.clerk.accounts.dev; worker-src 'self' blob:">
 
   <!-- Démarrage des requêtes de la page d'accueil AVANT le téléchargement du
        bundle : le JS React et les données arrivent en parallèle au lieu d'une
