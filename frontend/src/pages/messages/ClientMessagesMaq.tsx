@@ -456,11 +456,11 @@ export default function ClientMessagesMaq({
 
       {/* ============ MAIN ============ */}
       <div className="client-main lg:flex lg:h-screen lg:flex-col">
-        <header className="flex h-[67px] flex-none items-center justify-between border-b border-[#e6ebf5]/70 pl-[21px] pr-[22px]">
+        <header className="flex h-[67px] flex-none items-center gap-2 justify-between border-b border-[#e6ebf5]/70 pl-[21px] pr-[22px] sm:gap-3">
           <ClientSidebarToggle />
           <form
             onSubmit={handleSearch}
-            className="flex h-[38px] w-[590px] max-w-full items-center gap-3 rounded-lg border border-[#e6ebf5] bg-white px-4"
+            className="flex h-[38px] min-w-0 flex-1 items-center gap-3 rounded-lg border border-[#e6ebf5] bg-white px-4 sm:max-w-[590px] sm:flex-none sm:w-[590px]"
           >
             <Icon id="search" className="!h-[18px] !w-[18px] text-[#2f5bbf]" />
             <input
@@ -472,8 +472,8 @@ export default function ClientMessagesMaq({
             />
           </form>
 
-          <div className="flex items-center gap-8">
-            <Link to={messagesPath} className="relative" aria-label="Notifications">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-8">
+            <Link to={messagesPath} className="relative shrink-0" aria-label="Notifications">
               <Icon id="bell" className="text-[#2f5bbf]" />
               {unreadMessages > 0 && (
                 <span className="absolute -right-2 -top-2 grid h-[18px] w-[18px] place-items-center rounded-full bg-[#ff5a14] text-[10px] font-bold text-white">
@@ -485,7 +485,7 @@ export default function ClientMessagesMaq({
             <div className="relative">
               <button
                 type="button"
-                className="flex h-[54px] w-[198px] items-center gap-3 rounded-xl border border-[#e6ebf5] bg-white pl-2 pr-4"
+                className="flex h-[54px] w-auto min-h-11 items-center gap-3 rounded-xl border border-[#e6ebf5] bg-white pl-2 pr-2 sm:w-[198px] sm:pr-4"
                 onClick={() => setMenuOpen((open) => !open)}
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
@@ -495,7 +495,7 @@ export default function ClientMessagesMaq({
                 ) : (
                   <span className="avatar h-10 w-10">{initialsOf(fullName)}</span>
                 )}
-                <span className="min-w-0 text-left leading-tight">
+                <span className="hidden min-w-0 text-left leading-tight sm:block">
                   <span className="block truncate text-[13px] font-semibold">{fullName}</span>
                   <span className="block text-[11px] text-[#5f86d1]">Client</span>
                 </span>

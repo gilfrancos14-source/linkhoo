@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useGerantTheme } from '../../hooks/useGerantTheme';
 import GerantSidebar from '../../components/gerant/GerantSidebar';
+import MobileMenuButton from '../../components/gerant/MobileMenuButton';
 import { formatPrice } from '../../lib/roomDisplay';
 import '../../styles/35-gerant-maq3.css';
 import {
@@ -42,6 +43,7 @@ export default function ChambreFormPage({
 }: ChambreFormPageProps) {
   const { isDark } = useGerantTheme();
   const themeClass = isDark ? ' gerant-dark' : '';
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   const previewPhoto =
     preview.photos[preview.mainPhotoIndex]?.preview ?? preview.photos[0]?.preview ?? '';
@@ -86,20 +88,30 @@ export default function ChambreFormPage({
       </svg>
 
       <div className="flex min-h-screen">
-        {/* Sidebar collée à gauche */}
-        <div className="fixed inset-y-0 left-0 z-50 w-60 bg-white shadow-lg">
-          <GerantSidebar />
+        {mobileOpen && (
+          <div
+            className="fixed inset-0 z-40 bg-black/40 lg:hidden"
+            onClick={() => setMobileOpen(false)}
+            aria-hidden="true"
+          />
+        )}
+        {/* Sur mobile, la sidebar est un tiroir ; sur desktop elle redevient
+            une colonne statique (plus de marge compensatoire sur le <main>). */}
+        <div className={mobileOpen ? 'fixed inset-y-0 left-0 z-50 lg:static' : 'hidden lg:block'}>
+          <GerantSidebar className={mobileOpen ? '!flex' : ''} />
         </div>
 
-        {/* Contenu principal avec marge réduite pour s'étendre vers la sidebar */}
-        <main className="min-w-0 flex-1 ml-60 px-4 py-4 lg:px-7">
-          <Link
-            to={backPath}
-            className="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-dash-brand"
-          >
-            <Icon id="back" className="i h-4 w-4" />
-            Retour
-          </Link>
+        <main className="min-w-0 flex-1 px-4 py-4 lg:px-7">
+          <div className="mb-3 flex items-center gap-3">
+            <MobileMenuButton onOpen={() => setMobileOpen(true)} />
+            <Link
+              to={backPath}
+              className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-600 hover:text-dash-brand"
+            >
+              <Icon id="back" className="i h-4 w-4" />
+              Retour
+            </Link>
+          </div>
           <h1 className="dash-page-head dash-page-head--xl mt-3">{heading}</h1>
           <p className="mt-1 text-sm text-slate-500">{intro}</p>
 
@@ -133,7 +145,7 @@ export default function ChambreFormPage({
                 <span className="absolute left-3 top-3 rounded-full bg-emerald-500 px-3 py-1 text-xs font-semibold text-white">Aperçu</span>
               </div>
               {preview.photos.length > 0 && (
-                <div className="mt-2.5 grid grid-cols-5 gap-2">
+                <div className="mt-2.5 grid grid-cols-3 gap-2 sm:grid-cols-5">
                   {preview.photos.map((photo, index) => (
                     <div
                       key={`${photo.preview}-${index}`}

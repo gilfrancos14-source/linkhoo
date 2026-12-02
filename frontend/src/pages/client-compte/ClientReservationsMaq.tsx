@@ -301,11 +301,11 @@ export default function ClientReservationsMaq({
 
       {/* ============ MAIN ============ */}
       <div className="client-main">
-        <header className="flex h-[70px] items-center justify-between pl-[23px] pr-6">
+        <header className="flex h-[70px] items-center justify-between gap-2 pl-[23px] pr-6 sm:gap-3">
           <ClientSidebarToggle />
           <form
             onSubmit={handleSearch}
-            className="flex h-[38px] w-[588px] max-w-full items-center gap-3 rounded-lg border border-[#e6ebf5] bg-white px-4"
+            className="flex h-[38px] min-w-0 flex-1 items-center gap-3 rounded-lg border border-[#e6ebf5] bg-white px-4 sm:w-[588px] sm:max-w-[588px] sm:flex-none"
           >
             <Icon id="search" className="!h-[18px] !w-[18px] text-[#2f5bbf]" />
             <input
@@ -317,8 +317,8 @@ export default function ClientReservationsMaq({
             />
           </form>
 
-          <div className="flex items-center gap-8">
-            <Link to={messagesPath} className="relative" aria-label="Notifications">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-8">
+            <Link to={messagesPath} className="relative shrink-0" aria-label="Notifications">
               <Icon id="bell" className="text-[#2f5bbf]" />
               {unreadMessages > 0 && (
                 <span className="absolute -right-2 -top-2 grid h-[18px] w-[18px] place-items-center rounded-full bg-[#ff5a14] text-[10px] font-bold text-white">
@@ -330,7 +330,7 @@ export default function ClientReservationsMaq({
             <div className="relative">
               <button
                 type="button"
-                className="flex h-[54px] w-[196px] items-center gap-3 rounded-xl border border-[#e6ebf5] bg-white pl-2 pr-4"
+                className="flex h-[54px] w-auto min-h-11 items-center gap-3 rounded-xl border border-[#e6ebf5] bg-white pl-2 pr-2 sm:w-[196px] sm:pr-4"
                 onClick={() => setMenuOpen((open) => !open)}
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
@@ -340,7 +340,7 @@ export default function ClientReservationsMaq({
                 ) : (
                   <span className="avatar h-10 w-10">{initialsOf(fullName)}</span>
                 )}
-                <span className="min-w-0 text-left leading-tight">
+                <span className="hidden min-w-0 text-left leading-tight sm:block">
                   <span className="block truncate text-[13px] font-semibold">{fullName}</span>
                   <span className="block text-[11px] text-[#5f86d1]">Client</span>
                 </span>
@@ -366,7 +366,7 @@ export default function ClientReservationsMaq({
           </div>
         </header>
 
-        <div className="grid grid-cols-[minmax(0,1fr)_clamp(300px,25vw,388px)] max-lg:grid-cols-[391fr_516fr] max-xl:grid-cols-1">
+        <div className="grid grid-cols-[minmax(0,1fr)_clamp(300px,25vw,388px)] max-lg:grid-cols-[391fr_516fr] max-xl:grid-cols-1 max-md:grid-cols-1">
           {/* ===== Colonne centrale ===== */}
           <main className="pb-8 pl-[23px] pr-[15px]">
             <div className="flex items-start justify-between pt-3">
@@ -423,7 +423,7 @@ export default function ClientReservationsMaq({
             </div>
 
             {/* Filtres */}
-            <div className="mt-[18px] grid grid-cols-[227fr_236fr_252fr_112fr] gap-2.5 max-lg:grid-cols-2">
+            <div className="mt-[18px] grid grid-cols-[227fr_236fr_252fr_112fr] gap-2.5 max-lg:grid-cols-2 max-md:grid-cols-1">
               <label className="flt">
                 <Icon id="cal" />
                 <span className="sr-only">Période</span>

@@ -9,6 +9,7 @@ import {
 } from '../../lib/api';
 import { formatDate, formatDateTimeShort } from '../../lib/formatDate';
 import GerantSidebar from '../../components/gerant/GerantSidebar';
+import MobileMenuButton from '../../components/gerant/MobileMenuButton';
 import { formatPrice } from '../../lib/roomDisplay';
 
 /**
@@ -137,6 +138,7 @@ export default function ReversementsPage() {
   const [balance, setBalance] = useState<PayoutBalanceData | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
@@ -311,8 +313,14 @@ export default function ReversementsPage() {
 
   return (
     <div className="flex min-h-screen">
-      <GerantSidebar />
+      {mobileOpen && <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={() => setMobileOpen(false)} aria-hidden="true" />}
+      <div className={mobileOpen ? 'fixed inset-y-0 left-0 z-50 lg:static' : 'hidden lg:block'}>
+        <GerantSidebar className={mobileOpen ? '!flex' : ''} />
+      </div>
       <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2 px-4 py-3 lg:hidden">
+          <MobileMenuButton onOpen={() => setMobileOpen(true)} />
+        </div>
         <div className="admin-page">
           <div className="admin-page__header">
             <h2 className="dash-page-head">Reversements</h2>

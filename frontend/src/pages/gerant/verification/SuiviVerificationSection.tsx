@@ -72,7 +72,7 @@ function StepItem({
 
   return (
     <li
-      className={`flex shrink-0 items-center ${className} ${
+      className={`flex w-full min-w-0 items-center sm:w-auto sm:shrink-0 ${className} ${
         current ? 'h-[46px] rounded-xl bg-gradient-to-r from-[#FFF0E5] to-[#FFF7F2] pl-[7px]' : ''
       }`}
       aria-current={current ? 'step' : undefined}
@@ -96,9 +96,9 @@ function StepItem({
           </svg>
         )}
       </span>
-      <div className={`ml-[13px] ${widthClass}`}>
+      <div className={`ml-[13px] min-w-0 flex-1 ${widthClass}`}>
         <p
-          className={`text-[12.5px] leading-4 ${
+          className={`text-[11px] leading-4 sm:text-[12.5px] ${
             current
               ? 'font-bold text-[#F26B1D]'
               : tone === 'rejected'
@@ -109,7 +109,7 @@ function StepItem({
           {title}
         </p>
         <p
-          className={`mt-[5px] text-[10px] leading-[14px] ${
+          className={`mt-[5px] text-[9px] leading-[14px] sm:text-[10px] ${
             current ? 'text-[#F4905A]' : tone === 'rejected' ? 'text-[#D64545]' : 'text-[#8A99B5]'
           }`}
         >
@@ -285,13 +285,13 @@ export default function SuiviVerificationSection({ gerantPath }: SuiviVerificati
       {mobileOpen && <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={closeMobile} />}
 
       <div className="min-w-0 flex-1">
-        <header className="flex h-[64px] items-center justify-between pl-[17px] pr-[26px]">
+        <header className="flex h-[64px] min-w-0 items-center justify-between gap-2 pl-[17px] pr-3 sm:gap-3 sm:pr-[26px]">
           <label className="hidden sm:flex h-9 w-full max-w-[590px] items-center gap-[15px] rounded-lg bg-white pl-6 pr-4 shadow-[0_1px_6px_rgba(20,40,90,0.05)] ring-1 ring-[#EEF2F8]">
             <svg className="ic h-[17px] w-[17px] shrink-0 text-[#0F2150]"><use href="#i-search" /></svg>
             <input type="search" placeholder="Rechercher une chambre, une catégorie..." className="w-full bg-transparent text-[11.5px] text-[#0F2150] placeholder:text-[#8A99B5] focus:outline-none" />
           </label>
 
-          <div className="flex items-center gap-[28px]">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-[28px]">
             <MobileMenuButton onOpen={openMobile} />
             <GerantThemeToggle />
             <button type="button" aria-label="Notifications" className="relative text-[#0F2150]">
@@ -301,11 +301,11 @@ export default function SuiviVerificationSection({ gerantPath }: SuiviVerificati
               )}
             </button>
 
-            <div className="flex h-[46px] w-[190px] items-center rounded-xl bg-white pl-[7px] pr-[9px] text-left shadow-[0_1px_6px_rgba(20,40,90,0.06)] ring-1 ring-[#EEF2F8]">
+            <div className="flex h-[46px] min-h-11 w-auto items-center rounded-xl bg-white pl-[7px] pr-[9px] text-left shadow-[0_1px_6px_rgba(20,40,90,0.06)] ring-1 ring-[#EEF2F8] sm:w-[190px]">
               <span className="h-10 w-10 shrink-0 overflow-hidden rounded-full">
                 <svg viewBox="0 0 100 100" className="h-full w-full"><use href="#portrait" /></svg>
               </span>
-              <span className="ml-[11px] leading-none">
+              <span className="ml-[11px] hidden leading-none sm:block">
                 <span className="block max-w-[95px] truncate text-[12px] font-bold">{chrome.displayName}</span>
                 <span className="mt-[7px] block text-[11px] text-[#8A99B5]">Gérant</span>
               </span>
@@ -329,7 +329,7 @@ export default function SuiviVerificationSection({ gerantPath }: SuiviVerificati
             <div className="mt-[18px] grid items-start gap-x-[19px] xl:grid-cols-[minmax(0,1fr)_364px]">
               <div>
                 <ol
-                  className="flex h-[88px] items-center overflow-hidden rounded-xl border border-[#EEF2F8] bg-white pl-4 shadow-[0_2px_10px_rgba(20,40,90,0.04)]"
+                  className="flex flex-wrap items-center gap-y-1 rounded-xl border border-[#EEF2F8] bg-white px-3 py-3 shadow-[0_2px_10px_rgba(20,40,90,0.04)] sm:h-[88px] sm:flex-nowrap sm:gap-y-0 sm:px-4 sm:py-0"
                   aria-label="Étapes de la vérification"
                 >
                   <StepItem
@@ -337,17 +337,17 @@ export default function SuiviVerificationSection({ gerantPath }: SuiviVerificati
                     title="Documents soumis"
                     caption={formatMoment(submittedAt)}
                     tone={steps.submitted}
-                    widthClass="w-[108px]"
+                    widthClass="w-auto sm:w-[108px]"
                   />
-                  <li aria-hidden="true" className="ml-[10px] h-px w-[40px] shrink-0 bg-[#DDE4F0]" />
+                  <li aria-hidden="true" className="ml-[10px] hidden h-px w-[40px] shrink-0 bg-[#DDE4F0] sm:block" />
 
                   <StepItem
                     number={2}
                     title={reviewTitle}
                     caption={reviewCaption}
                     tone={steps.review}
-                    widthClass="w-[150px]"
-                    className="ml-[12px]"
+                    widthClass="w-auto sm:w-[150px]"
+                    className="sm:ml-[12px]"
                   />
 
                   <StepItem
@@ -355,18 +355,18 @@ export default function SuiviVerificationSection({ gerantPath }: SuiviVerificati
                     title="Validation finale"
                     caption={finalCaption}
                     tone={steps.final}
-                    widthClass="w-[99px]"
-                    className="ml-[27px]"
+                    widthClass="w-auto sm:w-[99px]"
+                    className="sm:ml-[27px]"
                   />
-                  <li aria-hidden="true" className="h-px w-[39px] shrink-0 bg-[#DDE4F0]" />
+                  <li aria-hidden="true" className="hidden h-px w-[39px] shrink-0 bg-[#DDE4F0] sm:block" />
 
                   <StepItem
                     number={4}
                     title="Compte vérifié"
                     caption={overall === 'approved' ? finalCaption : 'À venir'}
                     tone={steps.verified}
-                    widthClass=""
-                    className="ml-[10px]"
+                    widthClass="w-auto"
+                    className="sm:ml-[10px]"
                   />
                 </ol>
 

@@ -38,6 +38,14 @@
   display: none;
 }
 
+/* Ces pages affichent leur propre hamburger (qui ouvre GerantSidebar) dans
+   le contenu : celui du chrome AdminLayout ouvrirait une sidebar masquée. */
+@media (max-width: 1023px) {
+  .admin.admin--maq-sidebar .topbar__menu-btn {
+    display: none;
+  }
+}
+
 .admin.admin--maq-sidebar .admin-content {
   padding: 0;
   max-width: none;

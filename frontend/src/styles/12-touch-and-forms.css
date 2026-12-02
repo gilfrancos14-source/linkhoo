@@ -236,6 +236,65 @@ button[aria-label^='Slide ']::after {
   min-height: 100dvh;
 }
 
+/* ---------- 7. Espaces gérant & client : cibles tactiles mobiles ---------- */
+
+/* Les maquettes historiques du back-office utilisent des contrôles compacts
+   (28–36 px, polices 9–11 px). Sur mobile, on les porte aux minima tactiles
+   sans toucher au rendu desktop. */
+@media (max-width: 640px) {
+  .gerant-maq2 .btn,
+  .gerant-maq3 .seg button,
+  .gerant-maq4 .tab,
+  .gerant-maq4 .vd,
+  .gerant-maq4 .pg,
+  .gerant-maq4 .more,
+  .gerant-maq5 .nav-btn,
+  .gerant-maq5 .seg,
+  aside.gerb .grp,
+  aside.gerb .sub,
+  aside.client-sidebar .nv,
+  aside.client-sidebar .btn,
+  .res-maq .btn,
+  .msg-maq .btn,
+  .admin-pagination__btn,
+  .topbar__icon-btn,
+  .notif-action--open,
+  .gerant-notif-toast__close {
+    min-height: 44px;
+  }
+
+  .gerant-maq2 .btn,
+  .gerant-maq4 .pg,
+  .gerant-maq5 .nav-btn,
+  .admin-pagination__btn,
+  .topbar__icon-btn,
+  .notif-action--open,
+  .gerant-notif-toast__close {
+    min-width: 44px;
+  }
+
+  .gerant-maq3 .hint,
+  .gerant-maq3 .photo-tile__label,
+  .gerant-maq3 .preview-thumb__label,
+  .gerant-maq4 .th,
+  .gerant-maq4 .mini,
+  .gerant-maq4 .pill,
+  .gerant-maq5 .bar,
+  .msg-maq .cv p,
+  .msg-maq .bm time,
+  .res-maq .st,
+  aside.gerb .sub {
+    font-size: 12px;
+  }
+
+  /* Les onglets des réservations client défilent au lieu d'écraser le texte. */
+  .res-maq .tabs,
+  .res-maq .tab-list {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
 /* ---------- 6. Mouvement réduit ---------- */
 
 @media (prefers-reduced-motion: reduce) {

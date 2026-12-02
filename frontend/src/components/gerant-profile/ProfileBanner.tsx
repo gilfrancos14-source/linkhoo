@@ -16,8 +16,8 @@ export function ProfileBanner({ fullName, email, phone, market, verified }: Prof
   const marketLabel = market ? marketByCode(market as any).label : '';
 
   return (
-    <section className="relative mt-[13px] h-[151px] rounded-xl border border-[#EEF2F8] bg-white shadow-[0_2px_10px_rgba(20,40,90,0.04)]">
-      <div className="absolute left-[21px] top-[19px] h-[111px] w-[114px]">
+    <section className="mt-[13px] flex flex-wrap items-center gap-4 rounded-xl border border-[#EEF2F8] bg-white p-4 shadow-[0_2px_10px_rgba(20,40,90,0.04)] sm:p-[19px]">
+      <div className="relative h-[100px] w-[100px] shrink-0 sm:h-[111px] sm:w-[114px]">
         <div className="h-full w-full overflow-hidden rounded-[20px]">
           <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" className="h-full w-full" aria-label="Photo de profil">
             <rect width="100" height="100" fill="#E6E7EA" />
@@ -38,22 +38,22 @@ export function ProfileBanner({ fullName, email, phone, market, verified }: Prof
         </span>
       </div>
 
-      <div className="absolute left-[162px] top-[21px]">
-        <div className="flex h-7 items-center gap-[10px]">
-          <h2 className="text-[20px] font-bold tracking-[-0.01em]">{fullName}</h2>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-[10px]">
+          <h2 className="break-words text-[20px] font-bold tracking-[-0.01em]">{fullName}</h2>
           <span className={`rounded-full bg-[#E6F6EF] px-[10px] py-[2px] text-[12px] font-semibold leading-4 ${verified ? 'text-[#2E9E78]' : 'text-[#5F7396]'}`}>
             {verified ? 'Gérant vérifié' : 'Gérant'}
           </span>
         </div>
-        <ul className="mt-[3px]">
-          <li className="flex h-[26px] items-center gap-2 text-[13.5px] text-[#1E3A74]">
-            <Mail size={16} className="ml-px stroke-[1.75] text-[#40527C]" />{email}
+        <ul className="mt-1 min-w-0">
+          <li className="flex min-w-0 items-center gap-2 text-[13.5px] text-[#1E3A74]">
+            <Mail size={16} className="ml-px shrink-0 stroke-[1.75] text-[#40527C]" /><span className="min-w-0 break-all">{email}</span>
           </li>
-          <li className="flex h-[27px] items-center gap-2 text-[13.5px] text-[#5F7396]">
-            <Phone size={16} className="ml-px stroke-[1.75] text-[#40527C]" />{phone}
+          <li className="flex min-w-0 items-center gap-2 text-[13.5px] text-[#5F7396]">
+            <Phone size={16} className="ml-px shrink-0 stroke-[1.75] text-[#40527C]" />{phone}
           </li>
-          <li className="flex h-[26px] items-center gap-2 text-[13.5px] text-[#5F7396]">
-            <MapPin size={16} className="ml-px stroke-[1.75] text-[#40527C]" />{marketLabel}
+          <li className="flex min-w-0 items-center gap-2 text-[13.5px] text-[#5F7396]">
+            <MapPin size={16} className="ml-px shrink-0 stroke-[1.75] text-[#40527C]" />{marketLabel}
           </li>
         </ul>
       </div>

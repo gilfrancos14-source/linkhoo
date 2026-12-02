@@ -706,13 +706,13 @@ export default function VerificationStaticSection({ gerantPath }: VerificationSt
       {mobileOpen && <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={closeMobile} />}
 
       <div className="min-w-0 flex-1">
-        <header className="flex h-[64px] items-center justify-between pl-[17px] pr-[26px]">
+        <header className="flex h-[64px] min-w-0 items-center justify-between gap-2 pl-[17px] pr-3 sm:gap-3 sm:pr-[26px]">
           <label className="hidden sm:flex h-9 w-full max-w-[590px] items-center gap-[15px] rounded-lg bg-white pl-6 pr-4 shadow-[0_1px_6px_rgba(20,40,90,0.05)] ring-1 ring-[#EEF2F8]">
             <svg className="ic h-[17px] w-[17px] shrink-0 text-[#0F2150]"><use href="#i-search" /></svg>
             <input type="search" placeholder="Rechercher une chambre, une catégorie..." className="w-full bg-transparent text-[11.5px] text-[#0F2150] placeholder:text-[#8A99B5] focus:outline-none" />
           </label>
 
-          <div className="flex items-center gap-[28px]">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-[28px]">
             <MobileMenuButton onOpen={openMobile} />
             <GerantThemeToggle />
             <button type="button" aria-label="Notifications" className="relative text-[#0F2150]">
@@ -720,11 +720,11 @@ export default function VerificationStaticSection({ gerantPath }: VerificationSt
               <span className="absolute -right-[9px] -top-[8px] grid h-[15px] w-[15px] place-items-center rounded-full bg-[#F26B1D] text-[9px] font-bold text-white">2</span>
             </button>
 
-            <div className="flex h-[46px] w-[190px] items-center rounded-xl bg-white pl-[7px] pr-[9px] text-left shadow-[0_1px_6px_rgba(20,40,90,0.06)] ring-1 ring-[#EEF2F8]">
+            <div className="flex h-[46px] min-h-11 w-auto items-center rounded-xl bg-white pl-[7px] pr-[9px] text-left shadow-[0_1px_6px_rgba(20,40,90,0.06)] ring-1 ring-[#EEF2F8] sm:w-[190px]">
               <span className="h-10 w-10 shrink-0 overflow-hidden rounded-full">
                 <svg viewBox="0 0 100 100" className="h-full w-full"><use href="#portrait" /></svg>
               </span>
-              <span className="ml-[11px] leading-none">
+              <span className="ml-[11px] hidden leading-none sm:block">
                 <span className="block max-w-[95px] truncate text-[12px] font-bold">{displayName}</span>
                 <span className="mt-[7px] block text-[11px] text-[#8A99B5]">Gérant</span>
               </span>
@@ -763,7 +763,7 @@ export default function VerificationStaticSection({ gerantPath }: VerificationSt
             </p>
           )}
 
-          <ol className="mt-[21px] flex h-[74px] items-center overflow-hidden rounded-xl border border-[#EEF2F8] bg-white px-[23px] shadow-[0_2px_10px_rgba(20,40,90,0.04)]">
+          <ol className="mt-[21px] flex flex-wrap items-center gap-y-2 rounded-xl border border-[#EEF2F8] bg-white px-4 py-3 shadow-[0_2px_10px_rgba(20,40,90,0.04)] sm:h-[74px] sm:flex-nowrap sm:gap-y-0 sm:px-[23px] sm:py-0">
             {STEPS.map((stepConfig, index) => {
               const stepNumber = (index + 1) as 1 | 2;
               const active = step === stepNumber;
@@ -776,7 +776,7 @@ export default function VerificationStaticSection({ gerantPath }: VerificationSt
                       type="button"
                       onClick={() => setStep(stepNumber)}
                       disabled={locked}
-                      className="flex items-center gap-[14px] text-left disabled:cursor-not-allowed disabled:opacity-60"
+                      className="flex min-w-0 items-center gap-2 text-left sm:gap-[14px] disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       <span
                         className={`grid h-[33px] w-[33px] place-items-center rounded-full text-[13px] font-bold ${
@@ -800,7 +800,7 @@ export default function VerificationStaticSection({ gerantPath }: VerificationSt
                     </button>
                   </li>
                   {index < STEPS.length - 1 && (
-                    <li aria-hidden="true" className={`mx-4 h-px shrink bg-[#E6ECF6] ${stepConfig.lineWidth}`} />
+                    <li aria-hidden="true" className={`mx-2 hidden h-px shrink bg-[#E6ECF6] sm:mx-4 sm:block ${stepConfig.lineWidth}`} />
                   )}
                 </Fragment>
               );

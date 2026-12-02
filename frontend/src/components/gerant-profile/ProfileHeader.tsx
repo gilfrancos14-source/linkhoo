@@ -9,7 +9,7 @@ import MobileMenuButton from '../gerant/MobileMenuButton';
  */
 export function ProfileHeader({ userName, onOpenMobile }: { userName: string; onOpenMobile?: () => void }) {
   return (
-    <header className="flex h-[64px] items-center justify-between pl-[19px] pr-[26px]">
+    <header className="flex h-[64px] min-w-0 items-center justify-between gap-2 pl-[19px] pr-3 sm:gap-3 sm:pr-[26px]">
       <label className="hidden sm:flex h-9 w-full max-w-[590px] items-center gap-[15px] rounded-lg bg-white pl-6 pr-4 shadow-[0_1px_6px_rgba(20,40,90,0.05)]">
         <Search className="h-4 w-4 text-[#0F2150]" />
         <input
@@ -19,7 +19,7 @@ export function ProfileHeader({ userName, onOpenMobile }: { userName: string; on
         />
       </label>
 
-      <div className="flex items-center gap-[28px]">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-[28px]">
         {onOpenMobile && <MobileMenuButton onOpen={onOpenMobile} />}
         <GerantThemeToggle />
         <button type="button" aria-label="Notifications" className="relative text-[#0F2150]">
@@ -27,7 +27,7 @@ export function ProfileHeader({ userName, onOpenMobile }: { userName: string; on
           <span className="absolute -right-[9px] -top-[8px] grid h-[15px] w-[15px] place-items-center rounded-full bg-[#F26B1D] text-[9px] font-bold text-white">2</span>
         </button>
 
-        <div className="flex h-[46px] w-[190px] items-center rounded-xl bg-white pl-[7px] pr-[9px] text-left shadow-[0_1px_6px_rgba(20,40,90,0.06)] ring-1 ring-[#EEF2F8]">
+        <div className="flex h-[46px] min-h-11 w-auto items-center rounded-xl bg-white pl-[7px] pr-[9px] text-left shadow-[0_1px_6px_rgba(20,40,90,0.06)] ring-1 ring-[#EEF2F8] sm:w-[190px]">
           <span className="h-10 w-10 shrink-0 overflow-hidden rounded-full">
             <svg viewBox="0 0 100 100" className="h-full w-full" aria-label="Photo de profil">
               <rect width="100" height="100" fill="#E4E5E8" />
@@ -41,7 +41,7 @@ export function ProfileHeader({ userName, onOpenMobile }: { userName: string; on
               <path d="M42 51q8 8 16 0z" fill="#fff" />
             </svg>
           </span>
-          <span className="ml-[11px] leading-none">
+          <span className="ml-[11px] hidden leading-none sm:block">
             <span className="block max-w-[95px] truncate text-[12px] font-bold">{userName}</span>
             <span className="mt-[7px] block text-[11px] text-[#8A99B5]">Gérant</span>
           </span>
