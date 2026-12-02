@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useHomePath } from '../../hooks/useHomePath';
 import { useGerantChrome } from '../../hooks/useGerantChrome';
 import { useGerantTheme } from '../../hooks/useGerantTheme';
@@ -103,9 +103,12 @@ export default function BoiteReceptionMaq6() {
   const gerantPath = `${homePath}/gerant`;
   const chambresPath = `${gerantPath}/chambres`;
   const demandesPath = `${gerantPath}/reservations/demandes`;
+  const navigate = useNavigate();
+  const { conversationId } = useParams<{ conversationId: string }>();
+  const inboxPath = `${gerantPath}/messages/boite-reception`;
+  const selectedId = conversationId ?? null;
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [room, setRoom] = useState<Room | null>(null);
   const [loading, setLoading] = useState(true);
@@ -122,10 +125,6 @@ export default function BoiteReceptionMaq6() {
     const page = await apiMessages.gerantInbox();
     setError('');
     setConversations(page.items);
-    setSelectedId((current) => {
-      if (current && page.items.some((item) => item.id === current)) return current;
-      return page.items[0]?.id ?? null;
-    });
   }, []);
 
   useEffect(() => {
@@ -336,12 +335,12 @@ export default function BoiteReceptionMaq6() {
           </header>
 
           <main className="px-6 pb-10 lg:px-8">
-            <h1 className="dash-page-head dash-page-head--xl">Boîte de réception</h1>
-            <p className="mt-1 text-sm text-slate-500">Consultez et gérez tous vos messages en un seul endroit.</p>
+            <h1 className={`dash-page-head dash-page-head--xl${conversationId ? ' max-md:hidden' : ''}`}>Boîte de réception</h1>
+            <p className={`mt-1 text-sm text-slate-500${conversationId ? ' max-md:hidden' : ''}`}>Consultez et gérez tous vos messages en un seul endroit.</p>
 
             <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1fr)_280px]">
               <div className="min-w-0 space-y-3">
-                <div className={`flex flex-wrap items-center gap-3 p-3 ${cardCls}`}>
+                <div className={`flex flex-wrap items-center gap-3 p-3 ${cardCls}${conversationId ? ' max-md:hidden' : ''}`}>
                   <nav className="flex flex-wrap gap-1">
                     {tabs.map((item) => (
                       <button
@@ -369,7 +368,7 @@ export default function BoiteReceptionMaq6() {
                 </div>
 
                 <div className="grid gap-3 md:grid-cols-[320px_minmax(0,1fr)]">
-                  <section className={`flex h-[560px] flex-col overflow-hidden ${cardCls}`}>
+                  <section className={`flex h-[560px] flex-col overflow-hidden ${cardCls}${conversationId ? ' max-md:hidden' : ''}`}>
                     <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
                     {loading && <p className="p-4 text-sm text-slate-500">Chargement des conversations...</p>}
                     {error && !loading && <p role="alert" className="p-4 text-sm text-red-600">{error}</p>}
@@ -386,7 +385,7 @@ export default function BoiteReceptionMaq6() {
                         <button
                           key={conversation.id}
                           type="button"
-                          onClick={() => setSelectedId(conversation.id)}
+                          onClick={() => navigate(`${inboxPath}/${conversation.id}`)}
                           className={`flex w-full gap-3 border-b border-slate-100 p-4 text-left ${active ? 'border-l-2 border-l-[#F26A21] bg-orange-50' : ''}`}
                         >
                           <span className={`${avCls} ${colorOf(conversation.client_name)}`}>{initialsOf(conversation.client_name)}<span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-green-500" /></span>
@@ -401,13 +400,20 @@ export default function BoiteReceptionMaq6() {
                     </div>
                   </section>
 
-                  <section className={`flex h-[560px] flex-col ${cardCls}`}>
+                  <section className={`flex h-[560px] flex-col ${cardCls}${conversationId ? ' max-md:h-[calc(100dvh-104px)]' : ' max-md:hidden'}`}>
                     {selected ? (
                       <>
                         <header className="flex shrink-0 items-center gap-4 border-b border-slate-100 p-4">
+                          <Link
+                            to={inboxPath}
+                            className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-slate-200 md:hidden"
+                            aria-label="Retour aux messages"
+                          >
+                            <svg className="ico h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
+                          </Link>
                           <span className={`${avCls} ${clientColor}`}>{clientInitials}</span>
                           <div className="leading-tight"><p className="text-sm font-bold">{selected.client_name}</p><p className="text-xs text-slate-500">{selected.client_email}</p></div>
-                          <div className="ml-4 flex min-w-0 items-center gap-3">
+                          <div className="ml-4 hidden min-w-0 items-center gap-3 md:flex">
                             {room?.img ? (
                               <img src={room.img} alt="" className="h-11 w-14 shrink-0 rounded-md object-cover" />
                             ) : (

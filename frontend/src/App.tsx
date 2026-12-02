@@ -232,6 +232,7 @@ function MarketContent() {
           <Route path="verification" element={<VerificationPage />} />
           <Route path="verification/suivi" element={<SuiviVerificationPage />} />
           <Route path="messages/boite-reception" element={<BoiteReceptionMaq6 />} />
+          <Route path="messages/boite-reception/:conversationId" element={<BoiteReceptionMaq6 />} />
           <Route path="profil" element={<MesInformationsMaq />} />
         </Route>
 
