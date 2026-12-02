@@ -177,11 +177,37 @@ html[data-market] .landing {
 .acc-brand__logo {
   display: block;
   width: auto;
-  height: 120px;
+  height: 60px;
+}
+
+/* Style spécifique pour le logo sur les pages de marché */
+.acc-header--market .acc-brand__logo {
+  height: 40px;
 }
 
 .acc-nav {
   display: none;
+}
+
+/* Landing racine (/ , /appartements, /hotels) : la navigation est centrée
+   horizontalement et verticalement dans la barre, entre le logo à gauche et
+   les actions à droite. Les pages de marché gardent leur propre mise en page. */
+.landing > .acc-header:not(.acc-header--market) .acc-nav {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(-50%, -50%);
+}
+
+/* Sur les très petits écrans, on réduit le logo pour laisser la place aux
+   liens centrés entre le brand et le sélecteur de langue. */
+@media (max-width: 359px) {
+  .landing > .acc-header:not(.acc-header--market) .acc-brand__logo {
+    height: 30px;
+  }
 }
 
 .acc-nav__link {
@@ -209,10 +235,37 @@ html[data-market] .landing {
   background: var(--market-accent);
 }
 
+.acc-nav__language {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+}
+
+.acc-nav-menu__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 12px;
+}
+
+.acc-nav-menu__language {
+  display: flex;
+  align-items: center;
+}
+
 .acc-header__actions {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* Style spécifique pour les actions dans le header sur les pages de marché */
+.acc-header--market .acc-header__actions {
+  position: absolute;
+  right: 20px;
+  top: 50%;
+  transform: translateY(-50%);
 }
 
 /* Hamburger des pages marché : ouvre le menu des sections au clic. */
@@ -1297,14 +1350,37 @@ html[data-market] .landing {
 /* Sur mobile, seuls « Appartement » et « Hôtel » restent dans la barre ;
    les autres liens sont accessibles via le menu hamburger. */
 @media (max-width: 767px) {
+  .acc-brand__logo {
+    height: 40px;
+  }
+  
   .acc-nav {
     display: flex;
     position: static;
     align-items: center;
-    gap: 12px;
+    gap: 6px;
     margin-left: 0;
     padding-right: 0;
     font-size: 12px;
+    transform: none;
+  }
+  
+  /* Style spécifique pour les pages de marché sur mobile */
+  .acc-header--market .acc-brand {
+    position: static;
+    transform: none;
+  }
+  
+  .acc-header--market .acc-nav {
+    position: static;
+    margin-left: 0;
+    padding-right: 0;
+  }
+
+  /* Sur mobile, les actions (sélecteur de langue + menu) font partie du flux
+     pour que la barre reste cohérente : logo | liens | actions, sur une ligne. */
+  .acc-header--market .acc-header__actions {
+    position: static;
     transform: none;
   }
 
@@ -1312,8 +1388,21 @@ html[data-market] .landing {
     display: none;
   }
 
+  .acc-nav__link--mobile {
+    /* `inline-flex` + `align-items: center` (et non `inline-block`) garde le
+       texte centré dans la cible tactile de 44 px, sur la même ligne que le
+       logo et les autres éléments de la barre. */
+    display: inline-flex;
+    align-items: center;
+  }
+
   .acc-nav__link {
     white-space: nowrap;
+  }
+
+  .acc-nav__language {
+    margin-left: 0;
+    margin-right: 0;
   }
 }
 
@@ -1342,13 +1431,43 @@ html[data-market] .landing {
     left: 50%;
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 32px;
-    margin-left: -20px;
-    /* Respire à droite du dernier lien (« Avis ») avant les boutons d'action. */
-    padding-right: 96px;
     font-size: 14px;
     font-weight: 500;
     transform: translate(-50%, -50%);
+    width: 100%;
+    max-width: 600px;
+    margin: 0 auto;
+  }
+  
+  
+  
+  /* Style spécifique pour les pages de marché */
+  .acc-header--market .acc-brand__logo {
+    height: 30px;
+  }
+
+  .acc-header--market .acc-brand {
+    position: absolute;
+    left: 20px;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+
+  .acc-header--market .acc-nav {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 12px;
+    transform: translate(-50%, -50%);
+    width: 100%;
+    max-width: 600px;
+    margin: 0 auto;
   }
 
   .acc-nav__link--active {
@@ -1359,6 +1478,12 @@ html[data-market] .landing {
      visible : le bouton ouvre une liste déroulante sous l'en-tête. */
   .acc-mobile-menu--open {
     display: flex !important;
+  }
+  
+  /* Style spécifique pour le menu mobile sur les pages de marché */
+  .acc-header--market .acc-nav-menu {
+    position: static;
+    margin-left: auto;
   }
 
   .acc-hero {

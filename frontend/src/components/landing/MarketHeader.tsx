@@ -31,6 +31,23 @@ export default function MarketHeader() {
 
   const onItemClick = useCallback(
     (href: string) => {
+      // Si c'est une section de la page d'accueil (hero-section, events-section, etc.)
+      if (href.includes('-section')) {
+        if (onHome) {
+          scrollToSection(href);
+          return;
+        }
+        navigate(homePath, { state: { scrollTo: href } });
+        return;
+      }
+      
+      // Si c'est une page complète (/appartements, /hotels)
+      if (href.startsWith('/')) {
+        navigate(href);
+        return;
+      }
+      
+      // Pour les autres cas, on utilise le comportement par défaut
       if (onHome) {
         scrollToSection(href);
         return;
@@ -41,16 +58,19 @@ export default function MarketHeader() {
   );
 
   return (
-    <LandingHeader
-      items={MAQUETTE_NAV_ITEMS}
-      onItemClick={onItemClick}
-      brandTo={homePath}
-      showActions={false}
-      showMenu
-      auth={{
-        signupTo: `${homePath}/inscription/client`,
-        loginTo: `${homePath}/login`,
-      }}
-    />
+    <header className="acc-header acc-header--market">
+      <LandingHeader
+        items={MAQUETTE_NAV_ITEMS}
+        onItemClick={onItemClick}
+        brandTo={homePath}
+        showActions={false}
+        showMenu
+        hostLink={`${homePath}/inscription/gerant`}
+        auth={{
+          signupTo: `${homePath}/inscription/client`,
+          loginTo: `${homePath}/login`,
+        }}
+      />
+    </header>
   );
 }

@@ -105,7 +105,6 @@ export default function LandingHeader({
             alt=""
             width={759}
             height={373}
-            style={{ height: '60px', width: 'auto' }}
             fetchPriority="high"
           />
         </Link>
@@ -143,17 +142,22 @@ export default function LandingHeader({
           )}
           {showMenu && (
             <div className="acc-nav-menu" ref={menuRef}>
-              <button
-                type="button"
-                className="acc-nav-menu__btn"
-                aria-label={t('landing.header.menuAria')}
-                aria-expanded={menuOpen}
-                aria-controls="acc-nav-menu-dropdown"
-                aria-haspopup="menu"
-                onClick={() => setMenuOpen((open) => !open)}
-              >
-                <Icon name="menu" size={24} />
-              </button>
+              <div className="acc-nav-menu__actions">
+                <div className="acc-nav-menu__language">
+                  <LanguageSwitcher compact />
+                </div>
+                <button
+                  type="button"
+                  className="acc-nav-menu__btn"
+                  aria-label={t('landing.header.menuAria')}
+                  aria-expanded={menuOpen}
+                  aria-controls="acc-nav-menu-dropdown"
+                  aria-haspopup="menu"
+                  onClick={() => setMenuOpen((open) => !open)}
+                >
+                  <Icon name="menu" size={24} />
+                </button>
+              </div>
 
               {menuOpen && (
                 <div

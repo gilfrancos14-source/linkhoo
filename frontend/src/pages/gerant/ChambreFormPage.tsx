@@ -1,12 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { useGerantChrome } from '../../hooks/useGerantChrome';
 import { useGerantTheme } from '../../hooks/useGerantTheme';
-import { useMobileSidebar } from '../../hooks/useMobileSidebar';
-import GerantLogoutButton from '../../components/GerantLogoutButton';
 import GerantSidebar from '../../components/gerant/GerantSidebar';
-import GerantThemeToggle from '../../components/gerant/GerantThemeToggle';
-import MobileMenuButton from '../../components/gerant/MobileMenuButton';
 import { formatPrice } from '../../lib/roomDisplay';
 import '../../styles/35-gerant-maq3.css';
 import {
@@ -45,10 +40,8 @@ export default function ChambreFormPage({
   preview,
   children,
 }: ChambreFormPageProps) {
-  const chrome = useGerantChrome();
   const { isDark } = useGerantTheme();
   const themeClass = isDark ? ' gerant-dark' : '';
-  const { mobileOpen, open: openMobile, close: closeMobile } = useMobileSidebar();
 
   const previewPhoto =
     preview.photos[preview.mainPhotoIndex]?.preview ?? preview.photos[0]?.preview ?? '';
@@ -94,12 +87,19 @@ export default function ChambreFormPage({
 
       <div className="flex min-h-screen">
         {/* Sidebar collée à gauche */}
-        <div className="fixed inset-y-0 left-0 z-50 w-16 bg-white shadow-lg">
+        <div className="fixed inset-y-0 left-0 z-50 w-60 bg-white shadow-lg">
           <GerantSidebar />
         </div>
 
         {/* Contenu principal avec marge réduite pour s'étendre vers la sidebar */}
-        <main className="min-w-0 flex-1 ml-16 px-4 py-4 lg:px-7">
+        <main className="min-w-0 flex-1 ml-60 px-4 py-4 lg:px-7">
+          <Link
+            to={backPath}
+            className="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-dash-brand"
+          >
+            <Icon id="back" className="i h-4 w-4" />
+            Retour
+          </Link>
           <h1 className="dash-page-head dash-page-head--xl mt-3">{heading}</h1>
           <p className="mt-1 text-sm text-slate-500">{intro}</p>
 

@@ -109,6 +109,17 @@ export default function ChambreFormMaq3({
     onPreviewChange?.({ form, photos, mainPhotoIndex, categoryTitle });
   }, [form, photos, mainPhotoIndex, categoryTitle, onPreviewChange]);
 
+  // Mode modification : dès que l'annonce est disponible, on préremplit le
+  // formulaire (et les photos) avec ses données existantes.
+  useEffect(() => {
+    if (!room) {
+      return;
+    }
+    setForm(formFromRoom(room));
+    setPhotos(photosFromRoom(room));
+    setMainPhotoIndex(0);
+  }, [room]);
+
   const update = (field: keyof FormData, value: string | number | boolean | string[]) => {
     setForm((prev) => ({ ...prev, [field]: value }));
     if (errors[field]) {

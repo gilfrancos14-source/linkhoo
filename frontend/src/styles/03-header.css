@@ -327,6 +327,10 @@ body.nav-open {
 }
 
 @media (max-width: 560px) {
+  .logo__img {
+    height: 40px;
+  }
+  
   .back-to-top {
     bottom: 1.2rem;
     right: 1.2rem;

@@ -202,3 +202,18 @@ html[data-market] .partner-banners {
 .partner-banners--mobile .partner-banners__dots {
   bottom: 8px;
 }
+
+/* Sur mobile, l'espace publicitaire occupe toute la largeur de l'écran :
+   aucune marge autour, même lorsqu'il est placé dans un conteneur avec
+   padding horizontal (px-4 des pages marché) ou une marge verticale (mt-6). */
+@media (max-width: 767px) {
+  .partner-banners-mobile-slot,
+  .partner-banners.partner-banners--mobile {
+    width: 100vw;
+    margin: 0 calc(50% - 50vw);
+  }
+
+  .mt-6:has(> .partner-banners-mobile-slot) {
+    margin-top: 0;
+  }
+}

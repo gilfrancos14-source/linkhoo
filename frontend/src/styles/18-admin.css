@@ -1741,6 +1741,11 @@
 }
 
 @media (max-width: 640px) {
+  /* Logo réduit sur mobile */
+  .sidebar-logo {
+    width: 70px;
+  }
+  
   /* Compte vérifié */
   .verif-done__hero {
     display: grid;

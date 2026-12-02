@@ -1228,6 +1228,12 @@
   font-size: 14px;
 }
 
+@media (max-width: 640px) {
+  .ab-brand__logo {
+    height: 40px;
+  }
+}
+
 .ab-newsletter input {
   font-size: 12px;
 }
