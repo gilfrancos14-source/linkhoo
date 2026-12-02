@@ -20,6 +20,12 @@ export function registerServiceWorker(): void {
   window.addEventListener('load', () => {
     navigator.serviceWorker
       .register('/sw.js', { scope: '/' })
+      .then((registration) => {
+        // Attendre que le service worker soit prêt avant de claim les clients
+        if (registration.active) {
+          registration.active.postMessage({ type: 'CLAIM_CLIENTS' });
+        }
+      })
       .catch((err: unknown) => {
         // Non bloquant : le site reste utilisable sans offline.
         console.warn('[sw] enregistrement impossible', err);

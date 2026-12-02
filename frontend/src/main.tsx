@@ -24,12 +24,15 @@ function ClerkShell({ children }: { children: React.ReactNode }) {
 
   if (!clerkReady) {
     return (
-      <div className="auth-loading" role="alert" style={{ minHeight: '100vh', textAlign: 'center' }}>
+      <div className="auth-loading" role="alert" style={{ minHeight: '100vh', textAlign: 'center', padding: '20px' }}>
         <div className="auth-loading__spinner" />
         <p><strong>Configuration manquante</strong></p>
         <p>
           La variable <code>VITE_CLERK_PUBLISHABLE_KEY</code> est absente ou invalide.
           L&apos;application ne peut pas démarrer sans authentification.
+        </p>
+        <p style={{ marginTop: '20px', fontSize: '14px', color: '#666' }}>
+          Veuillez vérifier votre configuration de production dans <code>.env.production</code>
         </p>
       </div>
     );

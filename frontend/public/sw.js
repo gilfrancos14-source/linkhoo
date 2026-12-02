@@ -64,7 +64,7 @@ function bypassesServiceWorker(request) {
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(STATIC_CACHE).then((cache) => cache.addAll(PRECACHE)).then(() => self.clients.claim()),
+    caches.open(STATIC_CACHE).then((cache) => cache.addAll(PRECACHE))
   );
 });
 
@@ -74,7 +74,6 @@ self.addEventListener('activate', (event) => {
       .then((names) => Promise.all(
         names.filter((name) => !KEEP_CACHES.includes(name)).map((name) => caches.delete(name)),
       ))
-      .then(() => self.clients.claim()),
   );
 });
 
@@ -215,6 +214,11 @@ self.addEventListener('message', (event) => {
   const { type, data } = event.data || {};
   if (type === 'CLEAR_CACHE') void clearSensitiveData(data?.cacheName);
   if (type === 'SHOW_NOTIFICATION') void showNotification(data || {});
+  if (type === 'CLAIM_CLIENTS') {
+    self.clients.claim().catch(err => {
+      console.error('[sw] Impossible de claim les clients:', err);
+    });
+  }
 });
 
 self.addEventListener('push', (event) => {
