@@ -1,4 +1,3 @@
-import { useGerantTheme } from '../../hooks/useGerantTheme';
 import GerantThemeToggle from './GerantThemeToggle';
 import GerantNotifications from './GerantNotifications';
 import GerantLogoutButton from '../GerantLogoutButton';
@@ -10,9 +9,6 @@ import GerantLogoutButton from '../GerantLogoutButton';
  * Utilise un menu déroulant sur mobile pour économiser l'espace.
  */
 export default function GerantHeaderActions({ className = '' }: { className?: string }) {
-  const { isDark } = useGerantTheme();
-  const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
-
   return (
     <div className={`flex items-center gap-2 ${className}`}>
       {/* Bouton theme (toujours visible) */}
