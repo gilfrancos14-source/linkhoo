@@ -4,9 +4,8 @@ import { useHomePath } from '../../hooks/useHomePath';
 import { useGerantChrome } from '../../hooks/useGerantChrome';
 import { useGerantTheme } from '../../hooks/useGerantTheme';
 import { useMobileSidebar } from '../../hooks/useMobileSidebar';
-import GerantLogoutButton from '../../components/GerantLogoutButton';
 import GerantSidebar from '../../components/gerant/GerantSidebar';
-import GerantThemeToggle from '../../components/gerant/GerantThemeToggle';
+import GerantHeaderActions from '../../components/gerant/GerantHeaderActions';
 import MobileMenuButton from '../../components/gerant/MobileMenuButton';
 import { apiMessages, type Conversation, type Message } from '../../lib/api';
 import { fetchRoomById, type Room } from '../../data/rooms';
@@ -21,20 +20,20 @@ function Icon({ id, className = 'ico w-5 h-5 shrink-0' }: { id: string; classNam
   );
 }
 
-const cardCls = 'bg-white rounded-xl border border-slate-100 shadow-sm';
+const cardCls = 'bg-white rounded-xl border border-slate-100 shadow-sm backdrop-blur';
 const badgeCls =
   'grid place-items-center min-w-[1.25rem] h-5 px-1.5 rounded-full bg-[#F26A21] text-white text-[11px] font-bold';
-const tabCls = 'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-[#1E2A44]';
-const avCls = 'relative shrink-0 w-11 h-11 rounded-full grid place-items-center text-sm font-bold';
+const tabCls = 'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-[#1E2A44] transition-all duration-200';
+const avCls = 'relative shrink-0 w-10 h-10 rounded-full grid place-items-center text-sm font-bold shadow-sm';
 
 const AVATAR_COLORS = [
-  'bg-rose-200 text-rose-800',
-  'bg-sky-200 text-sky-800',
-  'bg-amber-200 text-amber-800',
-  'bg-emerald-200 text-emerald-800',
-  'bg-night-100 text-night',
-  'bg-orange-200 text-orange-800',
-  'bg-pink-200 text-pink-800',
+  'bg-gradient-to-br from-rose-400 to-rose-600 text-white',
+  'bg-gradient-to-br from-sky-400 to-sky-600 text-white',
+  'bg-gradient-to-br from-amber-400 to-amber-600 text-white',
+  'bg-gradient-to-br from-emerald-400 to-emerald-600 text-white',
+  'bg-gradient-to-br from-purple-400 to-purple-600 text-white',
+  'bg-gradient-to-br from-orange-400 to-orange-600 text-white',
+  'bg-gradient-to-br from-pink-400 to-pink-600 text-white',
 ];
 
 type TabKey = 'tous' | 'non-lus' | 'clients';
@@ -313,28 +312,25 @@ export default function BoiteReceptionMaq6() {
 
         <div className="min-w-0 flex-1">
           <header className="flex items-center justify-between gap-4 px-6 py-4 lg:px-8">
-            <MobileMenuButton onOpen={openMobile} />
-            <label className={`hidden sm:flex w-full max-w-xl items-center gap-3 px-5 py-3 text-sm text-slate-400 ${cardCls}`}>
-              <Icon id="search" className="ico w-5 h-5 shrink-0" />
-              <input
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Rechercher une chambre, une catégorie..."
-                className="w-full bg-transparent text-[#1E2A44] outline-none placeholder:text-slate-400"
-              />
-            </label>
+            <div className="flex items-center gap-4 flex-1">
+              <MobileMenuButton onOpen={openMobile} />
+              <label className={`hidden sm:flex w-full max-w-xl items-center gap-3 px-5 py-3 text-sm text-slate-400 ${cardCls}`}>
+                <Icon id="search" className="ico w-5 h-5 shrink-0" />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Rechercher une chambre, une catégorie..."
+                  className="w-full bg-transparent text-[#1E2A44] outline-none placeholder:text-slate-400"
+                />
+              </label>
+            </div>
             <div className="flex items-center gap-5">
-              <GerantThemeToggle />
-              <button type="button" className="relative" aria-label="Notifications">
-                <Icon id="bell" className="ico w-6 h-6 shrink-0 text-[#1E2A44]" />
-                {chrome.messagesUnread > 0 && <span className="absolute -right-2 -top-2 grid h-4 w-4 place-items-center rounded-full bg-[#F26A21] text-[10px] font-bold text-white">{chrome.messagesUnread}</span>}
-              </button>
               <div className={`flex items-center gap-3 py-2 pl-2 pr-4 text-left ${cardCls}`}>
                 <span className="grid h-10 w-10 place-items-center rounded-full border border-slate-200 bg-white text-sm font-bold text-[#1E2A44]">{chrome.initials}</span>
                 <span className="hidden leading-tight sm:block"><span className="block text-sm font-bold">{chrome.displayName}</span><span className="text-xs text-slate-500">Gérant</span></span>
-                <GerantLogoutButton className="text-slate-500" />
               </div>
+              <GerantHeaderActions />
             </div>
           </header>
 
@@ -407,39 +403,45 @@ export default function BoiteReceptionMaq6() {
                   <section className={`flex h-[560px] flex-col ${cardCls}${conversationId ? ' max-md:h-[calc(100dvh-104px)]' : ' max-md:hidden'}`}>
                     {selected ? (
                       <>
-                        <header className="flex shrink-0 items-center gap-4 border-b border-slate-100 p-4">
+                        <header className="flex shrink-0 items-center gap-4 border-b border-slate-100 p-4 bg-white">
                           <Link
                             to={inboxPath}
-                            className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-slate-200 md:hidden"
+                            className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-slate-200 hover:bg-slate-50 md:hidden"
                             aria-label="Retour aux messages"
                           >
                             <svg className="ico h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
                           </Link>
-                          <span className={`${avCls} ${avatarCls}`}>{clientInitials}</span>
-                          <div className="leading-tight"><p className="text-sm font-bold">{selected.client_name}</p><p className="text-xs text-slate-500">{selected.client_email}</p></div>
-                          <div className="ml-4 hidden min-w-0 items-center gap-3 md:flex">
-                            {room?.img ? (
-                              <img src={room.img} alt="" className="h-11 w-14 shrink-0 rounded-md object-cover" />
-                            ) : (
-                              <span className="h-11 w-14 shrink-0 rounded-md border border-slate-200 bg-white"></span>
-                            )}
-                            <div className="min-w-0 leading-tight"><p className="truncate text-sm font-bold">{roomTitle}</p><p className="text-xs text-slate-500">{[room?.quartier, room?.ville].filter(Boolean).join(', ') || selected.room?.market || '—'}{room ? ` · ${room.chambres} chambre${room.chambres > 1 ? 's' : ''}` : ''}</p></div>
+                          <span className={`${avCls} ${avatarCls} shadow-md`}>{clientInitials}</span>
+                          <div className="leading-tight flex-1 min-w-0">
+                            <p className="text-sm font-bold truncate">{selected.client_name}</p>
+                            <p className="text-xs text-slate-500 truncate">{selected.client_email}</p>
                           </div>
-                          <button className="ml-auto text-xl leading-none text-slate-500" aria-label="Plus d'options">⋯</button>
+                          <div className="hidden min-w-0 items-center gap-3 md:flex">
+                            {room?.img ? (
+                              <img src={room.img} alt="" className="h-11 w-14 shrink-0 rounded-md object-cover shadow-sm" />
+                            ) : (
+                              <span className="h-11 w-14 shrink-0 rounded-md border border-slate-200 bg-white shadow-sm"></span>
+                            )}
+                            <div className="min-w-0 leading-tight">
+                              <p className="truncate text-sm font-bold">{roomTitle}</p>
+                              <p className="text-xs text-slate-500">{[room?.quartier, room?.ville].filter(Boolean).join(', ') || selected.room?.market || '—'}{room ? ` · ${room.chambres} chambre${room.chambres > 1 ? 's' : ''}` : ''}</p>
+                            </div>
+                          </div>
+                          <button className="ml-auto text-xl leading-none text-slate-500 hover:text-slate-700" aria-label="Plus d'options">⋯</button>
                         </header>
 
-                        <div ref={threadScroll} className="no-scrollbar min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
+                        <div ref={threadScroll} className="no-scrollbar min-h-0 flex-1 space-y-5 overflow-y-auto p-5 bg-gray-50">
                           {threadLoading && <p className="text-sm text-slate-500">Chargement des messages...</p>}
                           {!threadLoading && messages.length === 0 && <p className="text-sm text-slate-500">Aucun message pour le moment. Écrivez le premier message.</p>}
                           {messages.map((message) => (
                             message.sender_role === 'gerant' ? (
                               <div key={message.id} className="flex justify-end">
-                                <p className="max-w-[75%] whitespace-pre-line rounded-xl bg-[#FDEBDF] px-4 py-3 text-sm leading-relaxed text-[#1E2A44]">{message.body}<time className="mt-2 flex items-center justify-end gap-1 text-[11px] text-slate-400">{formatTime(message.created_at)}<span role="img" aria-label={message.read_at ? 'Lu' : 'Envoyé'}><Icon id="checks" className={`ico h-4 w-4 shrink-0 ${message.read_at ? 'text-[#F26A21]' : 'text-slate-300'}`} /></span></time></p>
+                                <p className="max-w-[85%] whitespace-pre-line rounded-2xl bg-white shadow-sm px-4 py-3 text-sm leading-relaxed text-[#1E2A44] border border-slate-100">{message.body}<time className="mt-2 flex items-center justify-end gap-1 text-[11px] text-slate-400">{formatTime(message.created_at)}<span role="img" aria-label={message.read_at ? 'Lu' : 'Envoyé'}><Icon id="checks" className={`ico h-4 w-4 shrink-0 ${message.read_at ? 'text-[#F26A21]' : 'text-slate-300'}`} /></span></time></p>
                               </div>
                             ) : (
                               <div key={message.id} className="flex items-start gap-3">
-                                <span className={`${avCls} h-9 w-9 text-xs ${avatarCls}`}>{clientInitials}</span>
-                                <p className="max-w-[75%] whitespace-pre-line rounded-xl bg-[#EAF0F8] px-4 py-3 text-sm leading-relaxed text-[#1E2A44]">{message.body}<time className="mt-2 block text-[11px] text-slate-400">{formatTime(message.created_at)}</time></p>
+                                <span className={`${avCls} h-9 w-9 text-xs ${avatarCls} shadow-sm`}>{clientInitials}</span>
+                                <p className="max-w-[85%] whitespace-pre-line rounded-2xl bg-white shadow-sm px-4 py-3 text-sm leading-relaxed text-[#1E2A44] border border-slate-100">{message.body}<time className="mt-2 block text-[11px] text-slate-400">{formatTime(message.created_at)}</time></p>
                               </div>
                             )
                           ))}
@@ -447,8 +449,8 @@ export default function BoiteReceptionMaq6() {
 
                         {threadError && <p role="alert" className="px-5 pb-2 text-sm text-red-600">{threadError}</p>}
 
-                        <form className="flex shrink-0 items-center gap-3 border-t border-slate-100 p-4" onSubmit={handleSend}>
-                          <label className="flex flex-1 items-center gap-3 rounded-lg border border-slate-200 px-4 py-3">
+                        <form className="flex shrink-0 items-center gap-3 border-t border-slate-100 p-4 bg-white" onSubmit={handleSend}>
+                          <label className="flex flex-1 items-center gap-3 rounded-xl border border-slate-200 px-4 py-3 hover:border-slate-300 transition-colors">
                             <Icon id="clip" className="ico w-5 h-5 shrink-0 text-[#1E2A44]" />
                             <input
                               type="text"
@@ -458,7 +460,7 @@ export default function BoiteReceptionMaq6() {
                               className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400"
                             />
                           </label>
-                          <button type="submit" disabled={sending || !reply.trim()} className="grid h-12 w-12 place-items-center rounded-xl bg-[#F26A21] text-white hover:bg-orange-600 disabled:opacity-50" aria-label="Envoyer"><Icon id="send" /></button>
+                          <button type="submit" disabled={sending || !reply.trim()} className="grid h-12 w-12 place-items-center rounded-xl bg-[#F26A21] text-white hover:bg-orange-600 disabled:opacity-50 transition-colors shadow-sm" aria-label="Envoyer"><Icon id="send" /></button>
                         </form>
                       </>
                     ) : (
@@ -476,9 +478,9 @@ export default function BoiteReceptionMaq6() {
 
               <aside className="hidden space-y-4 xl:block">
                 <div className={`p-3 ${cardCls}`}>
-                  <div className="relative h-28 overflow-hidden rounded-lg border border-slate-200 bg-white">
+                  <div className="relative h-32 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
                     {room?.img && <img src={room.img} alt="" className="h-full w-full object-cover" />}
-                    <span className="absolute left-2 top-2 rounded-full bg-green-500 px-3 py-0.5 text-xs font-bold text-white">{room ? (room.disponible ? 'Disponible' : 'Indisponible') : '—'}</span>
+                    <span className="absolute left-2 top-2 rounded-full bg-green-500 px-3 py-0.5 text-xs font-bold text-white shadow-sm">{room ? (room.disponible ? 'Disponible' : 'Indisponible') : '—'}</span>
                   </div>
                   <p className="mt-3 text-sm font-bold leading-snug">{roomTitle}</p>
                   <p className="mt-2 flex items-center gap-2 text-xs text-slate-500"><Icon id="pin" className="ico h-4 w-4 shrink-0" />{[room?.quartier, room?.ville].filter(Boolean).join(', ') || '—'}</p>
@@ -490,18 +492,18 @@ export default function BoiteReceptionMaq6() {
                 </div>
 
                 <div className={`p-4 ${cardCls}`}>
-                  <h2 className="text-sm font-bold">Actions rapides</h2>
-                  <div className="mt-3 space-y-2">
-                    <Link to={demandesPath} className="flex w-full items-center gap-3 rounded-lg border border-slate-200 px-4 py-3 text-sm font-semibold text-[#1E2A44] hover:bg-slate-50"><Icon id="cal" className="ico h-4 w-4 shrink-0 text-[#F26A21]" />Voir la réservation</Link>
-                    <Link to={room ? `${homePath}/chambres/${room.id}` : chambresPath} className="flex w-full items-center gap-3 rounded-lg border border-slate-200 px-4 py-3 text-sm font-semibold text-[#1E2A44] hover:bg-slate-50"><Icon id="share" className="ico h-4 w-4 shrink-0 text-[#F26A21]" />Partager l&apos;annonce</Link>
-                    <button type="button" className="flex w-full items-center gap-3 rounded-lg border border-slate-200 px-4 py-3 text-left text-sm font-semibold text-[#1E2A44] hover:bg-slate-50"><Icon id="ban" className="ico h-4 w-4 shrink-0 text-[#F26A21]" />Bloquer l&apos;utilisateur</button>
+                  <h2 className="text-sm font-bold mb-3">Actions rapides</h2>
+                  <div className="space-y-2">
+                    <Link to={demandesPath} className="flex w-full items-center gap-3 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-[#1E2A44] hover:bg-slate-50 transition-colors shadow-sm"><Icon id="cal" className="ico h-4 w-4 shrink-0 text-[#F26A21]" />Voir la réservation</Link>
+                    <Link to={room ? `${homePath}/chambres/${room.id}` : chambresPath} className="flex w-full items-center gap-3 rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-[#1E2A44] hover:bg-slate-50 transition-colors shadow-sm"><Icon id="share" className="ico h-4 w-4 shrink-0 text-[#F26A21]" />Partager l&apos;annonce</Link>
+                    <button type="button" className="flex w-full items-center gap-3 rounded-xl border border-slate-200 px-4 py-3 text-left text-sm font-semibold text-[#1E2A44] hover:bg-slate-50 transition-colors shadow-sm"><Icon id="ban" className="ico h-4 w-4 shrink-0 text-[#F26A21]" />Bloquer l&apos;utilisateur</button>
                   </div>
                 </div>
 
                 <div className={`p-4 ${cardCls}`}>
-                  <h2 className="text-sm font-bold">Informations du client</h2>
-                  <div className="mt-3 flex items-center gap-3">
-                    <span className={`${avCls} ${avatarCls}`}>{clientInitials}</span>
+                  <h2 className="text-sm font-bold mb-3">Informations du client</h2>
+                  <div className="flex items-center gap-3">
+                    <span className={`${avCls} ${avatarCls} shadow-md`}>{clientInitials}</span>
                     <div className="min-w-0 flex-1 text-xs leading-snug">
                       <p className="flex items-center justify-between gap-2"><b className="text-sm">{selected?.client_name ?? '—'}</b>{selected && <span className="rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-bold text-green-700">Client</span>}</p>
                       <p className="truncate text-slate-500">{selected?.client_email ?? '—'}</p>
@@ -509,17 +511,20 @@ export default function BoiteReceptionMaq6() {
                     </div>
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-2">
-                    <button type="button" className="rounded-lg border border-slate-200 py-2 text-center text-xs font-semibold text-[#F26A21]">Voir le profil</button>
-                    <button type="button" className="rounded-lg border border-slate-200 py-2 text-center text-xs font-semibold text-[#F26A21]">Ajouter une note</button>
+                    <button type="button" className="rounded-xl border border-slate-200 py-2 text-center text-xs font-semibold text-[#F26A21] hover:bg-slate-50 transition-colors shadow-sm">Voir le profil</button>
+                    <button type="button" className="rounded-xl border border-slate-200 py-2 text-center text-xs font-semibold text-[#F26A21] hover:bg-slate-50 transition-colors shadow-sm">Ajouter une note</button>
                   </div>
                 </div>
 
                 <div className={`p-4 ${cardCls}`}>
                   <div className="flex items-center justify-between">
                     <h2 className="flex items-center gap-2 text-sm font-bold"><Icon id="bulb" className="ico w-5 h-5 shrink-0 text-[#F26A21]" />Infos utiles</h2>
-                    <button aria-label="Fermer"><Icon id="x" className="ico h-4 w-4 shrink-0" /></button>
+                    <button aria-label="Fermer" className="text-slate-400 hover:text-slate-600"><Icon id="x" className="ico h-4 w-4 shrink-0" /></button>
                   </div>
-                  <p className="mt-3 rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">Répondez rapidement aux messages pour augmenter vos chances de réservation et améliorer votre note.</p>
+                  <div className="mt-3 rounded-xl bg-orange-50 p-4 text-xs leading-relaxed text-[#1E2A44] border border-orange-100">
+                    <p className="font-semibold mb-1">💡 Conseil</p>
+                    <p>Répondez rapidement aux messages pour augmenter vos chances de réservation et améliorer votre note.</p>
+                  </div>
                 </div>
               </aside>
             </div>
