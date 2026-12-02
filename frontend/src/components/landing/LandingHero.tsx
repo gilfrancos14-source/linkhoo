@@ -151,7 +151,7 @@ export default function LandingHero({ country, onCountryChange }: LandingHeroPro
         </form>
       </div>
       
-      <div className="mt-6">
+      <div className="mt-6 hidden lg:block">
         <PartnerBanners className="acc-hero__art" />
       </div>
     </section>
