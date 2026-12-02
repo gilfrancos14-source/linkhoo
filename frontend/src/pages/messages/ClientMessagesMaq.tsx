@@ -523,7 +523,7 @@ export default function ClientMessagesMaq({
 
         <main className="grid min-h-0 flex-1 grid-cols-[391fr_516fr_317fr] gap-x-2 pb-4 pl-[18px] pr-[22px] pt-[18px] max-xl:grid-cols-[360fr_516fr] max-lg:grid-cols-[391fr_516fr] max-md:grid-cols-1 lg:grid-rows-[auto_minmax(0,1fr)]">
           {/* Titre */}
-          <div className="col-span-2 flex items-start gap-4 max-lg:col-span-1">
+          <div className={`col-span-2 flex items-start gap-4 max-lg:col-span-1${conversationId ? ' max-md:hidden' : ''}`}>
             <Icon id="msg" className="mt-1 !h-[34px] !w-[34px] flex-none text-[#1d3f8f]" />
             <div>
               <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-[#1d3f8f]">Mes messages</h1>
@@ -618,7 +618,7 @@ export default function ClientMessagesMaq({
           </aside>
 
           {/* ===== Liste des conversations ===== */}
-          <section className="card mt-[13px] flex h-full min-h-0 flex-col overflow-hidden max-lg:h-[640px]">
+          <section className={`card mt-[13px] flex h-full min-h-0 flex-col overflow-hidden max-lg:h-[640px]${conversationId ? ' max-md:hidden' : ''}`}>
             <div className="flex gap-3 px-[6px]">
               {tabs.map((entry) => (
                 <button
@@ -720,7 +720,7 @@ export default function ClientMessagesMaq({
           </section>
 
           {/* ===== Conversation ===== */}
-          <section className="card mt-[13px] flex h-full min-h-0 flex-col overflow-hidden max-lg:h-[640px]">
+          <section className={`card mt-[13px] flex h-full min-h-0 flex-col overflow-hidden max-lg:h-[640px]${conversationId ? ' max-md:h-[calc(100dvh-90px)]' : ' max-md:hidden'}`}>
             {!conversationId ? (
               <div className="grid flex-1 place-items-center px-6 py-12 text-center">
                 <div>
@@ -747,6 +747,13 @@ export default function ClientMessagesMaq({
             ) : (
               <>
                 <div className="flex h-[64px] flex-none items-center gap-3.5 border-b border-[#e6ebf5] px-4">
+                  <Link
+                    to={basePath}
+                    className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-[#e6ebf5] text-[#1d3f8f] md:hidden"
+                    aria-label="Retour aux messages"
+                  >
+                    <Icon id="left" className="!h-5 !w-5" />
+                  </Link>
                   <span className="h-[48px] w-[60px] flex-none overflow-hidden rounded-md bg-gradient-to-br from-amber-200 to-orange-300">
                     {activeRoom?.img && (
                       <img src={activeRoom.img} alt="" className="h-full w-full object-cover" />
