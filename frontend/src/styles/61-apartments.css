@@ -6,6 +6,11 @@
   flex-direction: column;
 }
 
+/* Positionnement des bannières partenaires dans les pages de marché */
+.maquette-shell section[data-purpose="hero-section"] {
+  position: relative;
+}
+
 .apartments {
   flex: 1;
   width: 100%;

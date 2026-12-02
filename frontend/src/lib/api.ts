@@ -16,6 +16,38 @@ export function withLang(path: string): string {
 
 export const API_BASE = '/api';
 
+/**
+ * Normalise les URLs média renvoyées par l'API.
+ * En dev, le backend peut retourner `http://localhost:3001/api/media/...`
+ * (origine différente du front Vite), ce qui est bloqué par la CSP et ne passe
+ * pas par le proxy. On réécrit vers un chemin relatif `/api/media/...`.
+ */
+export function resolveMediaUrl(url?: string | null): string {
+  if (!url) return '';
+  try {
+    const parsed = new URL(url, window.location.origin);
+    if (parsed.pathname.startsWith('/api/media/')) {
+      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    }
+  } catch {
+    // URL relative ou invalide : on la conserve telle quelle.
+  }
+  return url;
+}
+
+function normalizeMediaUrls<T>(value: T): T {
+  if (typeof value === 'string') return resolveMediaUrl(value) as T;
+  if (Array.isArray(value)) return value.map((item) => normalizeMediaUrls(item)) as T;
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = normalizeMediaUrls(v);
+    }
+    return out as T;
+  }
+  return value;
+}
+
 export const REQUEST_TIMEOUT_MS = 15_000;
 
 /** Attente maximale du jeton Clerk avant de requêter sans lui : un appel
@@ -116,11 +148,13 @@ export async function cachedGet<T>(path: string, ttlMs = PUBLIC_CACHE_TTL_MS): P
   const promise = (preloaded
     ? preloaded.catch(() => request<T>(path, { cache: 'no-cache', public: true }))
     : request<T>(path, { cache: 'no-cache', public: true })
-  ).catch((err) => {
-    // Une erreur n'est jamais mise en cache : le prochain appel réessaiera.
-    publicCache.delete(path);
-    throw err;
-  });
+  )
+    .then((data) => normalizeMediaUrls(data))
+    .catch((err) => {
+      // Une erreur n'est jamais mise en cache : le prochain appel réessaiera.
+      publicCache.delete(path);
+      throw err;
+    });
   publicCache.set(path, { expires: now + ttlMs, promise });
   return promise;
 }
@@ -206,7 +240,7 @@ export async function request<T>(path: string, options?: RequestOptions): Promis
   if ((rest.method ?? 'GET').toUpperCase() !== 'GET') {
     clearApiCache();
   }
-  return parseJsonBody<T>(res);
+  return normalizeMediaUrls(await parseJsonBody<T>(res));
 }
 
 // ── Rooms ──
@@ -483,12 +517,13 @@ export interface BannerData {
 }
 
 export const apiBanners = {
-  list: (market?: string, section?: string) => {
+  list: async (market?: string, section?: string) => {
     const params = new URLSearchParams();
     if (market) params.set('market', market);
     if (section) params.set('section', section);
     const query = params.toString();
-    return cachedGet<BannerData[]>(withLang(query ? `/banners?${query}` : '/banners'));
+    const items = await cachedGet<BannerData[]>(withLang(query ? `/banners?${query}` : '/banners'));
+    return items.map((b) => ({ ...b, img: resolveMediaUrl(b.img) }));
   },
 };
 
@@ -793,7 +828,7 @@ export const apiUpload = {
     }
     const data = await parseJsonBody<{ url: string; path: string }>(res);
     if (!data?.url) throw new Error('Upload failed: réponse vide');
-    return data;
+    return { ...data, url: resolveMediaUrl(data.url) };
   },
 };
 

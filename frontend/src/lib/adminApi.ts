@@ -1,6 +1,6 @@
 import type { MarketCode } from '../config/markets';
 
-import { API_BASE, REQUEST_TIMEOUT_MS, parseJsonBody, clearApiCache } from './api';
+import { API_BASE, REQUEST_TIMEOUT_MS, parseJsonBody, clearApiCache, resolveMediaUrl } from './api';
 import type { VerificationDocument, RoomData } from './api';
 
 // F4 : le jeton admin vit dans un cookie HttpOnly posé par le serveur ; il
@@ -738,7 +738,7 @@ export const apiAdmin = {
     }
     const data = await parseJsonBody<{ url: string; path: string }>(res);
     if (!data?.url) throw new Error('Upload failed: réponse vide');
-    return data;
+    return { ...data, url: resolveMediaUrl(data.url) };
   },
 
   updateRoomPromoGroup: (roomId: string, data: { promo_group: string | null; promo_start?: string | null; promo_end?: string | null }) =>

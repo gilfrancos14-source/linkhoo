@@ -499,19 +499,28 @@ html[data-market] .landing {
 /* ---------- Hero ---------- */
 .acc-hero {
   position: relative;
-  min-height: 390px;
+  min-height: 500px;
   color: #222;
   background: #fff;
 }
 
 .acc-hero__inner {
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
   gap: 24px;
   min-height: 390px;
   padding-top: 36px;
   padding-bottom: 32px;
+  position: relative;
+}
+
+.acc-hero__content {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  z-index: 5;
 }
 
 /* Illustration animée « quelqu'un entre dans une maison », à droite du hero. */

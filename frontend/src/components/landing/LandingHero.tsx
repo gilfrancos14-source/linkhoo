@@ -57,7 +57,8 @@ export default function LandingHero({ country, onCountryChange }: LandingHeroPro
   return (
     <section className="acc-hero" id="accueil">
       <div className="acc-container acc-hero__inner">
-        <AnimatedSection variants={slideInFromBottomVariants}>
+        <div className="acc-hero__content">
+          <AnimatedSection variants={slideInFromBottomVariants}>
             <div>
               <p className="acc-hero__eyebrow ">
                 {t('landing.hero.eyebrow')}
@@ -72,87 +73,88 @@ export default function LandingHero({ country, onCountryChange }: LandingHeroPro
             </div>
           </AnimatedSection>
 
-        <form
-          className="acc-hero-search "
-          onSubmit={handleSubmit}
-          role="search"
-        >
-          <label className="acc-search-field" htmlFor="acc-search-keyword">
-            <Icon name="search" size={20} />
-            <span className="acc-search-field__body">
-              <span className="acc-search-field__label">{t('landing.hero.keyword')}</span>
-              <input
-                id="acc-search-keyword"
-                className="acc-search-field__input"
-                placeholder={t('landing.hero.keywordPlaceholder')}
-                value={keyword}
-                onChange={(event) => setKeyword(event.target.value)}
-              />
-            </span>
-          </label>
-
-          <label className="acc-search-field" htmlFor="acc-search-category">
-            <Icon name="layoutGrid" size={20} />
-            <span className="acc-search-field__body">
-              <span className="acc-search-field__label">{t('landing.hero.category')}</span>
-              <select
-                id="acc-search-category"
-                className="acc-search-field__select"
-                value={category}
-                onChange={(event) => setCategory(event.target.value)}
-              >
-                <option value="">{t('landing.hero.allCategories')}</option>
-                {categories.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.title}
-                  </option>
-                ))}
-              </select>
-            </span>
-            <Icon name="chevronDown" size={16} />
-          </label>
-
-          <label className="acc-search-field" htmlFor="acc-search-country">
-            {country ? (
-              <span className="acc-flag" style={{ background: country.flag }} aria-hidden="true" />
-            ) : (
-              <Icon name="mapPin" size={20} />
-            )}
-            <span className="acc-search-field__body">
-              <span className="acc-search-field__label">
-                {t('landing.hero.country')} <span className="acc-required">*</span>
+          <form
+            className="acc-hero-search "
+            onSubmit={handleSubmit}
+            role="search"
+          >
+            <label className="acc-search-field" htmlFor="acc-search-keyword">
+              <Icon name="search" size={20} />
+              <span className="acc-search-field__body">
+                <span className="acc-search-field__label">{t('landing.hero.keyword')}</span>
+                <input
+                  id="acc-search-keyword"
+                  className="acc-search-field__input"
+                  placeholder={t('landing.hero.keywordPlaceholder')}
+                  value={keyword}
+                  onChange={(event) => setKeyword(event.target.value)}
+                />
               </span>
-              <select
-                id="acc-search-country"
-                className="acc-search-field__select"
-                value={country?.code ?? ''}
-                required
-                onChange={(event) => {
-                  const next = COUNTRIES.find((item) => item.code === event.target.value);
-                  onCountryChange(next ?? null);
-                }}
-              >
-                <option value="" disabled>
-                  {t('landing.hero.chooseCountry')}
-                </option>
-                {COUNTRIES.map((item) => (
-                  <option key={item.code} value={item.code}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </span>
-            <Icon name="chevronDown" size={16} />
-          </label>
+            </label>
 
-          <button type="submit" className="acc-search-submit" aria-label={t('landing.hero.searchAria')}>
-            <Icon name="search" size={24} />
-          </button>
-        </form>
-      </div>
-      
-      <div className="mt-6 hidden lg:block">
-        <PartnerBanners className="acc-hero__art" />
+            <label className="acc-search-field" htmlFor="acc-search-category">
+              <Icon name="layoutGrid" size={20} />
+              <span className="acc-search-field__body">
+                <span className="acc-search-field__label">{t('landing.hero.category')}</span>
+                <select
+                  id="acc-search-category"
+                  className="acc-search-field__select"
+                  value={category}
+                  onChange={(event) => setCategory(event.target.value)}
+                >
+                  <option value="">{t('landing.hero.allCategories')}</option>
+                  {categories.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.title}
+                    </option>
+                  ))}
+                </select>
+              </span>
+              <Icon name="chevronDown" size={16} />
+            </label>
+
+            <label className="acc-search-field" htmlFor="acc-search-country">
+              {country ? (
+                <span className="acc-flag" style={{ background: country.flag }} aria-hidden="true" />
+              ) : (
+                <Icon name="mapPin" size={20} />
+              )}
+              <span className="acc-search-field__body">
+                <span className="acc-search-field__label">
+                  {t('landing.hero.country')} <span className="acc-required">*</span>
+                </span>
+                <select
+                  id="acc-search-country"
+                  className="acc-search-field__select"
+                  value={country?.code ?? ''}
+                  required
+                  onChange={(event) => {
+                    const next = COUNTRIES.find((item) => item.code === event.target.value);
+                    onCountryChange(next ?? null);
+                  }}
+                >
+                  <option value="" disabled>
+                    {t('landing.hero.chooseCountry')}
+                  </option>
+                  {COUNTRIES.map((item) => (
+                    <option key={item.code} value={item.code}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </span>
+              <Icon name="chevronDown" size={16} />
+            </label>
+
+            <button type="submit" className="acc-search-submit" aria-label={t('landing.hero.searchAria')}>
+              <Icon name="search" size={24} />
+            </button>
+          </form>
+        </div>
+        
+        <div className="hidden lg:block w-[440px] h-[200px] flex-shrink-0 self-start -mt-3">
+          <PartnerBanners className="acc-hero__banner" />
+        </div>
       </div>
     </section>
   );
