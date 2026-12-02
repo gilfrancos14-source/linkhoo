@@ -140,5 +140,6 @@ export default function PartnerBanners({ className = '', market }: PartnerBanner
         ))}
       </div>
     </div>
+    </div>
   );
 }
