@@ -1,7 +1,7 @@
 import type { MarketCode } from '../config/markets';
 
 import { API_BASE, REQUEST_TIMEOUT_MS, parseJsonBody, clearApiCache, resolveMediaUrl } from './api';
-import type { VerificationDocument, RoomData } from './api';
+import type { VerificationDocument } from './api';
 
 // F4 : le jeton admin vit dans un cookie HttpOnly posé par le serveur ; il
 // n'est jamais accessible au JavaScript (aucun localStorage/sessionStorage de
@@ -148,13 +148,6 @@ export interface AdminTeamUpdatePayload {
   permissions?: AdminPermissionKey[];
   is_superadmin?: boolean;
 }
-
-/**
- * Création par l'administration : aucun gérant à sélectionner. Le backend
- * attribue la chambre au compte admin connecté (ou au délégué) et la marque
- * comme vérifiée/fiable.
- */
-export type AdminRoomCreatePayload = Omit<RoomData, 'id'>;
 
 export interface AdminStats {
   gerants: {
@@ -753,13 +746,6 @@ export const apiAdmin = {
   updateRoomPromoGroup: (roomId: string, data: { promo_group: string | null; promo_start?: string | null; promo_end?: string | null }) =>
     adminRequest<any>(`/admin/rooms/${roomId}/promo-group`, {
       method: 'PATCH',
-      body: JSON.stringify(data),
-    }),
-
-  /** Création d'une chambre par l'administration (cookie admin, pas de Clerk). */
-  createRoom: (data: AdminRoomCreatePayload) =>
-    adminRequest<RoomData>('/admin/rooms', {
-      method: 'POST',
       body: JSON.stringify(data),
     }),
 };

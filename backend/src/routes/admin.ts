@@ -1355,38 +1355,6 @@ router.patch('/notifications/:id/read', requireAdminAuth, async (req: Request, r
   }
 });
 
-// ── Chambres créées par l'administration (délégable à l'équipe) ──
-
-/**
- * Pas de sélecteur de gérant : la chambre appartient au compte admin qui la
- * publie (ou au délégué), identifié par le JWT. Elle est marquée comme
- * vérifiée/fiable d'office — les annonces et leurs auteurs sont de confiance.
- */
-router.post('/rooms', requireAdminAuth, requirePermission('chambres'), async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const parsed = roomCreateSchema.safeParse(req.body);
-    if (!parsed.success) {
-      return res.status(400).json({ error: 'Données de chambre invalides', details: parsed.error.flatten() });
-    }
-
-    const { data, error } = await supabaseAdmin
-      .from('rooms')
-      .insert({
-        ...parsed.data,
-        id: randomUUID(),
-        admin_owner_id: req.admin!.adminId,
-        is_admin_owned: true,
-      })
-      .select(ROOM_COLUMNS)
-      .single();
-    if (error) throw error;
-    if (data?.id) void enqueueTranslations('room', data.id, parsed.data);
-    res.status(201).json(data);
-  } catch (err) {
-    next(err);
-  }
-});
-
 // ── Promo Group ──
 
 router.patch('/rooms/:id/promo-group', requireAdminAuth, requirePermission('promotions'), async (req: Request, res: Response, next: NextFunction) => {

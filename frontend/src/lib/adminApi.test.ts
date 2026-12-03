@@ -549,19 +549,4 @@ describe('apiAdmin.uploadFile', () => {
     await expect(apiAdmin.uploadFile(file)).rejects.toThrow('Upload failed: réponse vide');
   });
 });
-
-describe('apiAdmin — création de chambre par l’administration', () => {
-  it('crée la chambre sans gérant et purge le cache public', async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse({ id: 'room-1' }));
-    const data = { title: 'Studio' } as Parameters<typeof apiAdmin.createRoom>[0];
-
-    await apiAdmin.createRoom(data);
-
-    const { url, init } = firstCall();
-    expect(url).toBe('/api/admin/rooms');
-    expect(init.method).toBe('POST');
-    expect(JSON.parse(String(init.body))).not.toHaveProperty('gerantId');
-    expect(clearCacheMock).toHaveBeenCalled();
-  });
-});
-
+
