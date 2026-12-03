@@ -503,7 +503,7 @@ router.get('/gerants', requireAdminAuth, requirePermission('gerants'), async (re
     const runQuery = (from: number, to: number) => {
       let query = supabaseAdmin
         .from('gerants')
-        .select('id, email, nom, prenom, phone, market, signup_country, signup_country_name, geo_status, geo_confidence, geo_reasons, is_verified, verified_at, verification_requested_at, verification_status, verification_rejection_reason, verification_submitted_at, verification_reviewed_at, is_premium, property_maps_url, property_lat, property_lng, payout_method, payout_phone, payout_provider, payout_bank_code, payout_bank_name, payout_account_number, payout_holder_name, payout_verified_at, created_at')
+        .select('id, email, nom, prenom, phone, market, is_principal, signup_country, signup_country_name, geo_status, geo_confidence, geo_reasons, is_verified, verified_at, verification_requested_at, verification_status, verification_rejection_reason, verification_submitted_at, verification_reviewed_at, is_premium, property_maps_url, property_lat, property_lng, payout_method, payout_phone, payout_provider, payout_bank_code, payout_bank_name, payout_account_number, payout_holder_name, payout_verified_at, created_at')
         .order('created_at', { ascending: false })
         // created_at n'est pas unique : sans second critère, deux pages
         // peuvent se chevaucher ou se sauter des lignes.
@@ -671,6 +671,50 @@ router.patch('/gerants/:id/revoke-verification', requireAdminAuth, requirePermis
         gerant_id: current.clerk_user_id,
       });
       void publishNotificationChanged('admin', 'gerant');
+    }
+
+    res.json(data);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Désigner (ou retirer) le gérant principal.
+ *
+ * Le principal est le seul compte autorisé à enregistrer des contacts
+ * partenaires (numéros privés) et à publier des appartements sur tous les
+ * marchés. Cette permission se désactive ici si besoin.
+ */
+router.patch('/gerants/:id/principal', requireAdminAuth, requirePermission('gerants'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsedParams = idParamsSchema.safeParse(req.params);
+    const parsedBody = z.object({ is_principal: z.boolean() }).strict().safeParse(req.body);
+    if (!parsedParams.success || !parsedBody.success) {
+      return res.status(400).json({ error: 'Données invalides' });
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from('gerants')
+      .update({
+        is_principal: parsedBody.data.is_principal,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', parsedParams.data.id)
+      .select(GERANT_COLUMNS)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return res.status(404).json({ error: 'Gérant introuvable' });
+
+    // Un seul gérant principal à la fois : si on en désigne un nouveau, tous les
+    // précédents sont retirés de cette fonction (sinon deux « gérants principaux »
+    // pourraient coexister et publier pour leurs propres partenaires).
+    if (parsedBody.data.is_principal) {
+      const { error: cascadeError } = await supabaseAdmin
+        .from('gerants')
+        .update({ is_principal: false })
+        .neq('id', parsedParams.data.id);
+      if (cascadeError) throw cascadeError;
     }
 
     res.json(data);

@@ -2,13 +2,13 @@ import { Fragment, useEffect, useRef, useState, type ChangeEvent, type ReactNode
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useMarket } from '../../contexts/MarketContext';
-import type { MarketCode } from '../../config/markets';
+import { marketByCode, MARKETS, type MarketCode } from '../../config/markets';
 import { EQUIPMENT_CATEGORIES, RESTAURATION_KEYS } from '../../data/equipments';
 import { useHomePath } from '../../hooks/useHomePath';
 import { createRoom, updateRoom, type Room } from '../../data/rooms';
 import { fetchCategoriesByMarket, type Category } from '../../data/categories';
 import { roomSubtitle } from '../../lib/roomDisplay';
-import { apiRooms, apiUpload } from '../../lib/api';
+import { apiGerants, apiPartners, apiRooms, apiUpload, type Partner } from '../../lib/api';
 import {
   containsPhoneNumber,
   isGoogleMapsLink,
@@ -64,7 +64,10 @@ export default function ChambreFormMaq3({
 }: ChambreFormMaq3Props) {
   const { market: contextMarket } = useMarket();
   const { t } = useTranslation();
-  const market = marketOverride ?? contextMarket;
+  // Le gérant principal peut choisir n'importe quel marché (les gérants
+  // classiques restent liés à leur marché, imposé par l'URL).
+  const [marketChoice, setMarketChoice] = useState<MarketCode | null>(null);
+  const market = marketOverride ?? marketChoice ?? contextMarket;
   const navigate = useNavigate();
   const homePath = useHomePath();
   const gerantPath = `${homePath}/gerant`;
@@ -83,6 +86,10 @@ export default function ChambreFormMaq3({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [saved, setSaved] = useState(false);
+  // Le partenaire est un contact privé réservé au gérant principal.
+  // En mode admin (`saveRoom`), on n'appelle pas les routes Clerk.
+  const [isPrincipal, setIsPrincipal] = useState(false);
+  const [partners, setPartners] = useState<Partner[]>([]);
 
   useEffect(() => {
     let alive = true;
@@ -101,6 +108,34 @@ export default function ChambreFormMaq3({
       alive = false;
     };
   }, [market]);
+
+  useEffect(() => {
+    if (saveRoom) return;
+    let alive = true;
+    apiGerants
+      .getMe()
+      .then((gerant) => {
+        if (alive) setIsPrincipal(Boolean(gerant.is_principal));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [saveRoom]);
+
+  useEffect(() => {
+    if (!isPrincipal) return;
+    let alive = true;
+    apiPartners
+      .list()
+      .then((items) => {
+        if (alive) setPartners(items);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [isPrincipal]);
 
   const categoryTitle =
     categories.find((category) => category.id === form.category)?.title ?? '';
@@ -195,6 +230,10 @@ export default function ChambreFormMaq3({
     if (form.mapsUrl.trim() && !isGoogleMapsLink(form.mapsUrl)) {
       next.mapsUrl = 'Entrez un lien Google Maps valide';
     }
+    if (form.partnerId === '__new__') {
+      if (!form.partnerNom.trim()) next.partnerNom = 'Le nom du partenaire est requis';
+      if (!form.partnerPhone.trim()) next.partnerPhone = 'Le numéro du partenaire est requis';
+    }
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -264,6 +303,18 @@ export default function ChambreFormMaq3({
         if (url && photo.label) imageLabels[url] = photo.label;
       });
 
+      // Le contact est créé seulement après les uploads : un échec de photo
+      // n'enregistre donc pas un partenaire orphelin.
+      let partnerId: string | null = form.partnerId || null;
+      if (form.partnerId === '__new__') {
+        const created = await apiPartners.create({
+          nom: form.partnerNom.trim(),
+          phone: form.partnerPhone.trim(),
+        });
+        partnerId = created.id;
+        setPartners((current) => [...current, created]);
+      }
+
       const payload: Omit<Room, 'id'> = {
         title: form.title,
         subtitle: roomSubtitle({
@@ -282,7 +333,9 @@ export default function ChambreFormMaq3({
         description: form.description,
         category: form.category,
         market,
-        pays: marketPays[market] || 'Bénin',
+        // Le principal peut publier dans tous les marchés : le pays doit
+        // suivre le marché choisi, et non la table historique CI/BJ.
+        pays: marketByCode(market)?.pays ?? marketPays[market] ?? 'Bénin',
         ville: form.ville,
         quartier: form.quartier,
         mapsUrl: form.mapsUrl.trim() || null,
@@ -291,6 +344,7 @@ export default function ChambreFormMaq3({
         disponible: true,
         dateDispo: '',
         conditions: form.conditions,
+        partnerId,
         isPopular: form.isPopular,
         equipments: form.equipments,
         restauration: form.restauration,
@@ -434,6 +488,31 @@ export default function ChambreFormMaq3({
             {extraFields && <div className="mt-6">{extraFields}</div>}
 
             <div className="mt-6 grid gap-5 md:grid-cols-2">
+              {isPrincipal && !marketOverride && (
+                <div className="md:col-span-2">
+                  <label htmlFor="maq3-market" className="lbl">
+                    Marché de publication
+                  </label>
+                  <div className="field">
+                    <select
+                      id="maq3-market"
+                      value={market}
+                      onChange={(event) => setMarketChoice(event.target.value as MarketCode)}
+                    >
+                      {MARKETS.map((item) => (
+                        <option key={item.code} value={item.code}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </select>
+                    <Icon id="down" />
+                  </div>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    En tant que gérant principal, vous n'êtes pas limité à votre marché.
+                  </p>
+                </div>
+              )}
+
               <div>
                 <label htmlFor="maq3-category" className="lbl">
                   Catégorie <span className="text-red-500">*</span>
@@ -543,6 +622,78 @@ export default function ChambreFormMaq3({
               </div>
               {errors.description && <p className="err">{errors.description}</p>}
             </div>
+
+            {isPrincipal && (
+              <div className="mt-5 rounded-xl border border-sky-100 bg-sky-50/60 p-4">
+                <p className="font-semibold text-dash-brand-dark">
+                  Logement pour un partenaire
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Enregistrez le contact du propriétaire. Son numéro reste privé : il ne
+                  sera affiché ni sur l'annonce ni aux clients.
+                </p>
+
+                <div className="mt-3 grid gap-4 md:grid-cols-2">
+                  <div className="md:col-span-2">
+                    <label htmlFor="maq3-partner" className="lbl">
+                      Partenaire
+                    </label>
+                    <div className="field">
+                      <select
+                        id="maq3-partner"
+                        value={form.partnerId}
+                        onChange={(event) => update('partnerId', event.target.value)}
+                      >
+                        <option value="">Aucun (je publie pour moi-même)</option>
+                        {partners.map((partner) => (
+                          <option key={partner.id} value={partner.id}>
+                            {partner.nom}
+                            {partner.prenom ? ` ${partner.prenom}` : ''}
+                          </option>
+                        ))}
+                        <option value="__new__">+ Nouveau partenaire</option>
+                      </select>
+                      <Icon id="down" />
+                    </div>
+                  </div>
+
+                  {form.partnerId === '__new__' && (
+                    <>
+                      <div>
+                        <label htmlFor="maq3-partner-nom" className="lbl">
+                          Nom du partenaire <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          id="maq3-partner-nom"
+                          className={`input ${errors.partnerNom ? 'is-invalid' : ''}`}
+                          placeholder="Ex : Diallo"
+                          value={form.partnerNom}
+                          onChange={(event) => update('partnerNom', event.target.value)}
+                        />
+                        {errors.partnerNom && <p className="err">{errors.partnerNom}</p>}
+                      </div>
+                      <div>
+                        <label htmlFor="maq3-partner-phone" className="lbl">
+                          Numéro du partenaire <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          id="maq3-partner-phone"
+                          type="tel"
+                          className={`input ${errors.partnerPhone ? 'is-invalid' : ''}`}
+                          placeholder="+225 07 00 00 00 00"
+                          value={form.partnerPhone}
+                          onChange={(event) => update('partnerPhone', event.target.value)}
+                        />
+                        {errors.partnerPhone && <p className="err">{errors.partnerPhone}</p>}
+                        <p className="mt-1 text-[11px] text-slate-500">
+                          Visible uniquement dans votre espace gérant.
+                        </p>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
 
             <div className="mt-5 flex items-start gap-3 rounded-xl border border-orange-100 bg-orange-50 px-4 py-3 text-xs text-dash-brand-dark">
               <Icon id="bulb" className="i mt-0.5 h-5 w-5 shrink-0" />

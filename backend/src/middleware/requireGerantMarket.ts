@@ -5,7 +5,7 @@ export async function requireGerantMarket(
   req: Request,
   res: Response,
   opts: { requireVerified?: boolean } = {},
-): Promise<{ market: string; userId: string } | null> {
+): Promise<{ market: string; userId: string; isPrincipal: boolean } | null> {
   const requireVerified = opts.requireVerified !== false;
   const authUserId = req.auth?.userId;
   if (!authUserId) {
@@ -14,7 +14,7 @@ export async function requireGerantMarket(
   }
   const { data: gerant, error } = await supabaseAdmin
     .from('gerants')
-    .select('market, is_verified')
+    .select('market, is_verified, is_principal')
     .eq('clerk_user_id', authUserId)
     .maybeSingle();
   if (error) {
@@ -26,5 +26,5 @@ export async function requireGerantMarket(
     res.status(403).json({ error: 'Seuls les gérants vérifiés peuvent effectuer cette action' });
     return null;
   }
-  return { market: gerant.market, userId: authUserId };
+  return { market: gerant.market, userId: authUserId, isPrincipal: Boolean(gerant.is_principal) };
 }

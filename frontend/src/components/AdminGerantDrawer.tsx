@@ -61,6 +61,19 @@ export default function AdminGerantDrawer({ gerant, onClose, onUpdated }: AdminG
     }
   };
 
+  const handleTogglePrincipal = async () => {
+    setActionLoading('principal');
+    setError('');
+    try {
+      const updated = await apiAdmin.setGerantPrincipal(gerant.id, !gerant.is_principal);
+      onUpdated(updated);
+    } catch (err: any) {
+      setError(err.message || 'Erreur lors de la modification');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   const handleStartReview = async () => {
     setActionLoading('start-review');
     try {
@@ -168,6 +181,7 @@ export default function AdminGerantDrawer({ gerant, onClose, onUpdated }: AdminG
               <span className={`admin-badge ${gerant.is_verified ? 'admin-badge--success' : gerant.verification_status === 'pending' ? 'admin-badge--warning' : gerant.verification_status === 'under_review' ? 'admin-badge--info' : 'admin-badge--danger'}`}>
                 {gerant.is_verified ? 'Vérifié' : gerant.verification_status === 'pending' ? 'En attente' : gerant.verification_status === 'under_review' ? 'En révision' : gerant.verification_status === 'rejected' ? 'Rejeté' : 'Non vérifié'}
               </span>
+              {gerant.is_principal && <span className="admin-badge admin-badge--info">Gérant principal</span>}
             </div>
           </div>
           <button onClick={handleClose} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px', color: 'var(--admin-ink-soft)', flexShrink: 0 }}>
@@ -198,6 +212,31 @@ export default function AdminGerantDrawer({ gerant, onClose, onUpdated }: AdminG
               <dt style={{ color: 'var(--admin-ink-soft)' }}>Adresse</dt>
               <dd style={{ margin: 0 }}>{gerant.address || '—'}</dd>
             </dl>
+          </div>
+
+          <div style={{ border: '1px solid var(--admin-line)', borderRadius: '10px', padding: '16px', marginBottom: '16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 600 }}>Gérant principal</h3>
+                <p style={{ margin: '6px 0 0', fontSize: '12px', color: 'var(--admin-ink-soft)' }}>
+                  Seul le gérant principal peut publier des logements pour des partenaires
+                  (numéros privés) et sur tous les marchés.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleTogglePrincipal}
+                disabled={actionLoading === 'principal'}
+                className="admin-btn admin-btn--secondary"
+                style={{ flexShrink: 0 }}
+              >
+                {actionLoading === 'principal'
+                  ? '…'
+                  : gerant.is_principal
+                    ? 'Retirer le rôle'
+                    : 'Désigner principal'}
+              </button>
+            </div>
           </div>
 
           <div style={{ border: '1px solid var(--admin-line)', borderRadius: '10px', padding: '16px', marginBottom: '16px' }}>

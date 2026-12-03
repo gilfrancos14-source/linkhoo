@@ -34,6 +34,8 @@ export interface Room {
   promoMinNights?: number | null;
   promoMaxNights?: number | null;
   gerantId?: string;
+  /** Contact partenaire (gérant principal) — identifiant privé, jamais le numéro. */
+  partnerId?: string | null;
   gerant?: GerantInfo;
   /** Gérant premium : la carte affiche le badge « Premium ». */
   gerantPremium?: boolean;
@@ -87,6 +89,8 @@ export function mapRoom(d: RoomData): Room {
     promoMinNights: d.promo_min_nights ?? null,
     promoMaxNights: d.promo_max_nights ?? null,
     gerantId: d.gerant_id,
+    // Seule la route « mes chambres » renvoie cette colonne privée.
+    ...(d.partner_id !== undefined ? { partnerId: d.partner_id } : {}),
     gerant: d.gerant,
     gerantPremium: d.gerant_premium,
     gerantVerified: d.gerant_verified ?? false,
@@ -205,6 +209,7 @@ export function toRoomDataPayload(data: Omit<Room, 'id'>): Omit<RoomData, 'id'> 
     disponible: data.disponible,
     date_dispo: data.dateDispo,
     conditions: data.conditions,
+    partner_id: data.partnerId ?? null,
     is_popular: data.isPopular ?? false,
     promo_group: data.promoGroup ?? null,
     promo_start: data.promoStart ?? null,
@@ -246,6 +251,7 @@ export async function updateRoom(id: string, updates: Partial<Room>): Promise<vo
   if (updates.disponible !== undefined) payload.disponible = updates.disponible;
   if (updates.dateDispo !== undefined) payload.date_dispo = updates.dateDispo;
   if (updates.conditions !== undefined) payload.conditions = updates.conditions;
+  if (updates.partnerId !== undefined) payload.partner_id = updates.partnerId;
   if (updates.isPopular !== undefined) payload.is_popular = updates.isPopular;
   if (updates.promoGroup !== undefined) payload.promo_group = updates.promoGroup;
   if (updates.promoStart !== undefined) payload.promo_start = updates.promoStart;

@@ -8,7 +8,7 @@
 // ligne à partir du type littéral de la chaîne.
 
 export const GERANT_COLUMNS =
-  'id, clerk_user_id, email, nom, prenom, phone, address, date_of_birth, nationality, market, is_verified, verified_at, verification_requested_at, verification_status, verification_rejection_reason, verification_submitted_at, verification_reviewed_at, property_maps_url, property_lat, property_lng, is_premium, premium_expires_at, created_at';
+  'id, clerk_user_id, email, nom, prenom, phone, address, date_of_birth, nationality, market, is_principal, is_verified, verified_at, verification_requested_at, verification_status, verification_rejection_reason, verification_submitted_at, verification_reviewed_at, property_maps_url, property_lat, property_lng, is_premium, premium_expires_at, created_at';
 
 // `file_url` est volontairement exclue : elle est toujours signée à la lecture
 // et n'est plus persistée (voir migrations 0023 et routes/gerants.ts).

@@ -80,6 +80,9 @@ export default function GerantSidebar({ className = '' }: { className?: string }
           <div className="pl-3">
             <NavLink to={chambresPath} end className={subClass}><Icon id="list" />Toutes les chambres</NavLink>
             <NavLink to={`${chambresPath}/ajouter`} className={subClass}><Icon id="plus" />Ajouter une chambre</NavLink>
+            {chrome.gerant?.is_principal && (
+              <NavLink to={`${gerantPath}/partenaires`} className={subClass}><Icon id="user" />Partenaires</NavLink>
+            )}
           </div>
         </div>
 

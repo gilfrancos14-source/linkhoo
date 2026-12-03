@@ -86,6 +86,14 @@ export default function AdminGerantsPage() {
 
     return (
       <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+        {/* Toujours accessible : c'est par là qu'on désigne le gérant principal,
+            même pour un compte sans documents ni moyen de reversement. */}
+        <button
+          className="admin-btn admin-btn--sm"
+          onClick={() => setSelectedGerant(gerant)}
+        >
+          Détails
+        </button>
         {hasDocuments && (
           <button
             className="admin-btn admin-btn--sm"

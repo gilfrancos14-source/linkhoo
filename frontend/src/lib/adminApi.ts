@@ -214,6 +214,8 @@ export interface AdminGerant {
   date_of_birth: string | null;
   nationality: string | null;
   market: MarketCode;
+  /** Gérant principal : publie pour des partenaires sur tous les marchés. */
+  is_principal?: boolean;
   is_verified: boolean;
   verified_at: string | null;
   verification_requested_at: string | null;
@@ -558,6 +560,13 @@ export const apiAdmin = {
 
   revokeGerantVerification: (id: string) =>
     adminRequest<AdminGerant>(`/admin/gerants/${id}/revoke-verification`, { method: 'PATCH' }),
+
+  /** Désigne (ou retire) le gérant principal. */
+  setGerantPrincipal: (id: string, isPrincipal: boolean) =>
+    adminRequest<AdminGerant>(`/admin/gerants/${id}/principal`, {
+      method: 'PATCH',
+      body: JSON.stringify({ is_principal: isPrincipal }),
+    }),
 
   /** Valide (ou révoque) les coordonnées de reversement d'un gérant. */
   setPayoutVerification: (id: string, verified: boolean) =>

@@ -134,6 +134,7 @@ function renderLayout(entry = '/ci/gerant/reservations') {
             <Route path="profil" element={<p>Contenu profil</p>} />
             <Route path="premium" element={<p>Contenu premium</p>} />
             <Route path="reservations" element={<p>Contenu réservations</p>} />
+            <Route path="partenaires" element={<p>Contenu partenaires</p>} />
           </Route>
           <Route path="/:market/login" element={<p>Page de connexion</p>} />
         </Routes>
@@ -374,6 +375,12 @@ describe('menu mobile', () => {
     expect(root(container)).not.toHaveClass('mobile-open');
     expect(screen.getByTestId('location')).toHaveTextContent('/ci/gerant/chambres');
     expect(screen.getByText('Contenu chambres')).toBeInTheDocument();
+  });
+
+  it('masque le chrome admin sur la page Partenaires (sidebar et topbar propres à la page)', () => {
+    const { container } = renderLayout('/ci/gerant/partenaires');
+    expect(root(container)).toHaveClass('admin--blank');
+    expect(screen.getByText('Contenu partenaires')).toBeInTheDocument();
   });
 });
 

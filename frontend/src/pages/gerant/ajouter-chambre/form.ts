@@ -32,6 +32,15 @@ export interface FormData {
   priceNum: number;
   priceUnit: '/ mois' | '/ nuit';
   conditions: string;
+  /**
+   * Partenaire du logement (gérant principal uniquement).
+   * '' = aucun, '__new__' = créer un contact, sinon id d'un contact existant.
+   */
+  partnerId: string;
+  /** Nom du nouveau contact quand `partnerId === '__new__'`. */
+  partnerNom: string;
+  /** Numéro privé du nouveau contact — jamais affiché publiquement. */
+  partnerPhone: string;
   chambres: number;
   douches: number;
   category: string;
@@ -57,6 +66,9 @@ export const emptyForm: FormData = {
   priceNum: 0,
   priceUnit: '/ mois',
   conditions: '',
+  partnerId: '',
+  partnerNom: '',
+  partnerPhone: '',
   chambres: 1,
   douches: 1,
   category: '',
@@ -93,6 +105,11 @@ export function formFromRoom(room: Room): FormData {
     priceNum: room.priceNum,
     priceUnit: room.priceUnit === '/ nuit' ? '/ nuit' : '/ mois',
     conditions: room.conditions,
+    // Un partenaire existant est présélectionné ; son numéro n'est jamais
+    // recopié dans le formulaire (il reste chez le gérant principal).
+    partnerId: room.partnerId ?? '',
+    partnerNom: '',
+    partnerPhone: '',
     chambres: room.chambres,
     douches: room.douches,
     category: room.category,

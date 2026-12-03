@@ -42,6 +42,12 @@ const roomFields = {
   capacity: optionalTextSafe(100),
   category: withoutPhoneNumber(z.string().trim().min(1).max(200)),
   market: marketSchema,
+  /**
+   * Contact partenaire (gérant principal uniquement). Référence privée : le
+   * numéro n'est jamais lu depuis cette table dans une réponse publique ; la
+   * route vérifie que le partenaire appartient au gérant principal appelant.
+   */
+  partner_id: z.string().uuid().nullable().optional(),
   pays: withoutPhoneNumber(z.string().trim().min(1).max(100)),
   ville: withoutPhoneNumber(z.string().trim().min(1).max(150)),
   quartier: withoutPhoneNumber(z.string().trim().min(1).max(200)),

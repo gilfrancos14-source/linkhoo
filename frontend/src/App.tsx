@@ -55,6 +55,7 @@ const OAuthCallback = lazy(() => import('./pages/gerant/OAuthCallback'));
 const CalendrierMaq5 = lazy(() => import('./pages/gerant/CalendrierMaq5'));
 const BoiteReceptionMaq6 = lazy(() => import('./pages/gerant/BoiteReceptionMaq6'));
 const ReversementsPage = lazy(() => import('./pages/gerant/ReversementsPage'));
+const PartenairesPage = lazy(() => import('./pages/gerant/PartenairesPage'));
 
 const SuperAdminLayout = lazy(() => import('./pages/admin/SuperAdminLayout'));
 const AdminLogin = lazy(() => import('./pages/admin/AdminLogin'));
@@ -227,6 +228,7 @@ function MarketContent() {
           <Route path="reservations/demandes" element={<DemandesReservationMaq4 />} />
           <Route path="reservations/calendrier" element={<CalendrierMaq5 />} />
           <Route path="reversements" element={<ReversementsPage />} />
+          <Route path="partenaires" element={<PartenairesPage />} />
           <Route path="premium" element={<PremiumPage />} />
           <Route path="premium/success" element={<PremiumSuccessPage />} />
           <Route path="verification" element={<VerificationPage />} />

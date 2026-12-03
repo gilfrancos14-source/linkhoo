@@ -104,20 +104,20 @@ describe('requireGerantMarket — refus (403)', () => {
 });
 
 describe('requireGerantMarket — succès', () => {
-  it('200 : renvoie market et userId pour un gérant vérifié', async () => {
-    gerants = fakeChain({ data: { market: 'CI', is_verified: true }, error: null });
+  it('200 : renvoie market, userId et isPrincipal pour un gérant vérifié', async () => {
+    gerants = fakeChain({ data: { market: 'CI', is_verified: true, is_principal: true }, error: null });
     useSupabaseTables(supabaseAdmin.from, { gerants });
     const res = await asGerant('user_1');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ market: 'CI', userId: 'user_1' });
+    expect(res.body).toEqual({ market: 'CI', userId: 'user_1', isPrincipal: true });
   });
 
-  it('200 : renvoie le marché BJ', async () => {
+  it('200 : renvoie le marché BJ et isPrincipal false par défaut', async () => {
     gerants = fakeChain({ data: { market: 'BJ', is_verified: true }, error: null });
     useSupabaseTables(supabaseAdmin.from, { gerants });
     const res = await asGerant('user_2');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ market: 'BJ', userId: 'user_2' });
+    expect(res.body).toEqual({ market: 'BJ', userId: 'user_2', isPrincipal: false });
   });
 
   it('200 avec requireVerified: false pour un gérant non vérifié', async () => {
@@ -127,7 +127,7 @@ describe('requireGerantMarket — succès', () => {
       .post('/api/gerant-market/any')
       .set('x-user-id', 'user_1');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ market: 'CI', userId: 'user_1' });
+    expect(res.body).toEqual({ market: 'CI', userId: 'user_1', isPrincipal: false });
   });
 
   it('requête la table gerants sur clerk_user_id avec les colonnes attendues', async () => {
@@ -135,7 +135,7 @@ describe('requireGerantMarket — succès', () => {
     useSupabaseTables(supabaseAdmin.from, { gerants });
     await asGerant('user_1');
     expect(supabaseAdmin.from).toHaveBeenCalledWith('gerants');
-    expect(gerants.select).toHaveBeenCalledWith('market, is_verified');
+    expect(gerants.select).toHaveBeenCalledWith('market, is_verified, is_principal');
     expect(gerants.eq).toHaveBeenCalledWith('clerk_user_id', 'user_1');
     expect(gerants.maybeSingle).toHaveBeenCalledTimes(1);
   });

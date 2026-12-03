@@ -23,6 +23,7 @@ import { normalizeCity } from '../utils/city';
 import { isPremiumActive } from '../utils/premium';
 import { interleaveRooms, rankWindowRows } from '../utils/rankRooms';
 import { ROOM_COLUMNS } from '../utils/selects';
+import { resolveManagedPartnerId } from '../utils/partnerAccess';
 import { MARKETS } from '../config/markets';
 
 const router = Router();
@@ -473,7 +474,9 @@ router.get('/mine', requireClerkAuth, async (req: Request, res: Response, next: 
 
     const { data, error } = await supabaseAdmin
       .from('rooms')
-      .select(ROOM_COLUMNS)
+      // `partner_id` reste hors de ROOM_COLUMNS : cette colonne privée n'est
+      // renvoyée que dans « mes chambres », jamais sur les routes publiques.
+      .select(`${ROOM_COLUMNS}, partner_id`)
       .eq('gerant_id', authUserId)
       .order('created_at', { ascending: false });
     if (error) throw error;
@@ -610,8 +613,21 @@ router.post('/', requireClerkAuth, async (req: Request, res: Response, next: Nex
     const gerantInfo = await requireGerantMarket(req, res, { requireVerified: false });
     if (!gerantInfo) return;
 
-    if (parsedBody.data.market !== gerantInfo.market) {
+    // Le gérant principal n'est pas limité à son marché : il publie pour des
+    // partenaires situés ailleurs. Les gérants classiques gardent la règle.
+    if (!gerantInfo.isPrincipal && parsedBody.data.market !== gerantInfo.market) {
       return res.status(403).json({ error: 'Vous ne pouvez créer des chambres que dans votre marché' });
+    }
+
+    // Le contact partenaire est une donnée privée : on ne fait jamais confiance
+    // au `partner_id` du client, on vérifie qu'il appartient au principal.
+    const requestedPartnerId = parsedBody.data.partner_id;
+    if (requestedPartnerId && !gerantInfo.isPrincipal) {
+      return res.status(403).json({ error: 'Seul un gérant principal peut publier pour un partenaire' });
+    }
+    const partnerId = await resolveManagedPartnerId(requestedPartnerId, gerantInfo.userId);
+    if (partnerId === undefined) {
+      return res.status(403).json({ error: 'Partenaire introuvable' });
     }
 
     // CORRECTIF : on strip explicitement `id` et `gerant_id` du body client.
@@ -621,12 +637,18 @@ router.post('/', requireClerkAuth, async (req: Request, res: Response, next: Nex
     const {
       id: _ignoredId,
       gerant_id: _ignoredGerantId,
+      partner_id: _ignoredPartnerId,
       ...payload
     } = parsedBody.data as Record<string, unknown>;
 
     const { data, error } = await supabaseAdmin
       .from('rooms')
-      .insert({ ...payload, id: randomUUID(), gerant_id: gerantInfo.userId })
+      .insert({
+        ...payload,
+        id: randomUUID(),
+        gerant_id: gerantInfo.userId,
+        partner_id: partnerId,
+      })
       .select(ROOM_COLUMNS)
       .single();
     if (error) throw error;
@@ -667,8 +689,25 @@ router.put('/:id', requireClerkAuth, async (req: Request, res: Response, next: N
       id: _ignoredId,
       gerant_id: _ignoredGerantId,
       market: _ignoredMarket,
+      partner_id: requestedPartnerId,
       ...patch
     } = parsedBody.data as Record<string, unknown>;
+
+    // Changement de partenaire : même contrôle qu'à la création. Seul le
+    // gérant principal peut modifier cette relation privée.
+    if (requestedPartnerId !== undefined && !gerantInfo.isPrincipal) {
+      return res.status(403).json({ error: 'Seul un gérant principal peut modifier le partenaire' });
+    }
+    if (requestedPartnerId !== undefined) {
+      const resolvedPartnerId = await resolveManagedPartnerId(
+        requestedPartnerId as string | null,
+        gerantInfo.userId,
+      );
+      if (resolvedPartnerId === undefined) {
+        return res.status(403).json({ error: 'Partenaire introuvable' });
+      }
+      patch.partner_id = resolvedPartnerId;
+    }
     if (Object.keys(patch).length === 0) {
       return res.status(400).json({ error: 'Données de chambre invalides' });
     }

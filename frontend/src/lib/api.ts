@@ -287,6 +287,11 @@ export interface RoomData {
   date_dispo: string;
   conditions: string;
   gerant_id?: string;
+  /**
+   * Contact partenaire rattaché à l'annonce. Présent uniquement sur `/rooms/mine`
+   * (espace du gérant principal) ; le numéro n'est jamais exposé ici.
+   */
+  partner_id?: string | null;
   gerant?: GerantInfo;
   /** Position boostée par l'abonnement du gérant (quota 1 sur 3 en recherche). */
   gerant_premium?: boolean;
@@ -845,6 +850,8 @@ export interface GerantData {
   date_of_birth?: string | null;
   nationality?: string | null;
   market: MarketCode;
+  /** Gérant principal : peut publier pour des partenaires sur tous les marchés. */
+  is_principal?: boolean;
   is_verified: boolean;
   verified_at: string | null;
   verification_requested_at: string | null;
@@ -932,6 +939,33 @@ export const apiGerants = {
     }),
   getVerificationStatus: (id: string) =>
     request<VerificationStatusResponse>(`/gerants/${id}/verification-status`),
+};
+
+// ── Contacts partenaires (gérant principal uniquement) ──
+/**
+ * Un partenaire n'est pas un compte utilisateur : c'est un simple contact
+ * enregistré par le gérant principal lors de la publication d'un logement.
+ * `phone` est une donnée privée : ne jamais l'afficher hors de l'espace gérant.
+ */
+export interface Partner {
+  id: string;
+  manager_id: string;
+  nom: string;
+  prenom: string | null;
+  phone: string;
+  email: string | null;
+  created_at: string;
+  updated_at?: string;
+}
+
+export const apiPartners = {
+  list: () => request<Partner[]>('/partners'),
+  create: (data: { nom: string; prenom?: string; phone: string; email?: string }) =>
+    request<Partner>('/partners', { method: 'POST', body: JSON.stringify(data) }),
+  get: (id: string) => request<Partner>(`/partners/${id}`),
+  update: (id: string, data: Partial<Pick<Partner, 'nom' | 'prenom' | 'phone' | 'email'>>) =>
+    request<Partner>(`/partners/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  delete: (id: string) => request<void>(`/partners/${id}`, { method: 'DELETE' }),
 };
 
 // ── Reversements (phase 4) ──

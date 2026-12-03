@@ -272,6 +272,38 @@ html:has(.gerant-maq2)::before {
   background: #f8fafc;
 }
 
+/* Action principale (ajouter / enregistrer). Le reset ci-dessus force
+   `background: transparent` sur les <button> : cette classe dédiée garantit
+   un fond plein et un texte blanc lisible, quel que soit l'ordre des couches. */
+.gerant-maq2 .btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  border-radius: 0.5rem;
+  background: #c2410c !important;
+  padding: 0.75rem 1.5rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+  color: #fff !important;
+  box-shadow: 0 10px 15px -3px rgba(249, 115, 22, 0.35);
+  transition: background-color 0.15s ease;
+}
+
+.gerant-maq2 .btn-primary:hover {
+  background: #9a3412 !important;
+}
+
+.gerant-maq2 .btn-primary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.gerant-maq2 .btn-primary svg {
+  color: #fff;
+}
+
 .gerant-maq2 .tg {
   display: flex;
   cursor: pointer;
