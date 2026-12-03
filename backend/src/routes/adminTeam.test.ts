@@ -69,13 +69,13 @@ beforeEach(() => {
 });
 
 describe('GET /api/admin/admins/permissions', () => {
-  it('200 : renvoie le catalogue des 9 permissions (accessible à tout admin connecté)', async () => {
+  it('200 : renvoie le catalogue des 8 permissions (accessible à tout admin connecté)', async () => {
     stubLimitedAdmin([]);
 
     const res = await request(app).get('/api/admin/admins/permissions').set(LIMIT_AUTH);
 
     expect(res.status).toBe(200);
-    expect(res.body).toHaveLength(9);
+    expect(res.body).toHaveLength(8);
     expect(res.body.map((p: { key: string }) => p.key)).toEqual([
       'gerants',
       'reservations',
@@ -84,7 +84,6 @@ describe('GET /api/admin/admins/permissions', () => {
       'destinations',
       'escapades',
       'promotions',
-      'chambres',
       'stats',
     ]);
     expect(res.body[0]).toMatchObject({ label: expect.any(String), description: expect.any(String) });

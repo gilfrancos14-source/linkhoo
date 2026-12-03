@@ -102,7 +102,6 @@ export type AdminPermissionKey =
   | 'destinations'
   | 'escapades'
   | 'promotions'
-  | 'chambres'
   | 'stats';
 
 export interface AdminData {
