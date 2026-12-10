@@ -28,7 +28,7 @@ router.post('/register-step-1',
       
       // Check if email already exists
       const existingUser = await pool.query(
-        'SELECT id FROM clients WHERE email = $1 UNION SELECT id FROM drivers WHERE email = $1',
+        'SELECT id::text FROM clients WHERE email = $1 UNION SELECT id::text FROM drivers WHERE email = $1',
         [email]
       );
       
