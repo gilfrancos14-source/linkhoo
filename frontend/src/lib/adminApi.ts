@@ -96,6 +96,7 @@ async function adminRequest<T>(path: string, options?: RequestInit): Promise<T> 
 
 export type AdminPermissionKey =
   | 'gerants'
+  | 'drivers'
   | 'reservations'
   | 'bannieres'
   | 'evenements'
@@ -194,6 +195,63 @@ export interface TranslationCorrection {
   locale: 'en' | 'es';
   field: string;
   value: string;
+}
+
+// ── Chauffeurs : file de vérification admin (module taxi) ──
+
+/** Cycle de vie d'un compte chauffeur tel que stocké par le backend. */
+export type AdminDriverStatus =
+  | 'pending_verification'
+  | 'verified'
+  | 'suspended'
+  | 'active';
+
+/** Types de documents exigés pour la vérification chauffeur. */
+export type AdminDriverDocType = 'face_photo' | 'driver_license';
+
+export interface AdminDriver {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone_number: string;
+  address: string;
+  status: AdminDriverStatus;
+  current_step: string;
+  balance?: number;
+  is_available: boolean;
+  is_online: boolean;
+  last_location: string | null;
+  created_at: string;
+  updated_at: string;
+  /** Compteurs de documents de vérification (LEFT JOIN : 0 si aucun). */
+  total_documents: number;
+  approved_documents: number | null;
+  rejected_documents: number | null;
+}
+
+export interface AdminDriverDocument {
+  id: string;
+  driver_id: string;
+  type: AdminDriverDocType;
+  file_path: string;
+  status: 'pending' | 'approved' | 'rejected';
+  rejection_reason: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+  /** URL signée générée par le backend (GET /api/admin/drivers/:id/documents). */
+  signedUrl: string | null;
+}
+
+export interface AdminDriverDocumentsResponse {
+  driver: AdminDriver;
+  documents: AdminDriverDocument[];
+}
+
+export interface AdminDriverActionResponse {
+  message: string;
+  driver: AdminDriver;
 }
 
 export interface AdminGerant {
@@ -540,6 +598,56 @@ export const apiAdmin = {
     adminRequest<{ message: string }>('/admin/change-password', {
       method: 'POST',
       body: JSON.stringify({ currentPassword, newPassword }),
+    }),
+
+  // ── Chauffeurs : vérification admin (module taxi) ──
+
+  /** File d'attente des chauffeurs dont la vérification est en attente. */
+  getPendingDrivers: () =>
+    adminRequest<AdminDriver[]>('/admin/drivers/pending'),
+
+  /** Documents de vérification d'un chauffeur (URLs signées incluses). */
+  getDriverDocuments: (driverId: string) =>
+    adminRequest<AdminDriverDocumentsResponse>(`/admin/drivers/${driverId}/documents`),
+
+  /** Arbitrage individuel d'un document chauffeur (face_photo / driver_license). */
+  reviewDriverDocument: (
+    driverId: string,
+    docId: string,
+    status: 'approved' | 'rejected',
+    rejectionReason?: string,
+  ) =>
+    adminRequest<AdminDriverDocument>(`/admin/drivers/${driverId}/documents/${docId}/review`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, rejection_reason: rejectionReason }),
+    }),
+
+  /** Valide le chauffeur (Tous les documents doivent être approuvés). */
+  approveDriver: (driverId: string) =>
+    adminRequest<AdminDriverActionResponse>(`/admin/drivers/${driverId}/approve`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'approved' }),
+    }),
+
+  /** Rejette la vérification du chauffeur (motif obligatoire). */
+  rejectDriver: (driverId: string, rejectionReason: string) =>
+    adminRequest<AdminDriverActionResponse>(`/admin/drivers/${driverId}/reject`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'rejected', rejectionReason }),
+    }),
+
+  /** Suspend un chauffeur vérifié (temporairement indisponible). */
+  suspendDriver: (driverId: string) =>
+    adminRequest<AdminDriverActionResponse>(`/admin/drivers/${driverId}/suspend`, {
+      method: 'PATCH',
+      body: JSON.stringify({}),
+    }),
+
+  /** Réactive un chauffeur suspendu. */
+  reactivateDriver: (driverId: string) =>
+    adminRequest<AdminDriverActionResponse>(`/admin/drivers/${driverId}/reactivate`, {
+      method: 'PATCH',
+      body: JSON.stringify({}),
     }),
 
   getGerants: (params?: { market?: string; verification_status?: string }) => {

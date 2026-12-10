@@ -1,0 +1,4 @@
+ALTER TABLE drivers
+  ADD COLUMN IF NOT EXISTS device_token TEXT;
+ALTER TABLE clients
+  ADD COLUMN IF NOT EXISTS device_token TEXT;

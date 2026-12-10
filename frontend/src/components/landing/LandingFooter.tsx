@@ -23,8 +23,8 @@ export default function LandingFooter() {
   const { t, i18n } = useTranslation();
   const homePath = useHomePath();
   const { pathname } = useLocation();
-  // Sur la landing racine, l'accueil est '/' ; sur un marché, c'est /ci, /bj…
-  const brandPath = isRootPath(pathname) ? '/' : homePath;
+  // Le logo renvoie toujours vers la landing principale.
+  const brandPath = '/';
   // Liens de compte : marché de l'URL si on est sur /bj, /sn…, sinon pays
   // détecté du visiteur sur l'accueil (au lieu du /ci en dur).
   const hostHomePath = `/${useHostMarket().toLowerCase()}`;

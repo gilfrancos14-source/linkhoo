@@ -4,6 +4,21 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { fakeChain } from './testHelpers/supertestApp';
+vi.mock('ws', () => {
+  class FakeWebSocketServer {
+    on = vi.fn();
+    close = vi.fn();
+  }
+  const FakeWebSocket = { CONNECTING: 0, OPEN: 1 };
+  return {
+    WebSocketServer: FakeWebSocketServer,
+    Server: FakeWebSocketServer,
+    WebSocket: FakeWebSocket,
+    default: { WebSocketServer: FakeWebSocketServer, WebSocket: FakeWebSocket },
+  };
+});
+
+
 
 interface SupabaseMockState {
   supabasePublic: { from: Mock };

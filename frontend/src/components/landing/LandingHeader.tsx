@@ -191,10 +191,6 @@ export default function LandingHeader({
                       </Link>
                     ),
                   )}
-                  <div className="acc-user-menu__langue">
-                    <span>{t('landing.language.label')}</span>
-                    <LanguageSwitcher compact />
-                  </div>
 
                   {hostLink && (
                     <Link

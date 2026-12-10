@@ -62,7 +62,7 @@ export default function MarketHeader() {
       <LandingHeader
         items={MAQUETTE_NAV_ITEMS}
         onItemClick={onItemClick}
-        brandTo={homePath}
+        brandTo="/"
         showActions={false}
         showMenu
         hostLink={`${homePath}/inscription/gerant`}

@@ -195,15 +195,15 @@ describe('RoomDetailMaq7 — première section', () => {
     expect(await screen.findByText('Galerie photos')).toBeInTheDocument();
   });
 
-  it('rend le logo du pied de page cliquable vers l’accueil du marché', async () => {
+  it('rend le logo du pied de page cliquable vers la landing', async () => {
     renderPage();
 
     await screen.findByRole('heading', { name: 'Suite vue mer' });
     expect(
       within(screen.getByRole('contentinfo')).getByRole('link', {
-        name: "Linkehoo — retour à l'accueil",
+        name: /Linkehoo.*retour/,
       }),
-    ).toHaveAttribute('href', '/ci');
+    ).toHaveAttribute('href', '/');
   });
 
   it('affiche une unité de prix traduite quand la chambre n’en a pas en base', async () => {

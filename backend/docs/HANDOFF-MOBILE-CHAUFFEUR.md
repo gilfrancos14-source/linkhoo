@@ -1,0 +1,217 @@
+# 📱 Handoff Mobile — Chauffeur (API backend)
+
+Ce document décrit **précisément** ce que l'application mobile chauffeur (et le
+back-office mobile chauffeur) doit consommer du backend pour le périmètre taxi.
+
+> Périmètre backend livré (branche courante) : chat temps réel, auth chauffeur,
+> crédit chauffeur, retraits PawaPay, tracking/ETA, paiement course en ligne.
+
+---
+
+## 1. Base & conventions
+
+- Base URL : `${API_URL}` (ex. `http://localhost:3001` en local, `https://api.ilehya.com` en prod).
+- Préfixe : `/api`.
+- Content-Type : `application/json` (multipart pour les uploads documents/vehicule).
+- Erreurs : `{ "error": "<code/message>" }` avec code HTTP 400/401/403/404/409/422/500.
+- Auth : `Authorization: Bearer <JWT>` (REST) ou `?token=<JWT>` (WebSocket chat).
+
+---
+
+## 2. Authentification chauffeur (JWT maison — 0 % Clerk)
+
+Les chauffeurs n'utilisent **pas Clerk** : auth home-grown JWT avec `role: 'driver'`.
+Les clients utilisent Clerk (tokens `clerk_*`).
+
+### 2.1 Connexion chauffeur
+
+```
+POST /api/drivers/login
+{ "email": "driver@example.com", "password": "…" }
+→ 200 { "message": "Login successful", "token": "<JWT>", "driver": { "id", "firstName", "lastName", "email", "status", "currentStep" } }
+
+POST /api/drivers/login/phone
+{ "phoneNumber": "+2250701234567", "password": "…" }   // normalisé : 2250701234567 == +225 07 01 23 45 67
+→ 200 { …même shape… }
+```
+
+- `drivers.status` doit être `verified` ou `active` (sinon 403 `Account not Verified`).
+- Rate limit : `driverLoginLimiter` sur `/api/drivers/login`.
+
+### 2.2 JWT chauffeur
+
+- Claims : `{ id: <driver uuid>, email?: <string>, role: 'driver' }` (rôle `driver_registration`
+  pendant les étapes 2/3).
+- Expire : 24 h. Refresh tokens disponibles côté admin mais **pas encore pour le chauffeur**.
+- Secrets : `ADMIN_JWT_SECRET` (admin) et `DRIVER_JWT_SECRET` (**dédié chauffeur**, distinct).
+- Vérifié via `verifyTokenSync` (middleware/WS synchrones) ; rôle exigé par middleware :
+  - `requireDriverAuth` → `role === 'driver'`
+  - `requireDriverRegistrationAuth` → `role === 'driver_registration'`
+  - `requireDriverOrClerkAuth` → driver **ou** client Clerk.
+
+### 2.3 Inscription chauffeur (3 étapes)
+
+| Étape | Route | Auth | Body / Upload |
+|---|---|---|---|
+| 1 | `POST /api/drivers/register-step-1` | publique | `{firstName,lastName,email,phoneNumber,password,address}` → 201 `{driver, registrationToken}` |
+| 2 | `POST /api/drivers/register-step-2` | `driver_registration` | multipart `facePhoto` + `driverLicense` |
+| 3 | `POST /api/drivers/register-step-3` | `driver_registration` | multipart `vehiclePhotos` + JSON body `{driverId, brand, model, year, type, hasAC, hasWiFi, licensePlate}` |
+
+Table dédiée : `driver_verification_documents` (type `face_photo` | `driver_license`).
+
+---
+
+## 3. Chat chauffeur ↔ client (temps réel)
+
+### 3.1 WebSocket
+
+```
+WS /api/chat/ws?token=<driver JWT>&missionId=<missionId>
+```
+
+- `verifyClient` : token JWT chauffeur (via `DRIVER_JWT_SECRET`) **ou** token Clerk client.
+- Sur message `{ type: 'auth', missionId }` → vérification d'accès mission (`verifyMissionAccess`).
+- Events **client → serveur** : `{ type: 'auth', missionId? }`, `{ type: 'chat_message', missionId, senderId, senderType, content }`, `{ type: 'typing_start' | 'typing_stop', missionId, senderId, senderType }`, `{ type: 'message_read', missionId, messageId, readerId, readerType }`.
+- Events **serveur → client** : `{ type: 'chat_message', ... }`, `{ type: 'typing_start' | 'typing_stop', ... }`, `{ type: 'message_read', ... }`, `{ type: 'auth_success', userId }`, `{ type: 'error', error }`.
+
+### 3.2 REST messages
+
+- `GET /api/messages/mission/:missionId` — messages d'une mission (auth chauffeur/client).
+- `POST /api/messages/mission/:missionId` — envoi (acteur vérifié via `requireChatActor`).
+- `PATCH /api/messages/mission/:missionId/read` — marquer les messages lus.
+
+### 3.3 Messages (même routes, usage historique)
+
+- `GET /api/messages/mission/:missionId` (historique), `POST`, `PATCH /mission/:missionId/read`.
+
+---
+
+## 4. Tracking / ETA (chauffeur)
+
+### 4.1 Position GPS
+
+```
+POST /api/mission-tracking/:missionId/location
+Authorization: Bearer <driver JWT>
+{ "lat": 5.35, "lng": -4.01, "accuracy": 42, "speed": 12.5, "heading": 90, "timestamp": "ISO8601" }
+→ 200 { ok: true, tracking: { …snapshot… } }
+```
+
+- Middleware : `requireDriverAuth` + le chauffeur doit être **assigné** à la mission.
+- Anti-replay (`last_driver_location_at`), plausibility (speed/coord), stale, ETA source.
+- Snapshot : position + ETA (OSRM : `osrmProvider`, routing configurable via `OSRM_*`, timeouts).
+
+### 4.2 Lecture mission
+
+```
+GET /api/mission-tracking/:missionId
+Authorization: Bearer <driver JWT | Clerk client>
+→ 200 { …tracking snapshot + ETA… }
+```
+
+### 4.3 Position brute
+
+```
+GET /api/drivers/:driverId/location        (protégé : chauffeur lui-même OU client en mission)
+GET /api/location-tracking/driver-location?driverId=...
+GET /api/location-tracking/driver-location-history?driverId=...
+PATCH /api/location-tracking/availability {driverId, isAvailable}
+GET  /api/location-tracking/driver-status?driverId=...
+```
+
+### 4.4 Broadcast temps réel
+
+- WS `/api/location/tracking` (broadcast driver position / mission lifecycle) — voir
+  `src/services/locationTracking.ts`.
+
+---
+
+## 5. Missions taxi & crédit chauffeur
+
+### 5.1 Disponibilité véhicules
+
+```
+GET /api/taxi-bookings/available-vehicles?clientId=...&pickupTime=...&pickupLocation=...&destinationLocation=...
+```
+
+### 5.2 Création de mission
+
+```
+POST /api/taxi-bookings/create-mission
+{
+  "clientId": "<uuid client>",
+  "vehicleId": "<uuid vehicle>",
+  "pickupAddress": "…", "destinationAddress": "…",
+  "pickupTime": "ISO8601", "clientPhoneNumber": "+225…",
+  "airport": "…", "flightNumber": "…", "arrivalTime": "ISO8601",
+  "pickupLat": 5.35, "pickupLng": -4.01, "destinationLat": 5.4, "destinationLng": -3.9,
+  "market": "CI"
+}
+→ 201 { "message": "Mission created successfully", "missionId", "estimatedPrice", "vehicle": {...}, "payment": { … } }
+```
+
+- `payment.state` : `'checkout'` (avec `session` : reference/checkoutUrl/redirectUrl/checkoutId/amount/currency/amountXof/fxRate/expiresAt) **ou** `'unavailable'` (`reason: 'online_payment_disabled'`).
+- Une course = paiement en ligne PawaPay (`purpose: 'taxi'`) sur le montant estimé.
+
+### 5.3 Finalisation & crédit
+
+```
+PATCH /api/taxi-bookings/missions/:missionId/action
+{ "action": "pickup_client" | "go_to_destination" }   // requireDriverAuth (chauffeur assigné)
+```
+
+- `pickup_client` → mission `in_progress`.
+- `go_to_destination` → mission `completed` + **crédit chauffeur** (`drivers.balance += missions.price`)
+  — **uniquement si la course a été payée** (`is_paid`, posé par le webhook PawaPay sur paiement réussi).
+
+---
+
+## 6. Wallet chauffeur & retrait PawaPay
+
+Base : `/api/driver-payouts` (toutes routes chauffeur protégées `requireDriverAuth`).
+
+| Méthode | Route | Description |
+|---|---|---|
+| GET | `/api/driver-payouts/balance` | Solde (`balance`, `market`, …) |
+| GET | `/api/driver-payouts/history` | Historique payouts/retraits |
+| PATCH | `/api/driver-payouts/settings` | Paramètres retrait (`mobile_money`, phone, provider, holder) |
+| POST | `/api/driver-payouts/withdrawals` | Demande de retrait (body `{amount?, method, phone, provider, holderName}`) |
+
+- Retrait : mobile money uniquement; vérification admin obligatoire avant retrait
+  (`PATCH /api/admin/drivers/:id/payout-verification {verified: true}`).
+- Transactionnelle : décrément du solde + création payout (23505 → 409).
+
+---
+
+## 7. Config backend (variables clés pour le mobile)
+
+- `ADMIN_JWT_SECRET`, `DRIVER_JWT_SECRET`, `CLERK_SECRET_KEY`
+- `PAWAPAY_API_KEY`, `PAWAPAY_MERCHANT_ID`, `PAWAPAY_ENV`, `PAWAPAY_BASE_URL`, `PAWAPAY_TIMEOUT_MS`, `PAWAPAY_CHECKOUT_TTL_MINUTES`, `PAYMENTS_APPLY_EVENTS`, `PAYMENTS_RETURN_BASE_URL`
+- `OSRM_BASE_URL`, `OSRM_BASE_URL_<MARKET>`, `ROUTING_TIMEOUT_MS`, `ROUTING_RECOMPUTE_AFTER_MS`
+- Tracking : `TRACKING_STALE_AFTER_MS`, `TRACKING_MAX_ACCURACY_M`, `TRACKING_MAX_SPEED_MPS`
+- `DATABASE_URL`
+
+---
+
+## 8. Smoke & tests backend (pour valider le contrat mobile)
+
+```bash
+cd backend
+npm test                       # suite complète
+npm run typecheck
+npm run migrate -- --check    # état migrations
+npm run pawapay:check          # readiness PawaPay (sans état modifié)
+npm run pawapay:payout:smoke -- --phone=+2250700000000 --amount=5000 --yes   # retrait sandbox
+```
+
+---
+
+## 9. Points d'attention pour l'app mobile chauffeur
+
+1. **Token** : rafraîchir avant 24 h ; l'expiry est court → flow de refresh à prévoir côté mobile.
+2. **Chat** : l'identité vient **toujours du token** ; ne jamais envoyer d'identité côté client WS.
+3. **Tracking** : le chauffeur envoie ses positions via `mission-tracking`; le client lit via
+   mission/clerk. L'endpoint public `/api/drivers/:driverId/location` est désormais protégé.
+4. **Paiement** : le crédit chauffeur n'est crédible que si `payment.state === 'checkout'` a abouti
+   (webhook → `is_paid`).
+5. **Retrait** : solde crédité uniquement après mission payée → puis retrait via PawaPay.

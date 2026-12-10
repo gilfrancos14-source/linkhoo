@@ -1228,7 +1228,7 @@ function MarketHeader({ homePath }: { homePath: string }) {
       <LandingHeader
         items={items}
         onItemClick={(purpose) => navigate(homePath, { state: { scrollTo: purpose } })}
-        brandTo={homePath}
+        brandTo="/"
         showActions={false}
         showMenu
       />

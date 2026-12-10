@@ -26,6 +26,7 @@ export default {
     './src/pages/client-compte/**/*.tsx',
     './src/pages/LaisserAvisPage.tsx',
     './src/pages/messages/ClientMessagesMaq.tsx',
+    './src/pages/TaxiBookingPage.tsx',
     './src/components/BrandLogo.tsx',
   ],
   corePlugins: {

@@ -24,6 +24,7 @@ import { expirePaidPendingBookings } from './expirePaidPending';
 import { expireUnpaidBookings } from './expireUnpaid';
 import { runPayoutDue } from './payoutDue';
 import { reconcilePendingPayments } from './reconcile';
+import { reconcileDriverPayoutsPawapay } from '../../services/driverPayouts';
 
 /** Assez court pour libérer les dates, assez long pour ne pas marteler le provider. */
 export const PAYMENT_JOBS_INTERVAL_MS = 5 * 60 * 1000;
@@ -49,6 +50,7 @@ export async function runPaymentJobs(now: Date = new Date()): Promise<void> {
   await runSafely('expire-paid', () => expirePaidPendingBookings(now));
   await runSafely('cleanup-orphans', () => cleanupOrphanPayments(now));
   await runSafely('payout-due', () => runPayoutDue(now));
+  await runSafely('driver-payout-reconcile', () => reconcileDriverPayoutsPawapay(now));
 }
 
 export interface PaymentJobsOptions {

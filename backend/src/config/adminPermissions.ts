@@ -12,6 +12,7 @@ export const ADMIN_PERMISSION_KEYS = [
   'escapades',
   'promotions',
   'stats',
+  'drivers',
 ] as const;
 
 export type AdminPermissionKey = (typeof ADMIN_PERMISSION_KEYS)[number];
@@ -31,6 +32,7 @@ export const ADMIN_PERMISSIONS: readonly AdminPermissionDef[] = [
   { key: 'escapades', label: 'Escapades', description: "Gestion des cartes de la section Escapade weekend" },
   { key: 'promotions', label: 'Promotions', description: 'Groupes de promotion des chambres' },
   { key: 'stats', label: 'Tableau de bord', description: 'Statistiques et indicateurs globaux' },
+  { key: 'drivers', label: 'Chauffeurs', description: 'Vérification des comptes et des documents chauffeurs' },
 ];
 
 export function isPermissionKey(value: unknown): value is AdminPermissionKey {

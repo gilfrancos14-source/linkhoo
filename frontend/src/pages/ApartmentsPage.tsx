@@ -84,7 +84,7 @@ export default function ApartmentsPage() {
                 <div className="ap-market__head">
                   <h2>{market.label}</h2>
                   <span>{t('apartments.count', { count: marketRooms.length })}</span>
-                  <Link className="ap-market__all" to={`/${market.slug}/recherche`}>
+                  <Link className="ap-market__all" to={`/${market.slug}/appartements`}>
                     {t('apartments.viewAll')}
                   </Link>
                 </div>

@@ -170,7 +170,7 @@ describe('SuperAdminLayout — navigation de la barre latérale', () => {
     expect(screen.getByText('Contenu tableau de bord')).toBeInTheDocument();
   });
 
-  it("construit les dix liens de navigation depuis la route racine", async () => {
+  it("construit les liens de navigation depuis la route racine", async () => {
     renderLayout('/admin');
     await waitNavLoaded();
     await screen.findByRole('link', { name: /Équipe/ });
@@ -178,6 +178,7 @@ describe('SuperAdminLayout — navigation de la barre latérale', () => {
     expect(navLink(/Tableau de bord/)).toHaveAttribute('href', '/admin');
     expect(navLink(/Réservations/)).toHaveAttribute('href', '/admin/reservations');
     expect(navLink(/Gérants/)).toHaveAttribute('href', '/admin/gerants');
+    expect(navLink(/Chauffeurs/)).toHaveAttribute('href', '/admin/drivers');
     expect(navLink(/Bannières/)).toHaveAttribute('href', '/admin/banners');
     expect(navLink(/Événements/)).toHaveAttribute('href', '/admin/evenements');
     expect(navLink(/Destinations/)).toHaveAttribute('href', '/admin/destinations');
@@ -195,6 +196,7 @@ describe('SuperAdminLayout — navigation de la barre latérale', () => {
     expect(navLink(/Tableau de bord/)).toHaveAttribute('href', '/ci/admin');
     expect(navLink(/Réservations/)).toHaveAttribute('href', '/ci/admin/reservations');
     expect(navLink(/Gérants/)).toHaveAttribute('href', '/ci/admin/gerants');
+    expect(navLink(/Chauffeurs/)).toHaveAttribute('href', '/ci/admin/drivers');
     expect(navLink(/Bannières/)).toHaveAttribute('href', '/ci/admin/banners');
     expect(navLink(/Événements/)).toHaveAttribute('href', '/ci/admin/evenements');
     expect(navLink(/Destinations/)).toHaveAttribute('href', '/ci/admin/destinations');
@@ -216,6 +218,7 @@ describe('SuperAdminLayout — navigation de la barre latérale', () => {
     expect(navLink(/Bannières/)).toHaveAttribute('href', '/admin/banners');
     expect(screen.queryByRole('link', { name: /Tableau de bord/ })).toBeNull();
     expect(screen.queryByRole('link', { name: /Gérants/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Chauffeurs/ })).toBeNull();
     expect(screen.queryByRole('link', { name: /Événements/ })).toBeNull();
     expect(screen.queryByRole('link', { name: /Destinations/ })).toBeNull();
     expect(screen.queryByRole('link', { name: /Escapades/ })).toBeNull();

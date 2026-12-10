@@ -37,10 +37,10 @@ for (const oid of [1082, 1083]) {
   types.setTypeParser(oid, (value) => value);
 }
 
-let pool: Pool | null = null;
+let poolInstance: Pool | null = null;
 
 export function getPool(): Pool {
-  if (pool) return pool;
+  if (poolInstance) return poolInstance;
 
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) {
@@ -53,7 +53,7 @@ export function getPool(): Pool {
     10,
   );
 
-  pool = new Pool({
+  poolInstance = new Pool({
     connectionString,
     max: Number.isFinite(max) && max > 0 ? max : 10,
     idleTimeoutMillis: 30_000,
@@ -68,11 +68,11 @@ export function getPool(): Pool {
   // Un client inactif peut être coupé (redémarrage de la base, pare-feu) :
   // sans ce handler, l'erreur devient un `unhandledRejection` qui tue le
   // process Node.
-  pool.on('error', (error) => {
+  poolInstance.on('error', (error) => {
     console.error('[db] erreur sur un client inactif du pool :', error.message);
   });
 
-  return pool;
+  return poolInstance;
 }
 
 /** Exécute une requête SQL paramétrée. */
@@ -88,9 +88,9 @@ export function query<T extends Record<string, unknown> = Record<string, unknown
 
 /** Ferme le pool (arrêt propre, scripts CLI). */
 export async function closePool(): Promise<void> {
-  if (!pool) return;
-  const current = pool;
-  pool = null;
+  if (!poolInstance) return;
+  const current = poolInstance;
+  poolInstance = null;
   await current.end().catch(() => undefined);
 }
 
@@ -104,3 +104,17 @@ export async function shutdownPool(timeoutMs = 10_000): Promise<void> {
     new Promise((resolve) => setTimeout(resolve, timeoutMs)),
   ]);
 }
+
+/**
+ * Compatibilité avec les routes taxi historiques (`drivers`, `taxi-bookings`,
+ * suivi de position) qui importent `{ pool }`. Le vrai pool reste paresseux :
+ * rien n'est ouvert tant qu'une requête n'est pas émise.
+ */
+export const pool = {
+  query: (text: string, params: unknown[] = []) =>
+    getPool().query(text, params as never[]) as Promise<{
+      rows: any[];
+      rowCount: number;
+    }>,
+  end: () => closePool(),
+};

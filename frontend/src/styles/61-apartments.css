@@ -196,3 +196,77 @@
     animation: none;
   }
 }
+
+/* ---- page marché (liste paginée) ---- */
+.apartments__eyebrow {
+  margin: 0 0 10px;
+}
+
+.apartments__backlink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.apartments__backlink:hover {
+  color: #0b3b68;
+}
+
+.apartments__count {
+  margin: 0 0 14px;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ap-grid--market .ap-card {
+  flex: 1 1 260px;
+  max-width: 100%;
+}
+
+.apartments__pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 28px;
+  flex-wrap: wrap;
+}
+
+.apartments__page-btn {
+  min-width: 38px;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid #dbe3ef;
+  border-radius: 10px;
+  background: #fff;
+  color: #334155;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.apartments__page-btn:hover:not(:disabled) {
+  border-color: #0b3b68;
+  color: #0b3b68;
+}
+
+.apartments__page-btn.is-active {
+  background: #0b3b68;
+  border-color: #0b3b68;
+  color: #fff;
+}
+
+.apartments__page-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.apartments__page-ellipsis {
+  color: #94a3b8;
+  padding: 0 4px;
+}

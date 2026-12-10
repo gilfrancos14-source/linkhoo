@@ -78,6 +78,36 @@ export async function claimSucceededPayment(input: ClaimSucceededInput): Promise
     return;
   }
 
+  if (input.purpose === 'taxi') {
+    // Course de taxi : le claim générique clôt le paiement, puis on rattache
+    // la mission concernée (metadata `mission_id` du checkout).
+    const { error } = await supabaseAdmin.rpc('payment_claim_succeeded', {
+      p_reference: input.reference,
+      p_provider_payment_id: input.providerPaymentId,
+      p_amount: input.amount,
+      p_currency: input.currency,
+    });
+    if (error) throw error;
+
+    const { data: payment, error: readError } = await supabaseAdmin
+      .from('payments')
+      .select('metadata')
+      .eq('reference', input.reference)
+      .maybeSingle();
+    if (readError) throw readError;
+    const metadata = (payment as { metadata?: Record<string, unknown> | null } | null)?.metadata;
+    const missionId = typeof metadata?.mission_id === 'string' ? metadata.mission_id : null;
+
+    const { pool } = await import('../../db/pool');
+    if (missionId) {
+      await pool.query(
+        `UPDATE missions SET is_paid = true, payment_reference = $1 WHERE id = $2`,
+        [input.reference, missionId],
+      );
+    }
+    return;
+  }
+
   const { error } = await supabaseAdmin.rpc('payment_claim_succeeded', {
     p_reference: input.reference,
     p_provider_payment_id: input.providerPaymentId,

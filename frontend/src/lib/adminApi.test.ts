@@ -516,6 +516,71 @@ describe('apiAdmin — endpoints back-office', () => {
     });
     expect(clearCacheMock).toHaveBeenCalledTimes(1);
   });
+
+  it('getPendingDrivers lit la file des chauffeurs en attente', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse([]));
+
+    await apiAdmin.getPendingDrivers();
+
+    const { url, init } = firstCall();
+    expect(url).toBe('/api/admin/drivers/pending');
+    expect(init.method).toBeUndefined();
+  });
+
+  it('getDriverDocuments lit les documents avec les URLs signées', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ driver: { id: 'd1' }, documents: [] }));
+
+    await apiAdmin.getDriverDocuments('d1');
+
+    const { url, init } = firstCall();
+    expect(url).toBe('/api/admin/drivers/d1/documents');
+    expect(init.method).toBeUndefined();
+  });
+
+  it('reviewDriverDocument PATCH arbitre un document chauffeur', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ id: 'doc-1', status: 'approved' }));
+
+    await apiAdmin.reviewDriverDocument('d1', 'doc-1', 'approved');
+
+    const { url, init } = firstCall();
+    expect(url).toBe('/api/admin/drivers/d1/documents/doc-1/review');
+    expect(init.method).toBe('PATCH');
+    expect(init.body).toBe(JSON.stringify({ status: 'approved', rejection_reason: undefined }));
+  });
+
+  it('approveDriver PATCH valide le chauffeur', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ message: 'ok', driver: { id: 'd1' } }));
+
+    await apiAdmin.approveDriver('d1');
+
+    const { url, init } = firstCall();
+    expect(url).toBe('/api/admin/drivers/d1/approve');
+    expect(init.method).toBe('PATCH');
+    expect(init.body).toBe(JSON.stringify({ status: 'approved', rejection_reason: undefined }));
+  });
+
+  it('rejectDriver PATCH transmet le motif de rejet', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ message: 'ok', driver: { id: 'd1' } }));
+
+    await apiAdmin.rejectDriver('d1', 'Documents illisibles');
+
+    const { url, init } = firstCall();
+    expect(url).toBe('/api/admin/drivers/d1/reject');
+    expect(init.method).toBe('PATCH');
+    expect(init.body).toBe(JSON.stringify({ status: 'rejected', rejectionReason: 'Documents illisibles' }));
+  });
+
+  it('suspendDriver et reactivateDriver basculent le statut du chauffeur', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ message: 'ok', driver: { id: 'd1' } }));
+
+    await apiAdmin.suspendDriver('d1');
+    expect(firstCall().url).toBe('/api/admin/drivers/d1/suspend');
+    expect(firstCall().init.method).toBe('PATCH');
+
+    await apiAdmin.reactivateDriver('d1');
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/admin/drivers/d1/reactivate');
+    expect(fetchMock.mock.calls[1][1]?.method).toBe('PATCH');
+  });
 });
 
 describe('apiAdmin.uploadFile', () => {

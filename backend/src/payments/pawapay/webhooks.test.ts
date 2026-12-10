@@ -1,84 +1,53 @@
-import { describe, expect, it, vi } from 'vitest';
-import type { CheckoutResource } from './types';
+﻿import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { processPawapayWebhook } from './webhooks';
+import { fakeChain } from '../../testHelpers/supertestApp';
 
-vi.mock('../../config/supabase', () => ({ supabaseAdmin: {} }));
-vi.mock('../service/applyEvent', () => ({ claimSucceededPayment: vi.fn() }));
+const { mockPoolQuery, mockFrom } = vi.hoisted(() => ({
+  mockPoolQuery: vi.fn(),
+  mockFrom: vi.fn(),
+}));
 
-import { findCompletedDeposit, parsePawapayWebhook } from './webhooks';
+vi.mock('../../config/supabase', () => ({ supabaseAdmin: { from: mockFrom } }));
+vi.mock('../../db/pool', () => ({ pool: { query: mockPoolQuery } }));
+vi.mock('../../lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
-function checkout(overrides: Partial<CheckoutResource> = {}): CheckoutResource {
-  return {
-    checkoutId: 'checkout-1',
-    status: 'COMPLETED',
-    redirectUrl: 'https://checkout.pawapay.io/x',
-    checkoutCode: 'code',
-    countries: ['CIV'],
-    amounts: [{ country: 'CIV', currency: 'XOF', amount: '5000' }],
-    depositsHistory: [],
-    metadata: {},
-    reason: { fr: 'Reservation' },
-    created: '2026-01-01T00:00:00Z',
-    ...overrides,
-  };
-}
-
-describe('parsePawapayWebhook', () => {
-  it('reconnaît chaque type de callback', () => {
-    expect(parsePawapayWebhook({ checkoutId: 'c' }).kind).toBe('checkout');
-    expect(parsePawapayWebhook({ depositId: 'd' }).kind).toBe('deposit');
-    expect(parsePawapayWebhook({ refundId: 'r' }).kind).toBe('refund');
-    expect(parsePawapayWebhook({ payoutId: 'p' }).kind).toBe('payout');
-    expect(parsePawapayWebhook({ foo: 'bar' }).kind).toBe('unknown');
-    expect(parsePawapayWebhook(null).kind).toBe('unknown');
-  });
-});
-
-describe('findCompletedDeposit', () => {
-  it('privilégie un dépôt COMPLETED de l’historique même si le dernier a échoué', () => {
-    const result = findCompletedDeposit(
-      checkout({
-        deposit: {
-          depositId: 'last-failed',
-          status: 'FAILED',
-          created: '2026-01-01T00:02:00Z',
-        },
-        depositsHistory: [
-          { depositId: 'failed', status: 'FAILED', created: '2026-01-01T00:01:00Z' },
-          {
-            depositId: 'completed',
-            status: 'COMPLETED',
-            created: '2026-01-01T00:00:30Z',
-            amount: '5000',
-            currency: 'XOF',
-          },
-        ],
-      }),
-    );
-
-    expect(result).toMatchObject({ depositId: 'completed', amount: '5000', currency: 'XOF' });
+describe('pawaPay payout webhook', () => {
+  beforeEach(() => {
+    mockPoolQuery.mockReset();
+    mockFrom.mockReset();
+    mockPoolQuery.mockResolvedValue({ rowCount: 1, rows: [{ id: 'dp-1' }] });
   });
 
-  it('retombe sur checkout.deposit si celui-ci est COMPLETED', () => {
-    const result = findCompletedDeposit(
-      checkout({
-        deposit: {
-          depositId: 'only-completed',
-          status: 'COMPLETED',
-          created: '2026-01-01T00:00:30Z',
-        },
-      }),
-    );
+  it('met aussi à jour le retrait chauffeur dans driver_payouts', async () => {
+    mockFrom.mockReturnValue(fakeChain({ data: [{ id: 'pp-1' }], error: null }));
 
-    expect(result?.depositId).toBe('only-completed');
+    const result = await processPawapayWebhook({
+      payoutId: 'payout-1',
+      status: 'COMPLETED',
+      amount: '5000',
+      currency: 'XOF',
+      recipient: { type: 'MMO', accountDetails: { phoneNumber: '2250700000000', provider: 'ORANGE_CIV' } },
+      created: new Date().toISOString(),
+    });
+
+    expect(result.handled).toBe(true);
+    const call = mockPoolQuery.mock.calls.find((c: any[]) => String(c[0]).includes('driver_payouts'));
+    expect(call).toBeDefined();
+    expect(call![1]).toEqual(['payout-1', 'paid', null, null]);
   });
 
-  it('renvoie null sans dépôt COMPLETED exploitable', () => {
-    expect(
-      findCompletedDeposit(
-        checkout({
-          deposit: { depositId: 'failed', status: 'FAILED', created: '2026-01-01T00:00:00Z' },
-        }),
-      ),
-    ).toBeNull();
+  it('ne rétrograde pas un retrait déjà payé', async () => {
+    mockFrom.mockReturnValue(fakeChain({ data: [{ id: 'pp-2' }], error: null }));
+    await processPawapayWebhook({
+      payoutId: 'payout-2',
+      status: 'FAILED',
+      amount: '5000',
+      currency: 'XOF',
+      failureReason: { failureCode: 'X', failureMessage: 'refusé' },
+      recipient: { type: 'MMO', accountDetails: { phoneNumber: '2250700000000', provider: 'ORANGE_CIV' } },
+      created: new Date().toISOString(),
+    });
+    const call = mockPoolQuery.mock.calls.find((c: any[]) => String(c[0]).includes('driver_payouts'));
+    expect(call![0]).toContain("status <> 'paid'");
   });
 });

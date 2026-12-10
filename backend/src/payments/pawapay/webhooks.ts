@@ -8,6 +8,7 @@
  */
 
 import { supabaseAdmin } from '../../config/supabase';
+import { pool } from '../../db/pool';
 import { logger } from '../../lib/logger';
 import { PaymentServiceError } from '../errors';
 import { claimSucceededPayment } from '../service/applyEvent';
@@ -414,6 +415,46 @@ async function applyPayoutCallback(payout: PayoutResource): Promise<PawapayWebho
       status: payout.status,
     });
     return { handled: false, reason: 'payout_not_found' };
+  }
+
+  // Les retraits chauffeur vivent dans `driver_payouts` (et non dans
+  // `payment_payouts`, qui est le circuit des gérants). Le callback doit
+  // mettre à jour les deux tables, sans jamais rétrograder un `paid`.
+  try {
+    const driverUpdate = await pool.query(
+      `UPDATE driver_payouts
+       SET status = $2,
+           paid_at = CASE WHEN $2 = 'paid' THEN COALESCE(paid_at, now()) ELSE paid_at END,
+           failure_code = $3,
+           failure_message = $4,
+           updated_at = now()
+       WHERE provider_transfer_id = $1
+         AND (
+           ($2 = 'paid' AND status <> 'paid') OR
+           ($2 <> 'paid' AND status IN ('scheduled', 'processing'))
+         )
+       RETURNING id`,
+      [
+        payout.payoutId,
+        newStatus,
+        isFailed ? payout.failureReason?.failureCode ?? 'payout_failed' : null,
+        isFailed ? payout.failureReason?.failureMessage ?? null : null,
+      ],
+    );
+    if (driverUpdate.rowCount && driverUpdate.rowCount > 0) {
+      logger.info('Retrait chauffeur mis à jour depuis le callback pawaPay', {
+        payoutId: payout.payoutId,
+        status: payout.status,
+      });
+    }
+  } catch (error) {
+    // Erreur technique : on remonte (500) pour que pawaPay rejoue le callback.
+    throw new PaymentServiceError(
+      'PAYOUT_UPDATE_FAILED',
+      `Impossible de mettre à jour le retrait chauffeur : ${(error as Error).message}`,
+      500,
+      { payoutId: payout.payoutId },
+    );
   }
 
   logger.info('Reversement pawaPay traité', {

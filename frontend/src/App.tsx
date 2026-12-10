@@ -27,10 +27,12 @@ const ContactPage = lazy(() => import('./pages/ContactPage'));
 const RoomDetailMaq7 = lazy(() => import('./pages/RoomDetailMaq7'));
 const RoomGalleryPage = lazy(() => import('./pages/RoomGalleryPage'));
 const ApartmentsPage = lazy(() => import('./pages/ApartmentsPage'));
+const MarketApartmentsPage = lazy(() => import('./pages/MarketApartmentsPage'));
 const HotelsPage = lazy(() => import('./pages/HotelsPage'));
 const SearchResultsPage = lazy(() => import('./pages/SearchResultsPage'));
 const ClientReservationPage = lazy(() => import('./pages/ClientReservationPage'));
 const ReservationPaymentPage = lazy(() => import('./pages/ReservationPaymentPage'));
+const TaxiBookingPage = lazy(() => import('./pages/TaxiBookingPage'));
 const ClientComptePage = lazy(() => import('./pages/ClientComptePage'));
 const ClientMessagesPage = lazy(() => import('./pages/messages/ClientMessagesPage'));
 const LaisserAvisPage = lazy(() => import('./pages/LaisserAvisPage'));
@@ -62,6 +64,7 @@ const AdminLogin = lazy(() => import('./pages/admin/AdminLogin'));
 const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage'));
 const AdminChangePasswordPage = lazy(() => import('./pages/admin/AdminChangePasswordPage'));
 const AdminGerantsPage = lazy(() => import('./pages/admin/AdminGerantsPage'));
+const AdminDriversPage = lazy(() => import('./pages/admin/AdminDriversPage'));
 const AdminBannersPage = lazy(() => import('./pages/admin/AdminBannersPage'));
 const AdminEventsPage = lazy(() => import('./pages/admin/AdminEventsPage'));
 const AdminDestinationsPage = lazy(() => import('./pages/admin/AdminDestinationsPage'));
@@ -105,6 +108,7 @@ const adminSectionRoutes = (
       <Route path="reversements" element={<AdminPayoutsPage />} />
       <Route path="mot-de-passe" element={<AdminChangePasswordPage />} />
       <Route path="gerants" element={<AdminGerantsPage />} />
+      <Route path="drivers" element={<AdminDriversPage />} />
       <Route path="banners" element={<AdminBannersPage />} />
       <Route path="evenements" element={<AdminEventsPage />} />
       <Route path="destinations" element={<AdminDestinationsPage />} />
@@ -139,6 +143,8 @@ function MarketContent() {
   const isClientSpace = /\/compte(\/|$)/.test(pathname) || /\/messages(\/|$)/.test(pathname) || /\/avis(\/|$)/.test(pathname);
   // La recherche porte le footer éditorial de la page d'accueil.
   const isSearchPage = /\/recherche(\/|$)/.test(pathname);
+  // Catalogue appartements par march? : page autonome avec son header/footer landing.
+  const isMarketApartmentsPage = /\/appartements(\/|$)/.test(pathname);
   // Pages légales : elles portent la barre de navigation de l'accueil du
   // marché (MarketLegalLayout), pas l'en-tête générique du site.
   const isLegalPage =
@@ -162,7 +168,7 @@ function MarketContent() {
   return (
     <>
       {!isMaquetteHome && !isRoomDetail && <OfflineBanner />}
-      {!hideChrome && !isSearchPage && !isLegalPage && <Header />}
+      {!hideChrome && !isSearchPage && !isMarketApartmentsPage && !isLegalPage && <Header />}
       <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route path="/" element={<MaquettePage />} />
@@ -173,7 +179,9 @@ function MarketContent() {
         <Route path="/chambre/:id" element={<RoomDetailMaq7 />} />
         <Route path="/chambre/:id/photos" element={<RoomGalleryPage />} />
         <Route path="/recherche" element={<SearchResultsPage />} />
+        <Route path="/appartements" element={<MarketApartmentsPage />} />
         <Route path="/suivi-reservation" element={<ClientReservationPage />} />
+        <Route path="/reservation/taxi" element={<TaxiBookingPage />} />
         <Route path="/reservation/paiement/:token?" element={<ReservationPaymentPage />} />
         <Route path="/compte" element={
           <RoleRouteGuard role="client">
@@ -240,7 +248,7 @@ function MarketContent() {
         </Routes>
       </Suspense>
       {!hideChrome && <ClientNotificationBanner />}
-      {!hideChrome && !isSearchPage && !isLegalPage && <Footer />}
+      {!hideChrome && !isSearchPage && !isMarketApartmentsPage && !isLegalPage && <Footer />}
       {!hideChrome && !isLegalPage && <BackToTop />}
     </>
   );

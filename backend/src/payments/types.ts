@@ -11,7 +11,7 @@ import type { PawapayCurrency } from './pawapay/types';
 
 export type { PawapayCurrency };
 
-export type PaymentPurpose = 'premium' | 'boost' | 'verification' | 'booking';
+export type PaymentPurpose = 'premium' | 'boost' | 'verification' | 'booking' | 'taxi';
 
 /**
  * Cycle de vie d'un encaissement.

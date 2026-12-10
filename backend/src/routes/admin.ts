@@ -32,6 +32,7 @@ import { logAdminAction } from '../utils/adminAudit';
 import { saveCorrection } from '../i18n/corrections';
 import { enqueueTranslations } from '../i18n/translations';
 import { setPayoutVerification } from '../payments/service/payout';
+import { setDriverPayoutVerification } from '../services/driverPayouts';
 import {
   listAdminRefunds,
   retryAdminRefund,
@@ -44,6 +45,7 @@ import { payoutVerificationSchema } from '../validations/payments';
 import { listAdminPayouts, retryAdminPayout } from '../payments/service/payoutAdmin';
 import { notifyGerantPayoutRetry } from '../services/gerantNotifications';
 import { z } from 'zod';
+import adminDriversRoutes from './admin-drivers';
 
 const promoGroupSchema = z.object({
   promo_group: z.enum(['promo_15', 'promo_10', 'promo_5']).nullable(),
@@ -969,6 +971,23 @@ router.patch('/gerants/:id/payout-verification', requireAdminAuth, requirePermis
   }
 });
 
+router.patch('/drivers/:id/payout-verification', requireAdminAuth, requirePermission('drivers'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const driverId = String(req.params.id);
+    if (!driverId) return res.status(400).json({ error: 'Identifiant invalide' });
+    if (typeof req.body?.verified !== 'boolean') {
+      return res.status(400).json({ error: 'verified doit etre un booleen' });
+    }
+    const settings = await setDriverPayoutVerification(driverId, req.body.verified);
+    res.json({ verified: Boolean(settings.payout_verified_at), verified_at: settings.payout_verified_at });
+  } catch (err) {
+    if (err instanceof PaymentServiceError) {
+      return res.status(err.status).json({ error: err.message, code: err.code });
+    }
+    next(err);
+  }
+});
+
 router.get('/verification/pending', requireAdminAuth, requirePermission('gerants'), async (_req: Request, res: Response, next: NextFunction) => {
   try {
     const rows = await fetchAllRows<any>((from, to) =>
@@ -1395,5 +1414,8 @@ router.patch('/rooms/:id/promo-group', requireAdminAuth, requirePermission('prom
     next(err);
   }
 });
+
+// Routes pour la gestion des chauffeurs
+router.use('/drivers', adminDriversRoutes);
 
 export default router;

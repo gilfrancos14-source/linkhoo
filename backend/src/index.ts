@@ -28,11 +28,11 @@ import partnersRouter from './routes/partners';
 import clientsRouter from './routes/clients';
 import favoritesRouter from './routes/favorites';
 import reviewsRouter from './routes/reviews';
-import messagesRouter from './routes/messages';
 import premiumRouter from './routes/premium';
 import paymentsRouter from './routes/payments';
 import payoutsRouter from './routes/payouts';
-import receiptsRouter from './routes/receipts';
+import driverPayoutsRouter from './routes/driverPayouts';
+import missionTrackingRouter from './routes/missionTracking';import receiptsRouter from './routes/receipts';
 import discoverRouter from './routes/discover';
 import adminRouter from './routes/admin';
 import authRouter from './routes/auth';
@@ -45,7 +45,15 @@ import { startPaymentJobs } from './payments/jobs';
 import { startContactRetryJobs } from './services/contactRetry';
 import { startScheduledJobs } from './config/jobs';
 import { startLeaderElection } from './utils/leaderElection';
+import { initializeLocationTrackingTables } from './db/initLocationTracking';
+import driversRouter from './routes/drivers';
+import taxiBookingsRouter from './routes/taxi-bookings';
+import messagesRouter from './routes/messages';
 import pawapayWebhookRouter from './routes/pawapayWebhook';
+import locationTrackingRouter from './routes/location-tracking';
+import { ChatWebSocketService } from './services/chatWebSocket';
+import { initializeTrackingService } from './services/locationTracking';
+import { locationTrackingApiService } from './services/locationTrackingApi';
 
 const isProduction = process.env.NODE_ENV === 'production';
 
@@ -186,6 +194,16 @@ const authLimiter = rateLimit({
   store: createRateLimitStore('auth'),
   keyGenerator: userOrIpKey,
   message: { error: 'Trop de requêtes, veuillez réessayer plus tard' },
+});
+
+const driverLoginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  store: createRateLimitStore('driver-login'),
+  keyGenerator: userOrIpKey,
+  message: { error: 'Trop de tentatives de connexion, veuillez réessayer plus tard' },
 });
 
 const uploadLimiter = rateLimit({
@@ -333,9 +351,20 @@ app.use('/api/payments', paymentsRouter);
 app.use('/api/receipts', receiptsRouter);
 app.use('/api/discover', discoverRouter);
 app.use('/api/payouts', requireClerkAuth, payoutsRouter);
+app.use('/api/driver-payouts', driverPayoutsRouter);
+app.use('/api/mission-tracking', missionTrackingRouter);
 // Le parser pawaPay (avec `verify`) est monté plus haut, avant le global.
 // Ici on ne monte que le router : `req.rawBody` est déjà peuplé.
 app.use('/api/webhooks/pawapay', pawapayWebhookRouter);
+// Routes pour les chauffeurs
+app.use('/api/drivers/login', driverLoginLimiter);
+app.use('/api/drivers', driversRouter);
+// Routes pour les réservations de taxi
+app.use('/api/taxi-bookings', taxiBookingsRouter);
+// Routes pour le chat
+
+// Routes pour le suivi de localisation
+app.use('/api/location-tracking', locationTrackingRouter);
 // Le limiteur ne couvre que la route de connexion ; le routeur admin n'est
 // monté qu'une fois (ci-dessous). Un second montage du routeur sous
 // `/api/admin/login` exposait inutilement tout le back-office à cette URL.
@@ -360,6 +389,12 @@ app.use(errorHandler);
 
 const server = app.listen(port, () => {
   console.log(`Server running on http://localhost:${port}`);
+  
+  // Initialize location tracking tables
+  void initializeLocationTrackingTables().catch(error => {
+    console.error('Failed to initialize location tracking tables:', error);
+  });
+  
   // P1 #8 : purge quotidienne des notifications de plus de 30 jours
   // (timers unref, jamais bloquant pour l'arrêt du process).
   startNotificationPurge();
@@ -368,7 +403,7 @@ const server = app.listen(port, () => {
   // confirmation : on le signale explicitement au démarrage.
   if (process.env.NODE_ENV === 'production' && process.env.PAYMENTS_APPLY_EVENTS !== 'true') {
     console.warn(
-      '[paiements] PAYMENTS_APPLY_EVENTS n’est pas activé : les webhooks pawaPay sont ignorés.',
+      '[paiements] PAYMENTS_APPLY_EVENTS n\'est pas activé : les webhooks pawaPay sont ignorés.',
     );
   }
 
@@ -406,6 +441,17 @@ const server = app.listen(port, () => {
   }
   if (process.env.NODE_ENV !== 'test') void warmUpImageCheck();
 });
+
+// Initialize services
+// On passe par le singleton : les routes de missions (drivers) récupèrent le
+// service via getTrackingService(), et les mises à jour REST/WebSocket partagent
+// le même broadcaster — une seule instance, une seule écriture de position.
+const locationTrackingService = initializeTrackingService(server);
+// Les mises à jour REST et WebSocket passent par le même service : brancher le
+// broadcaster garantit qu'une position écrite via /api/location-tracking est
+// diffusée en temps réel aux clients qui suivent le chauffeur.
+locationTrackingApiService.setBroadcaster(locationTrackingService);
+const chatWebSocketService = new ChatWebSocketService(server, locationTrackingService);
 
 process.on('unhandledRejection', (reason, _promise) => {
   console.error('[FATAL] Unhandled Rejection:', reason);

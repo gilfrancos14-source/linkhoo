@@ -5116,3 +5116,145 @@
   border-color: var(--admin-primary);
 }
 
+/* ========== Chauffeurs : file de vérification ========== */
+
+.drivers-page .drivers-filters {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.drivers-page .drivers-filters__top {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.drivers-page .drivers-filters__search {
+  flex: 1;
+  min-width: 220px;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.drivers-page .drivers-filters__search-icon {
+  position: absolute;
+  left: 12px;
+  color: var(--admin-ink-faint);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.drivers-page .drivers-filters__input {
+  padding-left: 36px;
+}
+
+.drivers-page .drivers-desktop-table {
+  display: block;
+}
+
+.drivers-page .drivers-mobile-cards {
+  display: none;
+}
+
+.drivers-page .drivers-card {
+  background: var(--white);
+  border: 1px solid var(--admin-line);
+  border-radius: 14px;
+  padding: 16px;
+  margin-bottom: 12px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+
+.drivers-page .drivers-card__header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.drivers-page .drivers-card__avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 700;
+  background: var(--admin-line);
+  color: var(--admin-ink-soft);
+  flex-shrink: 0;
+}
+
+.drivers-page .drivers-card__info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.drivers-page .drivers-card__name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--admin-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drivers-page .drivers-card__email {
+  font-size: 12px;
+  color: var(--admin-ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drivers-page .drivers-card__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--admin-line);
+  font-size: 12px;
+  color: var(--admin-ink-soft);
+  flex-wrap: wrap;
+}
+
+.drivers-page .drivers-card__actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 12px;
+  border-top: 1px solid var(--admin-line);
+}
+
+@media (max-width: 760px) {
+  .drivers-page .drivers-desktop-table {
+    display: none;
+  }
+
+  .drivers-page .drivers-mobile-cards {
+    display: block;
+  }
+
+  .drivers-page .drivers-mobile-cards .panel {
+    padding: 14px;
+  }
+
+  .drivers-page .dash-page-head h1 {
+    font-size: 20px;
+  }
+
+  .drivers-page .dash-page-head p {
+    font-size: 13px;
+  }
+}
+
