@@ -1,5 +1,6 @@
 ﻿import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+import type { ReactNode } from 'react';
 import DriverTrackingMap from '../../src/components/DriverTrackingMap';
 
 // Mock WebSocket
@@ -41,10 +42,10 @@ vi.mock('leaflet', () => {
 });
 
 vi.mock('react-leaflet', () => ({
-  MapContainer: ({ children }: { children: unknown }) => <div data-testid="map-container">{children}</div>,
+  MapContainer: ({ children }: { children: ReactNode }) => <div data-testid="map-container">{children}</div>,
   TileLayer: () => <div>Tile Layer</div>,
-  Marker: ({ children }: { children: unknown }) => <div data-testid="marker">Marker {children}</div>,
-  Popup: ({ children }: { children: unknown }) => <div>Popup {children}</div>,
+  Marker: ({ children }: { children: ReactNode }) => <div data-testid="marker">Marker {children}</div>,
+  Popup: ({ children }: { children: ReactNode }) => <div>Popup {children}</div>,
   useMap: () => ({
     setView: vi.fn(),
   }),

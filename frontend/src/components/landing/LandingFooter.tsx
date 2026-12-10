@@ -1,10 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import Icon from './icons';
 import PWAControlPanel from '../PWAControlPanel';
 import { useHomePath } from '../../hooks/useHomePath';
 import { useHostMarket } from '../../hooks/useHostMarket';
-import { isRootPath, useMarket } from '../../contexts/MarketContext';
+import { useMarket } from '../../contexts/MarketContext';
 import { ApiError, apiNewsletter } from '../../lib/api';
 import { isValidEmail } from '../../utils/validators';
 import { useTranslation } from 'react-i18next';
@@ -22,7 +22,6 @@ const SOCIALS = [
 export default function LandingFooter() {
   const { t, i18n } = useTranslation();
   const homePath = useHomePath();
-  const { pathname } = useLocation();
   // Le logo renvoie toujours vers la landing principale.
   const brandPath = '/';
   // Liens de compte : marché de l'URL si on est sur /bj, /sn…, sinon pays

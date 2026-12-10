@@ -5,6 +5,7 @@ import LandingFooter from '../components/landing/LandingFooter';
 import LandingHeader from '../components/landing/LandingHeader';
 import Icon from '../components/landing/icons';
 import { useMarket } from '../contexts/MarketContext';
+import { marketByCode } from '../config/markets';
 import { mapRoom, type Room } from '../data/rooms';
 import { LANDING_NAV_ITEMS } from '../hooks/useLandingNavItems';
 import { useHostMarket } from '../hooks/useHostMarket';
@@ -32,7 +33,7 @@ function paginationItems(currentPage: number, totalPages: number): PageItem[] {
 
 export default function MarketApartmentsPage() {
   const { t } = useTranslation();
-  const { market, marketDef } = useMarket();
+  const { market } = useMarket();
   const hostMarket = useHostMarket();
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
@@ -81,7 +82,7 @@ export default function MarketApartmentsPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const marketLabel = marketDef?.label ?? market;
+  const marketLabel = marketByCode(market).label ?? market;
 
   return (
     <div className="landing apartments-page">
