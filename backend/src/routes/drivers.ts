@@ -482,8 +482,8 @@ router.get('/missions', requireDriverAuth, async (req: Request, res: Response) =
       SELECT m.id, m.status, m.pickup_address, m.destination_address, m.price, 
              m.is_paid, m.created_at, m.completed_at, m.actions,
              m.pickup_lat, m.pickup_lng, m.destination_lat, m.destination_lng,
-             c.first_name as client_first_name, c.last_name as client_last_name,
-             c.phone_number as client_phone_number
+             c.prenom as client_first_name, c.nom as client_last_name,
+             c.telephone as client_phone_number
       FROM missions m
       JOIN clients c ON m.client_id = c.id
       WHERE m.driver_id = $1

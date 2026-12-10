@@ -38,7 +38,7 @@ router.get('/mission/:missionId',
       // Get messages for this mission
       const messagesResult = await pool.query(
         `SELECT m.id, m.content, m.sender_type, m.created_at, 
-                c.first_name as client_first_name, c.last_name as client_last_name,
+                c.prenom as client_first_name, c.nom as client_last_name,
                 d.first_name as driver_first_name, d.last_name as driver_last_name
          FROM messages m
          LEFT JOIN clients c ON m.sender_id = c.id AND m.sender_type = 'client'
