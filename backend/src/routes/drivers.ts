@@ -137,6 +137,9 @@ router.post('/register-step-2',
 // Driver registration step 3 - Add vehicle
 router.post('/register-step-3',
   requireDriverRegistrationAuth,
+  // multer doit tourner AVANT la validation : les champs sont dans req.body
+  // une fois le multipart parsé.
+  uploadFiles('images', 8).array('vehiclePhotos', 8),
   [
     body('brand').notEmpty().withMessage('Brand is required'),
     body('model').notEmpty().withMessage('Model is required'),
@@ -148,7 +151,6 @@ router.post('/register-step-3',
     body('licensePlate').notEmpty().withMessage('License plate is required'),
     validateRequest
   ],
-  uploadFiles('images', 8).array('vehiclePhotos', 8),
   async (req: Request, res: Response) => {
     try {
       const driverId = getDriverIdentity(req)?.id;
