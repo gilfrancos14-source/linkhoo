@@ -5,6 +5,7 @@ import { hashPassword, comparePassword } from '../utils/password';
 import { createToken } from '../utils/jwt';
 import { uploadFiles } from '../utils/upload';
 import { pool } from '../db/pool';
+import { getSignedObjectUrl } from '../db/storage';
 import { sendNotification } from '../services/notifications';
 import { getTrackingService } from '../services/locationTracking';
 import { requireDriverAuth, requireDriverRegistrationAuth, requireDriverOrClerkAuth, getDriverIdentity } from '../middleware/driverAuth';
@@ -355,9 +356,19 @@ router.get('/profile', requireDriverAuth, async (req: Request, res: Response) =>
     
     // Get verification documents status
     const verificationResult = await pool.query(
-      'SELECT type, status FROM driver_verification_documents WHERE driver_id = $1',
+      'SELECT type, status, file_path FROM driver_verification_documents WHERE driver_id = $1',
       [driverId]
     );
+
+    // Photo de profil : document face_photo, servie via URL signée
+    let avatarUrl: string | null = null;
+    const faceDoc = verificationResult.rows.find((d: any) => d.type === 'face_photo');
+    if (faceDoc?.file_path) {
+      const rel = String(faceDoc.file_path).split(/[\\/]verification-docs[\\/]/).pop();
+      if (rel && !rel.includes('/')) {
+        avatarUrl = getSignedObjectUrl('verification-docs', rel);
+      }
+    }
     
     // Get driver ratings average (after completed missions)
     const ratingsResult = await pool.query(
@@ -369,7 +380,8 @@ router.get('/profile', requireDriverAuth, async (req: Request, res: Response) =>
     
     res.json({
       driver,
-      verificationDocuments: verificationResult.rows,
+      avatarUrl,
+      verificationDocuments: verificationResult.rows.map((d: any) => ({ type: d.type, status: d.status })),
       averageRating: averageRating !== null ? Number(averageRating) : null,
       ratingsCount: ratingsCount ?? 0
     });

@@ -65,6 +65,14 @@ function signedBaseUrl(): string {
   return `http://localhost:${port}/api/media`;
 }
 
+/** URL signée complète pour un objet privé (documents de vérification). */
+export function getSignedObjectUrl(bucket: string, objectPath: string, ttlSeconds = 3600): string {
+  const clean = objectPath.replace(/\\/g, '/').replace(/^\/+/, '');
+  const expiresAt = Math.floor(Date.now() / 1000) + ttlSeconds;
+  const signature = signObjectUrl(bucket, clean, expiresAt);
+  return `${signedBaseUrl()}/${bucket}/${clean}?exp=${expiresAt}&sig=${signature}`;
+}
+
 function signingSecret(): string {
   const secret = process.env.STORAGE_SIGNING_SECRET ?? process.env.ADMIN_JWT_SECRET;
   if (!secret) {
