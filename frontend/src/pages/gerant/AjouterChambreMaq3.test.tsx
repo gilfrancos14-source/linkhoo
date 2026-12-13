@@ -148,7 +148,7 @@ describe('AjouterChambreMaq3', () => {
   it('reproduit la maquette maq3', () => {
     renderPage();
 
-    expect(document.querySelector('.gerant-maq3')).toBeInTheDocument();
+    expect(document.querySelector('.gerant-dashboard')).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { level: 1, name: 'Ajouter une chambre' }),
     ).toBeInTheDocument();
@@ -262,6 +262,7 @@ describe('AjouterChambreMaq3', () => {
     renderPage();
     await fillStep1();
 
+    await userEvent.click(screen.getByRole('button', { name: /\+ ajouter/i }));
     await userEvent.selectOptions(document.querySelector<HTMLSelectElement>('#maq3-promo')!, 'promo_10');
     setText(document.querySelector<HTMLInputElement>('#maq3-promo-min')!, '3');
     setText(document.querySelector<HTMLInputElement>('#maq3-promo-max')!, '14');

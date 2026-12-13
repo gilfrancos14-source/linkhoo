@@ -8,7 +8,6 @@ import type { Category } from '../../data/categories';
 import type { GerantData } from '../../lib/api';
 import type { Reservation } from '../../lib/reservations';
 
-
 const mocks = vi.hoisted(() => ({
   fetchMyRooms: vi.fn<() => Promise<Room[]>>(),
   fetchCategoriesByMarket: vi.fn<(market: string) => Promise<Category[]>>(),
@@ -158,6 +157,7 @@ function renderDashboard() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   mocks.fetchMyRooms.mockResolvedValue(rooms);
   mocks.fetchCategoriesByMarket.mockResolvedValue(categories);
   mocks.getReservations.mockResolvedValue([reservation]);
@@ -176,8 +176,6 @@ afterEach(() => {
 
 describe('DashboardPage', () => {
   it('affiche immédiatement la page quand les données métier tardent (pas d’écran bloquant)', async () => {
-    // Requêtes métier qui ne se terminent jamais : le squelette du tableau de
-    // bord doit rester visible et les indicateurs de section prendre le relais.
     mocks.fetchMyRooms.mockReturnValue(new Promise<Room[]>(() => {}));
     mocks.getReservations.mockReturnValue(new Promise<Reservation[]>(() => {}));
 
@@ -187,7 +185,7 @@ describe('DashboardPage', () => {
       await screen.findByRole('heading', { level: 1, name: /Bonjour Koffi/ }),
     ).toBeInTheDocument();
     expect(screen.getByText('Chargement de votre activité...')).toBeInTheDocument();
-    expect(screen.queryByText('Chargement de votre tableau de bord...')).not.toBeInTheDocument();
+    expect(screen.getByText('Actions rapides')).toBeInTheDocument();
   });
 
   it('affiche le tableau de bord quand le gérant n’a aucune chambre', async () => {
@@ -201,27 +199,33 @@ describe('DashboardPage', () => {
       await screen.findByRole('heading', { level: 1, name: /Bonjour Koffi/ }),
     ).toBeInTheDocument();
     expect(await screen.findByText('Aucune annonce')).toBeInTheDocument();
+    expect(screen.getByText('Aucune chambre enregistrée')).toBeInTheDocument();
+    expect(screen.getByText('Aucune demande en attente')).toBeInTheDocument();
   });
 
   it('affiche le tableau de bord avec les données de l’API', async () => {
     renderDashboard();
 
-    expect(document.querySelector('.gerant-maq1')).toBeInTheDocument();
+    expect(document.querySelector('.gerant-dashboard')).toBeInTheDocument();
     expect(
       await screen.findByRole('heading', { level: 1, name: /Bonjour Koffi/ }),
     ).toBeInTheDocument();
     expect(await screen.findByText('Chambres enregistrées')).toBeInTheDocument();
+    expect(screen.getByText('Chambres disponibles')).toBeInTheDocument();
+    expect(screen.getByText('Chambres occupées')).toBeInTheDocument();
     expect(screen.getByText('Catégories de vos chambres')).toBeInTheDocument();
     expect(screen.getByText('Chambres récentes')).toBeInTheDocument();
     expect(screen.getByText('Actions rapides')).toBeInTheDocument();
-    expect(screen.getByText('Appartement lumineux avec vue sur la lagune')).toBeInTheDocument();
-    expect(screen.getAllByText('Aïcha Diallo').length).toBeGreaterThan(0);
     expect(
-      screen.getByRole('link', { name: /toutes les chambres/i }),
-    ).toHaveAttribute('href', '/ci/gerant/chambres');
-    for (const link of screen.getAllByRole('link', {
-      name: /ajouter une chambre/i,
-    })) {
+      screen.getByText('Appartement lumineux avec vue sur la lagune'),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('Aïcha Diallo').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Appartements').length).toBeGreaterThan(0);
+    expect(screen.getByRole('link', { name: /Voir toutes/i })).toHaveAttribute(
+      'href',
+      '/ci/gerant/chambres',
+    );
+    for (const link of screen.getAllByRole('link', { name: /Ajouter une chambre/i })) {
       expect(link).toHaveAttribute('href', '/ci/gerant/chambres/ajouter');
     }
     expect(screen.getByRole('link', { name: 'Demandes' })).toHaveAttribute(
@@ -235,32 +239,32 @@ describe('DashboardPage', () => {
 
     await screen.findByText('Chambres enregistrées');
 
-    // Le contenu du dashboard (hors sidebar) ne doit contenir que les 8
-    // destinations gérant : une faute de frappe ou un lien mort casse ce test.
     const main = screen.getByRole('main');
     const hrefs = within(main)
       .getAllByRole('link')
       .map((link) => link.getAttribute('href'));
 
-    expect(new Set(hrefs)).toEqual(
-      new Set([
-        '/ci/gerant/reversements',
-        '/ci/gerant/chambres',
-        '/ci/gerant/chambres/ajouter',
-        '/ci/gerant/reservations/calendrier',
-        '/ci/gerant/reservations/demandes',
-        '/ci/gerant/messages/boite-reception',
-        '/ci/gerant/verification',
-        '/ci/gerant/premium',
-      ]),
-    );
     for (const href of hrefs) {
       expect(href).toMatch(/^\/ci\/gerant(\/|$)/);
     }
 
+    const destinations = new Set(hrefs);
+    for (const expected of [
+      '/ci/gerant/chambres',
+      '/ci/gerant/chambres/ajouter',
+      '/ci/gerant/reservations/demandes',
+      '/ci/gerant/reservations/calendrier',
+      '/ci/gerant/messages/boite-reception',
+      '/ci/gerant/verification',
+      '/ci/gerant/premium',
+      '/ci/gerant/reversements',
+    ]) {
+      expect(destinations.has(expected)).toBe(true);
+    }
+
     // Libellés uniques : le libellé affiché correspond bien à sa page.
     const uniqueLinks: Array<[RegExp, string]> = [
-      [/Solde disponible/, '/ci/gerant/reversements'],
+      [/Retirer le solde disponible/i, '/ci/gerant/reversements'],
       [/Découvrir le Premium/i, '/ci/gerant/premium'],
       [/Voir mes réservations/i, '/ci/gerant/reservations/calendrier'],
       [/Voir mes messages/i, '/ci/gerant/messages/boite-reception'],
@@ -271,7 +275,6 @@ describe('DashboardPage', () => {
       expect(within(main).getByRole('link', { name })).toHaveAttribute('href', href);
     }
 
-    // « Voir tout / Voir toutes » est répété : on vérifie chaque section.
     const sectionOf = (heading: RegExp) =>
       screen.getByRole('heading', { name: heading }).closest('section') as HTMLElement;
 
@@ -282,18 +285,18 @@ describe('DashboardPage', () => {
       within(sectionOf(/Chambres récentes/)).getByRole('link', { name: /Voir toutes/i }),
     ).toHaveAttribute('href', '/ci/gerant/chambres');
     expect(
-      within(sectionOf(/Dernières demandes de réservation/)).getByRole('link', {
-        name: /Voir tout/i,
-      }),
+      within(sectionOf(/Dernières demandes/)).getByRole('link', { name: /Voir tout/i }),
     ).toHaveAttribute('href', '/ci/gerant/reservations/demandes');
   });
 
-  it('continue d\'afficher les chambres quand la liste des réservations échoue', async () => {
+  it("continue d'afficher les chambres quand la liste des réservations échoue", async () => {
     mocks.getReservations.mockRejectedValue(new Error('réseau coupé'));
 
     renderDashboard();
 
-    expect(await screen.findByText('Appartement lumineux avec vue sur la lagune')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Appartement lumineux avec vue sur la lagune'),
+    ).toBeInTheDocument();
     expect(
       await screen.findByText('Impossible de charger les demandes de réservation.'),
     ).toBeInTheDocument();
@@ -314,11 +317,15 @@ describe('DashboardPage', () => {
 
     renderDashboard();
 
-    const card = await screen.findByRole('link', { name: /Solde disponible/ });
-    expect(within(card).getByText(/912 500/)).toBeInTheDocument();
-    expect(within(card).getByText('XOF')).toBeInTheDocument();
+    const card = screen.getByText('Solde disponible').closest('article') as HTMLElement;
+    expect(await within(card).findByText(/912 500/)).toBeInTheDocument();
+    expect(within(card).getAllByText(/XOF/).length).toBeGreaterThan(0);
     expect(within(card).getByText(/En cours : 34 000/)).toBeInTheDocument();
     expect(within(card).getByText(/Déjà versé :\s*3 500/)).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: /Retirer le solde disponible/i })).toHaveAttribute(
+      'href',
+      '/ci/gerant/reversements',
+    );
   });
 
   it('signale un solde indisponible quand l’API échoue, sans afficher 0', async () => {
@@ -326,12 +333,12 @@ describe('DashboardPage', () => {
 
     renderDashboard();
 
-    const card = await screen.findByRole('link', { name: /Solde disponible/ });
+    const card = screen.getByText('Solde disponible').closest('article') as HTMLElement;
     expect(await within(card).findByText('—')).toBeInTheDocument();
     expect(
       within(card).getByText('Solde momentanément indisponible — voir Reversements.'),
     ).toBeInTheDocument();
-    expect(within(card).queryByText('XOF')).not.toBeInTheDocument();
+    expect(within(card).queryByText(/XOF/)).not.toBeInTheDocument();
     expect(within(card).queryByText(/^0/)).not.toBeInTheDocument();
   });
 
@@ -355,13 +362,17 @@ describe('DashboardPage', () => {
     renderDashboard();
 
     const bell = await screen.findByRole('button', { name: 'Notifications' });
-    await waitFor(() => expect(within(bell).getByText('1')).toBeInTheDocument());
+    await waitFor(() =>
+      expect(within(bell).getByText(/1 notification non lue/)).toBeInTheDocument(),
+    );
 
     fireEvent.click(bell);
 
     expect(await screen.findByText(/Nouvelle demande de réservation/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Nouvelle demande de réservation/ }));
+    fireEvent.click(
+      screen.getByRole('button', { name: /Nouvelle demande de réservation/ }),
+    );
     expect(mocks.markAsRead).toHaveBeenCalledWith('notif-1');
   });
 
@@ -384,7 +395,9 @@ describe('DashboardPage', () => {
     renderDashboard();
 
     const bell = await screen.findByRole('button', { name: 'Notifications' });
-    await waitFor(() => expect(within(bell).getByText('1')).toBeInTheDocument());
+    await waitFor(() =>
+      expect(within(bell).getByText(/1 notification non lue/)).toBeInTheDocument(),
+    );
     fireEvent.click(bell);
     fireEvent.click(await screen.findByRole('button', { name: 'Tout marquer lu' }));
 

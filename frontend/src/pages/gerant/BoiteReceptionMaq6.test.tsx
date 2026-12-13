@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import BoiteReceptionMaq6 from './BoiteReceptionMaq6';
 import type { Conversation, Message } from '../../lib/api';
 import type { Room } from '../../data/rooms';
@@ -39,6 +39,10 @@ vi.mock('../../hooks/useGerantChrome', () => ({
     reservationsCount: 0,
     messagesUnread: 0,
   }),
+}));
+
+vi.mock('../../components/gerant/chrome/GerantPageFrame', () => ({
+  default: ({ children }: { children: React.ReactNode }) => <div className="gerant-dashboard">{children}</div>,
 }));
 
 const conversation: Conversation = {
@@ -92,10 +96,13 @@ function message(overrides: Partial<Message>): Message {
   };
 }
 
-function renderPage() {
+function renderPage(entry = '/ci/gerant/messages/boite-reception/conv-a') {
   return render(
-    <MemoryRouter initialEntries={['/ci/gerant/messages/boite-reception']}>
-      <BoiteReceptionMaq6 />
+    <MemoryRouter initialEntries={[entry]}>
+      <Routes>
+        <Route path="/:market/gerant/messages/boite-reception" element={<BoiteReceptionMaq6 />} />
+        <Route path="/:market/gerant/messages/boite-reception/:conversationId" element={<BoiteReceptionMaq6 />} />
+      </Routes>
     </MemoryRouter>,
   );
 }
@@ -141,9 +148,7 @@ describe('BoiteReceptionMaq6', () => {
 
     const first = await screen.findByText('Bonjour');
     const second = screen.getByText('Toujours disponible ?');
-    expect(
-      first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('marque les messages reçus comme lus et remet le compteur à zéro', async () => {

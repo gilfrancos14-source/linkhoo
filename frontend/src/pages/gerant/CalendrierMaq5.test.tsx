@@ -125,7 +125,7 @@ describe('CalendrierMaq5', () => {
     expect(screen.getByRole('heading', { name: 'Résumé du jour' })).toBeInTheDocument();
     expect(document.querySelectorAll('.week')).toHaveLength(0);
     expect(screen.getByRole('button', { name: 'Jour précédent' })).toBeInTheDocument();
-    expect(screen.getByText(/Aucune réservation pour cette date|→/)).toBeInTheDocument();
+    expect(screen.getByText(/Aucune réservation pour cette date/)).toBeInTheDocument();
   }, 15000);
 
   it('ouvre la vue jour depuis une case du calendrier', async () => {

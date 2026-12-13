@@ -7,12 +7,15 @@ export type GerantTheme = 'light' | 'dark';
 export const GERANT_THEME_STORAGE_KEY = 'gerant-theme';
 
 function readStoredTheme(): GerantTheme {
-  if (typeof window === 'undefined') return 'dark';
+  // Le tableau de bord de référence est clair (fond #F6F8FC) : sans préférence
+  // enregistrée, on démarre en clair. Les pages historiques restent lisibles
+  // dans les deux thèmes, et la bascule est mémorisée.
+  if (typeof window === 'undefined') return 'light';
   try {
     const stored = window.localStorage.getItem(GERANT_THEME_STORAGE_KEY);
-    return stored === 'light' ? 'light' : 'dark';
+    return stored === 'dark' ? 'dark' : 'light';
   } catch {
-    return 'dark';
+    return 'light';
   }
 }
 
@@ -42,7 +45,7 @@ function getSnapshot(): GerantTheme {
 }
 
 function getServerSnapshot(): GerantTheme {
-  return 'dark';
+  return 'light';
 }
 
 /**

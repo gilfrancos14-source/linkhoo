@@ -1,5 +1,4 @@
-import { useHomePath } from '../../hooks/useHomePath';
-import '../../styles/39-gerant-verification.css';
+﻿import { useHomePath } from '../../hooks/useHomePath';
 import VerificationStaticSection from './verification/VerificationStaticSection';
 
 export default function VerificationPage() {

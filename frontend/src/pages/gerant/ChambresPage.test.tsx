@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { MarketProvider } from '../../contexts/MarketContext';
 import ChambresPage from './ChambresPage';
@@ -154,7 +154,7 @@ describe('ChambresPage', () => {
   it('affiche les chambres chargées depuis l’API', async () => {
     renderPage();
 
-    expect(document.querySelector('.gerant-maq2')).toBeInTheDocument();
+    expect(document.querySelector('.gerant-dashboard')).not.toBeNull();
     expect(
       screen.getByRole('heading', { level: 1, name: 'Mes chambres' }),
     ).toBeInTheDocument();
@@ -199,13 +199,36 @@ describe('ChambresPage', () => {
       await screen.findByText('Appartement lumineux avec vue sur la lagune'),
     ).toBeInTheDocument();
     expect(screen.getByText('Villa avec piscine')).toBeInTheDocument();
-    expect(screen.getByText('75 000 FCFA / nuit')).toBeInTheDocument();
-    expect(screen.getByText('150 000 FCFA / mois')).toBeInTheDocument();
+    expect(screen.getByText('75 000 FCFA')).toBeInTheDocument();
+    expect(screen.getByText('/ nuit')).toBeInTheDocument();
+    expect(screen.getByText('150 000 FCFA')).toBeInTheDocument();
+    expect(screen.getByText('/ mois')).toBeInTheDocument();
+    expect(screen.getAllByText('Appartements').length).toBeGreaterThan(1);
+    expect(screen.getAllByText('Chambres premium').length).toBeGreaterThan(1);
 
-    const statuts = Array.from(
-      document.querySelectorAll('.gerant-maq2 .st'),
-      (badge) => badge.textContent,
-    );
+    const statuts = screen.getAllByRole('status').map((badge) => badge.textContent);
     expect(statuts).toEqual(['Disponible', 'Occupée']);
+  });
+
+  it('bascule la disponibilité via l’API', async () => {
+    renderPage();
+
+    const toggle = await screen.findByRole('switch', {
+      name: 'Désactiver Appartement lumineux avec vue sur la lagune',
+    });
+    fireEvent.click(toggle);
+
+    expect(mocks.toggleRoom).toHaveBeenCalledWith('room-1');
+  });
+
+  it('filtre les chambres par statut', async () => {
+    renderPage();
+
+    await screen.findByText('Appartement lumineux avec vue sur la lagune');
+    fireEvent.change(screen.getByLabelText('Statut'), { target: { value: 'occupied' } });
+
+    expect(screen.getByText('1 chambre trouvée')).toBeInTheDocument();
+    expect(screen.queryByText('Appartement lumineux avec vue sur la lagune')).toBeNull();
+    expect(screen.getByText('Villa avec piscine')).toBeInTheDocument();
   });
 });

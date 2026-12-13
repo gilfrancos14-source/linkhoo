@@ -1,0 +1,123 @@
+/* ==========================================================================
+   Tableau de bord gérant — intégration de la maquette « Aperçu du tableau de
+   bord ». Le projet compile Tailwind SANS preflight (corePlugins.preflight =
+   false) : ce fichier rétablit un reset scopé pour obtenir le même rendu que
+   le HTML de référence, sans toucher au reste du site.
+   ========================================================================== */
+
+.gerant-dashboard {
+  font-family: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Reset à spécificité nulle (``:where``) : les utilitaires Tailwind, chargés
+   dans un autre chunk CSS, doivent toujours pouvoir reprendre la main
+   (padding des champs, bordures, tailles de titres…). */
+:where(.gerant-dashboard) *,
+:where(.gerant-dashboard) *::before,
+:where(.gerant-dashboard) *::after {
+  box-sizing: border-box;
+  border-width: 0;
+  border-style: solid;
+  border-color: #e5e7eb;
+}
+
+:where(.gerant-dashboard) :where(h1, h2, h3, h4, h5, h6) {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+:where(.gerant-dashboard) :where(p, h1, h2, h3, h4, h5, h6, ul, ol, figure, blockquote) {
+  margin: 0;
+}
+
+:where(.gerant-dashboard) :where(ul, ol) {
+  list-style: none;
+  padding: 0;
+}
+
+:where(.gerant-dashboard) button,
+:where(.gerant-dashboard) [role='button'] {
+  cursor: pointer;
+}
+
+:where(.gerant-dashboard) :disabled {
+  cursor: default;
+}
+
+:where(.gerant-dashboard) :where(button, [type='button'], [type='submit']) {
+  -webkit-appearance: button;
+  background-color: transparent;
+  background-image: none;
+  color: inherit;
+  font: inherit;
+}
+
+:where(.gerant-dashboard) :where(input, textarea, select) {
+  margin: 0;
+  padding: 0;
+  font-family: inherit;
+  font-size: 100%;
+  line-height: inherit;
+  color: inherit;
+}
+
+.gerant-dashboard [type='search'] {
+  -webkit-appearance: textfield;
+  outline-offset: -2px;
+}
+
+.gerant-dashboard ::-webkit-search-decoration {
+  -webkit-appearance: none;
+}
+
+.gerant-dashboard input::placeholder,
+.gerant-dashboard textarea::placeholder {
+  opacity: 1;
+}
+
+:where(.gerant-dashboard) :where(a) {
+  color: inherit;
+  text-decoration: inherit;
+}
+
+:where(.gerant-dashboard) svg {
+  display: block;
+  vertical-align: middle;
+}
+
+:where(.gerant-dashboard) table {
+  border-collapse: collapse;
+  text-indent: 0;
+  border-color: inherit;
+}
+
+.gerant-dashboard :focus-visible {
+  outline: revert;
+  outline-offset: revert;
+  border-radius: revert;
+}
+
+.gerant-dashboard ::selection {
+  background: Highlight;
+  color: HighlightText;
+}
+
+/* Le site ajoute une barre d'accent fixe sur <html> : la maquette n'en a pas. */
+html:has(.gerant-dashboard)::before {
+  display: none;
+}
+
+/* Le site force overflow:hidden sur <main> : la maquette ne le fait pas. */
+.gerant-dashboard main {
+  overflow: visible;
+}
+
+/* Anneau de focus harmonisé avec le token accent-orange. */
+.gerant-dashboard :where(button, a, [role='button']):focus-visible {
+  outline: 2px solid #f97316;
+  outline-offset: 2px;
+}
