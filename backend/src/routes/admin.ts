@@ -505,7 +505,7 @@ router.get('/gerants', requireAdminAuth, requirePermission('gerants'), async (re
     const runQuery = (from: number, to: number) => {
       let query = supabaseAdmin
         .from('gerants')
-        .select('id, email, nom, prenom, phone, market, is_principal, signup_country, signup_country_name, geo_status, geo_confidence, geo_reasons, is_verified, verified_at, verification_requested_at, verification_status, verification_rejection_reason, verification_submitted_at, verification_reviewed_at, is_premium, property_maps_url, property_lat, property_lng, payout_method, payout_phone, payout_provider, payout_bank_code, payout_bank_name, payout_account_number, payout_holder_name, payout_verified_at, created_at')
+        .select(GERANT_COLUMNS)
         .order('created_at', { ascending: false })
         // created_at n'est pas unique : sans second critère, deux pages
         // peuvent se chevaucher ou se sauter des lignes.
@@ -691,15 +691,57 @@ router.patch('/gerants/:id/revoke-verification', requireAdminAuth, requirePermis
 router.patch('/gerants/:id/principal', requireAdminAuth, requirePermission('gerants'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedParams = idParamsSchema.safeParse(req.params);
-    const parsedBody = z.object({ is_principal: z.boolean() }).strict().safeParse(req.body);
+    const parsedBody = z
+      .object({
+        principal_scope: z.enum(['none', 'market', 'global']).optional(),
+        is_principal: z.boolean().optional(),
+      })
+      .strict()
+      .safeParse(req.body);
     if (!parsedParams.success || !parsedBody.success) {
       return res.status(400).json({ error: 'Données invalides' });
+    }
+
+    const requestedScope = parsedBody.data.principal_scope
+      ?? (typeof parsedBody.data.is_principal === 'boolean'
+        ? (parsedBody.data.is_principal ? 'global' : 'none')
+        : null);
+    if (!requestedScope) {
+      return res.status(400).json({ error: 'principal_scope requis' });
+    }
+
+    const { data: target, error: targetError } = await supabaseAdmin
+      .from('gerants')
+      .select('id, market')
+      .eq('id', parsedParams.data.id)
+      .maybeSingle();
+    if (targetError) throw targetError;
+    if (!target) return res.status(404).json({ error: 'Gérant introuvable' });
+
+    if (requestedScope === 'global') {
+      const { error: clearGlobalError } = await supabaseAdmin
+        .from('gerants')
+        .update({ principal_scope: 'none', is_principal: false })
+        .eq('principal_scope', 'global')
+        .neq('id', target.id);
+      if (clearGlobalError) throw clearGlobalError;
+    }
+
+    if (requestedScope === 'market') {
+      const { error: clearMarketError } = await supabaseAdmin
+        .from('gerants')
+        .update({ principal_scope: 'none', is_principal: false })
+        .eq('principal_scope', 'market')
+        .eq('market', target.market)
+        .neq('id', target.id);
+      if (clearMarketError) throw clearMarketError;
     }
 
     const { data, error } = await supabaseAdmin
       .from('gerants')
       .update({
-        is_principal: parsedBody.data.is_principal,
+        principal_scope: requestedScope,
+        is_principal: requestedScope !== 'none',
         updated_at: new Date().toISOString(),
       })
       .eq('id', parsedParams.data.id)
@@ -708,24 +750,11 @@ router.patch('/gerants/:id/principal', requireAdminAuth, requirePermission('gera
     if (error) throw error;
     if (!data) return res.status(404).json({ error: 'Gérant introuvable' });
 
-    // Un seul gérant principal à la fois : si on en désigne un nouveau, tous les
-    // précédents sont retirés de cette fonction (sinon deux « gérants principaux »
-    // pourraient coexister et publier pour leurs propres partenaires).
-    if (parsedBody.data.is_principal) {
-      const { error: cascadeError } = await supabaseAdmin
-        .from('gerants')
-        .update({ is_principal: false })
-        .neq('id', parsedParams.data.id);
-      if (cascadeError) throw cascadeError;
-    }
-
     res.json(data);
   } catch (err) {
     next(err);
   }
 });
-
-// ── Vérification Documents Admin ──
 
 router.get('/gerants/:id/documents', requireAdminAuth, requirePermission('gerants'), async (req: Request, res: Response, next: NextFunction) => {
   try {

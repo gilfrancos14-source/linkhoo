@@ -40,7 +40,7 @@ const normalGerant = clerkBearer('gerant_1');
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(verifyToken).mockImplementation(defaultVerifyToken);
-  gerants = fakeChain({ data: { id: 'g1' }, error: null });
+  gerants = fakeChain({ data: { id: 'g1', is_principal: true, principal_scope: 'market' }, error: null });
   partners = fakeChain({ data: null, error: null });
   stub();
 });

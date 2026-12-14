@@ -266,6 +266,7 @@ export interface AdminGerant {
   market: MarketCode;
   /** Gérant principal : publie pour des partenaires sur tous les marchés. */
   is_principal?: boolean;
+  principal_scope?: 'none' | 'market' | 'global';
   is_verified: boolean;
   verified_at: string | null;
   verification_requested_at: string | null;
@@ -662,10 +663,11 @@ export const apiAdmin = {
     adminRequest<AdminGerant>(`/admin/gerants/${id}/revoke-verification`, { method: 'PATCH' }),
 
   /** Désigne (ou retire) le gérant principal. */
-  setGerantPrincipal: (id: string, isPrincipal: boolean) =>
+    /** Désigne le rôle principal du gérant (global / marché / aucun). */
+  setGerantPrincipal: (id: string, principal_scope: 'none' | 'market' | 'global') =>
     adminRequest<AdminGerant>(`/admin/gerants/${id}/principal`, {
       method: 'PATCH',
-      body: JSON.stringify({ is_principal: isPrincipal }),
+      body: JSON.stringify({ principal_scope }),
     }),
 
   /** Valide (ou révoque) les coordonnées de reversement d'un gérant. */

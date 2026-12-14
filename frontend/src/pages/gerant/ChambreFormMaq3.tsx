@@ -75,8 +75,12 @@ export default function ChambreFormMaq3({
   const { market: contextMarket } = useMarket();
   // Le gérant principal peut choisir n'importe quel marché (les gérants
   // classiques restent liés à leur marché, imposé par l'URL).
+  // Seul le principal global peut choisir un autre marché. Le principal de marché garde son marché.
+  const [principalScope, setPrincipalScope] = useState<'none' | 'market' | 'global'>('none');
+  const isPrincipal = principalScope !== 'none';
+  const canChooseMarket = principalScope === 'global';
   const [marketChoice, setMarketChoice] = useState<MarketCode | null>(null);
-  const market = marketOverride ?? marketChoice ?? contextMarket;
+  const market = marketOverride ?? (canChooseMarket ? marketChoice : null) ?? contextMarket;
   const navigate = useNavigate();
   const homePath = useHomePath();
   const gerantPath = `${homePath}/gerant`;
@@ -98,7 +102,6 @@ export default function ChambreFormMaq3({
   const [saved, setSaved] = useState(false);
   // Le partenaire est un contact privé réservé au gérant principal.
   // En mode admin (`saveRoom`), on n'appelle pas les routes Clerk.
-  const [isPrincipal, setIsPrincipal] = useState(false);
   const [partners, setPartners] = useState<Partner[]>([]);
 
   useEffect(() => {
@@ -125,7 +128,13 @@ export default function ChambreFormMaq3({
     apiGerants
       .getMe()
       .then((gerant) => {
-        if (alive) setIsPrincipal(Boolean(gerant.is_principal));
+        if (!alive) return;
+        const scope = gerant.principal_scope === 'global' || gerant.principal_scope === 'market'
+          ? gerant.principal_scope
+          : gerant.is_principal
+            ? 'global'
+            : 'none';
+        setPrincipalScope(scope);
       })
       .catch(() => {});
     return () => {
@@ -510,6 +519,7 @@ export default function ChambreFormMaq3({
                     citySuggestions={citySuggestions}
                     market={market}
                     isPrincipal={isPrincipal}
+                    canChooseMarket={canChooseMarket}
                     marketOverride={marketOverride}
                     onMarketChange={setMarketChoice}
                     partners={partners}

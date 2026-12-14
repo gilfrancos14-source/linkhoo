@@ -22,6 +22,7 @@ interface StepIdentificationProps {
   citySuggestions: string[];
   market: MarketCode;
   isPrincipal: boolean;
+  canChooseMarket: boolean;
   marketOverride?: MarketCode;
   onMarketChange: (market: MarketCode) => void;
   partners: Partner[];
@@ -37,6 +38,7 @@ export default function StepIdentification({
   citySuggestions,
   market,
   isPrincipal,
+  canChooseMarket,
   marketOverride,
   onMarketChange,
   partners,
@@ -46,7 +48,7 @@ export default function StepIdentification({
     <>
       {extraFields && <div>{extraFields}</div>}
 
-      {isPrincipal && !marketOverride && (
+      {canChooseMarket && !marketOverride && (
         <div className="flex flex-col gap-1.5">
           <label htmlFor="maq3-market" className={labelClass}>
             Marché de publication

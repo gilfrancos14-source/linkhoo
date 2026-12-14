@@ -615,7 +615,8 @@ router.post('/', requireClerkAuth, async (req: Request, res: Response, next: Nex
 
     // Le gérant principal n'est pas limité à son marché : il publie pour des
     // partenaires situés ailleurs. Les gérants classiques gardent la règle.
-    if (!gerantInfo.isPrincipal && parsedBody.data.market !== gerantInfo.market) {
+    // Principal global: tous marchés. Principal de marché / standard: marché propre uniquement.
+    if (gerantInfo.principalScope !== 'global' && parsedBody.data.market !== gerantInfo.market) {
       return res.status(403).json({ error: 'Vous ne pouvez créer des chambres que dans votre marché' });
     }
 

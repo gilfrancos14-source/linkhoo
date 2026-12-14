@@ -61,19 +61,6 @@ export default function AdminGerantDrawer({ gerant, onClose, onUpdated }: AdminG
     }
   };
 
-  const handleTogglePrincipal = async () => {
-    setActionLoading('principal');
-    setError('');
-    try {
-      const updated = await apiAdmin.setGerantPrincipal(gerant.id, !gerant.is_principal);
-      onUpdated(updated);
-    } catch (err: any) {
-      setError(err.message || 'Erreur lors de la modification');
-    } finally {
-      setActionLoading(null);
-    }
-  };
-
   const handleStartReview = async () => {
     setActionLoading('start-review');
     try {
@@ -181,7 +168,9 @@ export default function AdminGerantDrawer({ gerant, onClose, onUpdated }: AdminG
               <span className={`admin-badge ${gerant.is_verified ? 'admin-badge--success' : gerant.verification_status === 'pending' ? 'admin-badge--warning' : gerant.verification_status === 'under_review' ? 'admin-badge--info' : 'admin-badge--danger'}`}>
                 {gerant.is_verified ? 'Vérifié' : gerant.verification_status === 'pending' ? 'En attente' : gerant.verification_status === 'under_review' ? 'En révision' : gerant.verification_status === 'rejected' ? 'Rejeté' : 'Non vérifié'}
               </span>
-              {gerant.is_principal && <span className="admin-badge admin-badge--info">Gérant principal</span>}
+              {gerant.principal_scope === 'global' && <span className="admin-badge admin-badge--info">Principal global</span>}
+              {gerant.principal_scope === 'market' && <span className="admin-badge admin-badge--info">Principal {gerant.market}</span>}
+              {!gerant.principal_scope && gerant.is_principal && <span className="admin-badge admin-badge--info">Gérant principal</span>}
             </div>
           </div>
           <button onClick={handleClose} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px', color: 'var(--admin-ink-soft)', flexShrink: 0 }}>
@@ -214,32 +203,43 @@ export default function AdminGerantDrawer({ gerant, onClose, onUpdated }: AdminG
             </dl>
           </div>
 
-          <div style={{ border: '1px solid var(--admin-line)', borderRadius: '10px', padding: '16px', marginBottom: '16px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                    <div style={{ border: '1px solid var(--admin-line)', borderRadius: '10px', padding: '16px', marginBottom: '16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 600 }}>Gérant principal</h3>
+                <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 600 }}>Rôle principal</h3>
                 <p style={{ margin: '6px 0 0', fontSize: '12px', color: 'var(--admin-ink-soft)' }}>
-                  Seul le gérant principal peut publier des logements pour des partenaires
-                  (numéros privés) et sur tous les marchés.
+                  Global = tous marchés. Marché = mêmes fonctions principal, limité au marché du gérant ({gerant.market}).
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={handleTogglePrincipal}
-                disabled={actionLoading === 'principal'}
-                className="admin-btn admin-btn--secondary"
-                style={{ flexShrink: 0 }}
-              >
-                {actionLoading === 'principal'
-                  ? '…'
-                  : gerant.is_principal
-                    ? 'Retirer le rôle'
-                    : 'Désigner principal'}
-              </button>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
+                <select
+                  value={gerant.principal_scope ?? (gerant.is_principal ? 'global' : 'none')}
+                  disabled={actionLoading === 'principal'}
+                  onChange={async (e) => {
+                    const scope = e.target.value as 'none' | 'market' | 'global';
+                    setActionLoading('principal');
+                    setError('');
+                    try {
+                      const updated = await apiAdmin.setGerantPrincipal(gerant.id, scope);
+                      onUpdated(updated);
+                    } catch (err: any) {
+                      setError(err.message || 'Erreur lors de la modification');
+                    } finally {
+                      setActionLoading(null);
+                    }
+                  }}
+                  className="admin-input"
+                  style={{ minWidth: 170 }}
+                >
+                  <option value="none">Non principal</option>
+                  <option value="market">Principal du marché ({gerant.market})</option>
+                  <option value="global">Principal global</option>
+                </select>
+              </div>
             </div>
           </div>
 
-          <div style={{ border: '1px solid var(--admin-line)', borderRadius: '10px', padding: '16px', marginBottom: '16px' }}>
+<div style={{ border: '1px solid var(--admin-line)', borderRadius: '10px', padding: '16px', marginBottom: '16px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
               <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 600 }}>Coordonnées de reversement</h3>
               <span className={`admin-badge ${payoutVerifiedAt ? 'admin-badge--success' : 'admin-badge--warning'}`}>

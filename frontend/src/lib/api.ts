@@ -852,6 +852,7 @@ export interface GerantData {
   market: MarketCode;
   /** Gérant principal : peut publier pour des partenaires sur tous les marchés. */
   is_principal?: boolean;
+  principal_scope?: 'none' | 'market' | 'global';
   is_verified: boolean;
   verified_at: string | null;
   verification_requested_at: string | null;
