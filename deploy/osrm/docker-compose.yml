@@ -1,0 +1,146 @@
+# OSRM — un service par marché.
+#
+# Le backend choisit l'instance via OSRM_BASE_URL_<MARKET> (OSRM_BASE_URL_CI,
+# OSRM_BASE_URL_BJ, …). Ce fichier expose chaque instance sur 127.0.0.1 avec un
+# port différent, ce qui convient au backend lancé hors Docker (dev) ou sur le
+# même hôte.
+#
+# Préparer les données AVANT de démarrer (voir deploy/osrm/README.md) :
+#   node deploy/osrm/prepare-market.mjs BJ
+#   docker compose -f deploy/osrm/docker-compose.yml --profile bj up -d
+#
+# Ne lancer que les marchés réellement actifs : chaque instance charge son
+# extrait en RAM. Un VPS 8 Go ne peut pas faire tourner les 12 pays + Postgres
+# + Redis + l’API.
+
+name: ilehya-osrm
+
+x-osrm-common: &osrm-common
+  image: ${OSRM_IMAGE:-osrm/osrm-backend:v5.25.0}
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "20m"
+      max-file: "3"
+
+services:
+  osrm-ci:
+    <<: *osrm-common
+    profiles: ["ci"]
+    container_name: ilehya-osrm-ci
+    command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "10000", "/data/ivory-coast.osrm"]
+    volumes:
+      - ./data/ci:/data:ro
+    ports:
+      - "127.0.0.1:5011:5000"
+
+  osrm-bj:
+    <<: *osrm-common
+    profiles: ["bj"]
+    container_name: ilehya-osrm-bj
+    command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "10000", "/data/benin.osrm"]
+    volumes:
+      - ./data/bj:/data:ro
+    ports:
+      - "127.0.0.1:5012:5000"
+
+  osrm-sn:
+    <<: *osrm-common
+    profiles: ["sn"]
+    container_name: ilehya-osrm-sn
+    command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "10000", "/data/senegal-and-gambia.osrm"]
+    volumes:
+      - ./data/sn:/data:ro
+    ports:
+      - "127.0.0.1:5013:5000"
+
+  osrm-tg:
+    <<: *osrm-common
+    profiles: ["tg"]
+    container_name: ilehya-osrm-tg
+    command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "10000", "/data/togo.osrm"]
+    volumes:
+      - ./data/tg:/data:ro
+    ports:
+      - "127.0.0.1:5014:5000"
+
+  osrm-cm:
+    <<: *osrm-common
+    profiles: ["cm"]
+    container_name: ilehya-osrm-cm
+    command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "10000", "/data/cameroon.osrm"]
+    volumes:
+      - ./data/cm:/data:ro
+    ports:
+      - "127.0.0.1:5015:5000"
+
+  osrm-bf:
+    <<: *osrm-common
+    profiles: ["bf"]
+    container_name: ilehya-osrm-bf
+    command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "10000", "/data/burkina-faso.osrm"]
+    volumes:
+      - ./data/bf:/data:ro
+    ports:
+      - "127.0.0.1:5016:5000"
+
+  osrm-cg:
+    <<: *osrm-common
+    profiles: ["cg"]
+    container_name: ilehya-osrm-cg
+    command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "10000", "/data/congo-brazzaville.osrm"]
+    volumes:
+      - ./data/cg:/data:ro
+    ports:
+      - "127.0.0.1:5017:5000"
+
+  osrm-ga:
+    <<: *osrm-common
+    profiles: ["ga"]
+    container_name: ilehya-osrm-ga
+    command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "10000", "/data/gabon.osrm"]
+    volumes:
+      - ./data/ga:/data:ro
+    ports:
+      - "127.0.0.1:5018:5000"
+
+  osrm-gn:
+    <<: *osrm-common
+    profiles: ["gn"]
+    container_name: ilehya-osrm-gn
+    command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "10000", "/data/guinea.osrm"]
+    volumes:
+      - ./data/gn:/data:ro
+    ports:
+      - "127.0.0.1:5019:5000"
+
+  osrm-ml:
+    <<: *osrm-common
+    profiles: ["ml"]
+    container_name: ilehya-osrm-ml
+    command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "10000", "/data/mali.osrm"]
+    volumes:
+      - ./data/ml:/data:ro
+    ports:
+      - "127.0.0.1:5020:5000"
+
+  osrm-ne:
+    <<: *osrm-common
+    profiles: ["ne"]
+    container_name: ilehya-osrm-ne
+    command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "10000", "/data/niger.osrm"]
+    volumes:
+      - ./data/ne:/data:ro
+    ports:
+      - "127.0.0.1:5021:5000"
+
+  osrm-cd:
+    <<: *osrm-common
+    profiles: ["cd"]
+    container_name: ilehya-osrm-cd
+    command: ["osrm-routed", "--algorithm", "mld", "--max-table-size", "10000", "/data/congo-democratic-republic.osrm"]
+    volumes:
+      - ./data/cd:/data:ro
+    ports:
+      - "127.0.0.1:5022:5000"

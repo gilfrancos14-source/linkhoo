@@ -1,7 +1,15 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { createServer } from 'http';
 import { LocationTrackingService } from './locationTracking';
+import { createToken } from '../utils/jwt';
+
+// Le socket chauffeur exige un JWT signé avec le secret chauffeur.
+process.env.DRIVER_JWT_SECRET = 'location-tracking-test-secret';
+// Les tests unitaires portent sur le service : on garde le mode migration pour
+// les connexions client sans Clerk (l'auth stricte est testée juste en dessous).
+process.env.LOCATION_WS_CLIENT_AUTH = 'optional';
+const driverToken = (driverId: string) => createToken({ id: driverId, role: 'driver' });
 
 // Mock the database pool
 vi.mock('../db/pool', () => ({
@@ -87,7 +95,7 @@ describe('Location Tracking Service', () => {
       
       // Mock database query to return a valid mission
       const originalTrackDriver = trackingService.trackDriver;
-      trackingService.trackDriver = async (cid: string, did: string) => {
+      trackingService.trackDriver = async (_cid: string, _did: string) => {
         // Simulate successful mission check
         return true;
       };
@@ -117,7 +125,9 @@ describe('Location Tracking Service', () => {
     it('should handle driver connection through WebSocket', async () => {
       return new Promise<void>((done) => {
         const driverId = 'test-driver-4';
-        const ws = new WebSocket(`ws://localhost:${port}/api/location/tracking?driverId=${driverId}`);
+        const ws = new WebSocket(
+          `ws://localhost:${port}/api/location/tracking?driverId=${driverId}&token=${driverToken(driverId)}`,
+        );
         
         ws.on('open', () => {
           expect(ws.readyState).toBe(WebSocket.OPEN);
@@ -129,6 +139,45 @@ describe('Location Tracking Service', () => {
           done(error as any);
         });
       });
+    });
+
+    it('refuse une connexion chauffeur sans token', async () => {
+      const code = await new Promise<number>((resolve, reject) => {
+        const ws = new WebSocket(`ws://localhost:${port}/api/location/tracking?driverId=driver-unauth`);
+        ws.on('close', (closeCode) => resolve(closeCode));
+        ws.on('error', reject);
+      });
+
+      expect(code).toBe(1008);
+    });
+
+    it('refuse un token valide utilisé pour un autre chauffeur', async () => {
+      const code = await new Promise<number>((resolve, reject) => {
+        const ws = new WebSocket(
+          `ws://localhost:${port}/api/location/tracking?driverId=driver-victim&token=${driverToken('driver-attacker')}`,
+        );
+        ws.on('close', (closeCode) => resolve(closeCode));
+        ws.on('error', reject);
+      });
+
+      expect(code).toBe(1008);
+    });
+
+    it('refuse une connexion client sans token quand la vérification est obligatoire', async () => {
+      delete process.env.LOCATION_WS_CLIENT_AUTH;
+      try {
+        const code = await new Promise<number>((resolve, reject) => {
+          const ws = new WebSocket(
+            `ws://localhost:${port}/api/location/tracking?clientId=client-sans-token`,
+          );
+          ws.on('close', (closeCode) => resolve(closeCode));
+          ws.on('error', reject);
+        });
+
+        expect(code).toBe(1008);
+      } finally {
+        process.env.LOCATION_WS_CLIENT_AUTH = 'optional';
+      }
     });
 
     it('should handle client connection through WebSocket', async () => {
@@ -157,6 +206,54 @@ describe('Location Tracking Service', () => {
           done();
         });
       });
+    });
+  });
+
+  describe('Fresh location request', () => {
+    it('returns null when the driver is not connected', async () => {
+      await expect(trackingService.requestDriverLocation('driver-offline', 100)).resolves.toBeNull();
+    });
+
+    it('asks a connected driver and resolves with the position he sends', async () => {
+      const driverId = 'driver-fresh-1';
+      const ws = new WebSocket(
+        `ws://localhost:${port}/api/location/tracking?driverId=${driverId}&token=${driverToken(driverId)}`,
+      );
+      await new Promise<void>((resolve, reject) => {
+        ws.on('open', () => resolve());
+        ws.on('error', reject);
+      });
+
+      // Le chauffeur répond à `location_request` par une position classique.
+      ws.on('message', (data) => {
+        const message = JSON.parse(data.toString());
+        if (message.type === 'location_request') {
+          expect(message.reason).toBe('mission_accept');
+          ws.send(JSON.stringify({ latitude: 6.365, longitude: 2.428 }));
+        }
+      });
+
+      const location = await trackingService.requestDriverLocation(driverId, 2_000);
+
+      expect(location).toMatchObject({ latitude: 6.365, longitude: 2.428 });
+      expect(location!.timestamp).toBeInstanceOf(Date);
+
+      ws.close();
+    });
+
+    it('resolves null when the driver does not answer in time', async () => {
+      const driverId = 'driver-silent-1';
+      const ws = new WebSocket(
+        `ws://localhost:${port}/api/location/tracking?driverId=${driverId}&token=${driverToken(driverId)}`,
+      );
+      await new Promise<void>((resolve, reject) => {
+        ws.on('open', () => resolve());
+        ws.on('error', reject);
+      });
+
+      await expect(trackingService.requestDriverLocation(driverId, 150)).resolves.toBeNull();
+
+      ws.close();
     });
   });
 });

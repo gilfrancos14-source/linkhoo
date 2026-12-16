@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@clerk/clerk-react';
 import {
   AlertCircle,
@@ -7,6 +7,7 @@ import {
   CalendarClock,
   Car,
   CheckCircle2,
+  Clock,
   CreditCard,
   Loader2,
   MapPin,
@@ -16,8 +17,8 @@ import {
 } from 'lucide-react';
 import { useMarket } from '../contexts/MarketContext';
 import { apiClients, type ClientProfileData } from '../lib/api';
-import { createTaxiMission, getAvailableVehicles } from '../services/taxi';
-import type { TaxiVehicle } from '../services/taxi';
+import { createTaxiMission, createTaxiMissionPaymentSession, getAvailableVehicles, getTaxiMissionSummary, resolveMapLink, searchGeocode } from '../services/taxi';
+import type { GeocodeResult, TaxiMissionPaymentState, TaxiMissionSummary, TaxiVehicle } from '../services/taxi';
 import { Button } from '../components/ui/button';
 
 type Step = 'form' | 'vehicle' | 'payment';
@@ -79,26 +80,78 @@ function formatPrice(amount: number) {
   return amount.toLocaleString('fr-FR');
 }
 
+function formatDuration(minutes?: number | null) {
+  if (!minutes || !Number.isFinite(minutes)) return 'Durée estimée selon le trajet';
+  if (minutes < 60) return `~${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `~${h} h ${m} min` : `~${h} h`;
+}
+
+function formatKm(meters?: number | null) {
+  if (meters == null || !Number.isFinite(meters)) return '—';
+  const km = meters / 1000;
+  return `${km < 10 ? km.toFixed(1) : Math.round(km)} km`;
+}
+
+type TaxiNavState = {
+  preselectVehicle?: TaxiVehicle;
+  pickup?: string;
+  destination?: string;
+  dateTime?: string;
+  phone?: string;
+  estimatedPrice?: number | null;
+  estimatedDurationMinutes?: number | null;
+  pickupCoords?: { lat: number; lng: number } | null;
+  destinationCoords?: { lat: number; lng: number } | null;
+  roomId?: string | null;
+  reservationId?: string | null;
+};
+
 export default function TaxiBookingPage() {
   const { market } = useMarket();
   const slug = market.toLowerCase();
   const navigate = useNavigate();
+  const location = useLocation();
+  const navState = (location.state || {}) as TaxiNavState;
+  const searchParams = new URLSearchParams(location.search);
   const { isLoaded, isSignedIn } = useAuth();
 
   const [client, setClient] = useState<ClientProfileData | null>(null);
   const [clientLoading, setClientLoading] = useState(false);
-  const [step, setStep] = useState<Step>('form');
-  const [pickup, setPickup] = useState('');
-  const [destination, setDestination] = useState('');
-  const [dateTime, setDateTime] = useState('');
-  const [phone, setPhone] = useState('');
+  const missionParam = searchParams.get('mission') || '';
+  const [step, setStep] = useState<Step>(
+    navState.preselectVehicle ? 'vehicle' : missionParam ? 'payment' : 'form',
+  );
+  const [pickup, setPickup] = useState(navState.pickup || searchParams.get('pickup') || '');
+  const [destination, setDestination] = useState(navState.destination || searchParams.get('destination') || '');
+  const [dateTime, setDateTime] = useState(navState.dateTime || searchParams.get('dateTime') || '');
+  const [phone, setPhone] = useState(navState.phone || searchParams.get('phone') || '');
+  const [pickupCoords, setPickupCoords] = useState<{ lat: number; lng: number } | null>(navState.pickupCoords ?? null);
+  const [destinationCoords] = useState<{ lat: number; lng: number } | null>(() => {
+    if (navState.destinationCoords) return navState.destinationCoords;
+    const lat = searchParams.get('destinationLat');
+    const lng = searchParams.get('destinationLng');
+    if (lat != null && lng != null && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng))) {
+      return { lat: Number(lat), lng: Number(lng) };
+    }
+    return null;
+  });
+  const [roomId] = useState(navState.roomId || searchParams.get('roomId') || '');
+  const [reservationId] = useState(navState.reservationId || searchParams.get('reservationId') || '');
+  const [pickupSuggestions, setPickupSuggestions] = useState<GeocodeResult[]>([]);
+  const [pickupSearching, setPickupSearching] = useState(false);
 
-  const [vehicle, setVehicle] = useState<TaxiVehicle | null>(null);
-  const [estimatedPrice, setEstimatedPrice] = useState<number | null>(null);
-  const [payment, setPayment] = useState<
-    Awaited<ReturnType<typeof createTaxiMission>>['payment']
-  >(undefined);
-  const [missionId, setMissionId] = useState<string | null>(null);
+  const [vehicles, setVehicles] = useState<TaxiVehicle[]>(navState.preselectVehicle ? [navState.preselectVehicle] : []);
+  const [vehicle, setVehicle] = useState<TaxiVehicle | null>(navState.preselectVehicle || null);
+  const [estimatedPrice, setEstimatedPrice] = useState<number | null>(navState.estimatedPrice ?? navState.preselectVehicle?.estimatedPrice ?? null);
+  const [estimatedDurationMinutes, setEstimatedDurationMinutes] = useState<number | null>(
+    navState.estimatedDurationMinutes ?? navState.preselectVehicle?.estimatedDurationMinutes ?? null,
+  );
+  const [payment, setPayment] = useState<TaxiMissionPaymentState | undefined>(undefined);
+  const [missionId, setMissionId] = useState<string | null>(missionParam || null);
+  const [missionSummary, setMissionSummary] = useState<TaxiMissionSummary | null>(null);
+  const sessionAttemptRef = useRef(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -118,6 +171,105 @@ export default function TaxiBookingPage() {
 
   const homePath = `/${slug}`;
 
+  const runGeocode = async (
+    value: string,
+    setLoading: (v: boolean) => void,
+    setResults: (v: GeocodeResult[]) => void,
+  ) => {
+    const q = value.trim();
+    if (q.length < 3) { setResults([]); return; }
+    setLoading(true);
+    try {
+      const results = await searchGeocode(q, market.toLowerCase());
+      setResults(results);
+    } catch {
+      setResults([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (pickupCoords) { setPickupSuggestions([]); return; }
+    const t = window.setTimeout(() => { void runGeocode(pickup, setPickupSearching, setPickupSuggestions); }, 350);
+    return () => window.clearTimeout(t);
+  }, [pickup, pickupCoords]);
+
+  // Destination = appartement réservé (prérempli), pas de recherche de suggestions.
+
+  // Suivi de la course après création : on attend que le chauffeur accepte
+  // (le prix définitif est alors calculé avec sa position réelle), puis on
+  // prépare automatiquement la session de paiement PawaPay.
+  useEffect(() => {
+    if (step !== 'payment' || !missionId) return;
+    if (payment?.state === 'checkout' || payment?.state === 'paid') return;
+
+    let cancelled = false;
+    let timer: number | undefined;
+
+    const poll = async () => {
+      try {
+        const summary = await getTaxiMissionSummary(missionId);
+        if (cancelled) return;
+        setMissionSummary(summary);
+        if (summary.pickupAddress) setPickup((prev) => prev || summary.pickupAddress);
+        if (summary.destinationAddress) setDestination((prev) => prev || summary.destinationAddress);
+
+        if (summary.status === 'cancelled') {
+          setError('Cette course a été annulée.');
+          return;
+        }
+        if (summary.priceFinalized) {
+          setEstimatedPrice(summary.price);
+          if (summary.pricing?.estimatedDurationMinutes != null) {
+            setEstimatedDurationMinutes(summary.pricing.estimatedDurationMinutes);
+          }
+        }
+        if (summary.isPaid) {
+          setPayment({ state: 'paid' });
+          return;
+        }
+        if (summary.payment) {
+          setError(null);
+          setPayment({ state: 'checkout', session: summary.payment.session });
+          return;
+        }
+        if (summary.priceFinalized && summary.canPay) {
+          // Prix définitif connu : création (ou réutilisation) du checkout.
+          const now = Date.now();
+          if (now - sessionAttemptRef.current > 15_000) {
+            sessionAttemptRef.current = now;
+            try {
+              const session = await createTaxiMissionPaymentSession(missionId);
+              if (cancelled) return;
+              if (session.state === 'paid') {
+                setError(null);
+                setPayment({ state: 'paid' });
+                return;
+              }
+              setError(null);
+              setPayment({ state: 'checkout', session: session.session });
+              return;
+            } catch {
+              if (!cancelled) {
+                setError('Préparation du paiement momentanément indisponible. Nouvelle tentative…');
+              }
+            }
+          }
+        }
+      } catch {
+        // Erreur réseau passagère : on réessaie au prochain tick.
+      }
+      if (!cancelled) timer = window.setTimeout(poll, 5_000);
+    };
+
+    void poll();
+    return () => {
+      cancelled = true;
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [step, missionId, payment?.state]);
+
   const handleSearch = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -129,6 +281,14 @@ export default function TaxiBookingPage() {
       setError('Votre profil client est en cours de chargement. Réessayez dans un instant.');
       return;
     }
+    if (!pickupCoords) {
+      setError('Sélectionnez une adresse de prise en charge dans les suggestions pour calculer le prix.');
+      return;
+    }
+    if (!destinationCoords && !roomId && !reservationId) {
+      setError('Destination introuvable. Ouvrez la réservation pour réserver un taxi.');
+      return;
+    }
     setLoading(true);
     try {
       const res = await getAvailableVehicles({
@@ -136,20 +296,40 @@ export default function TaxiBookingPage() {
         pickupTime: new Date(dateTime).toISOString(),
         pickupLocation: pickup.trim(),
         destinationLocation: destination.trim(),
+        pickupLat: pickupCoords.lat,
+        pickupLng: pickupCoords.lng,
+        destinationLat: destinationCoords?.lat ?? null,
+        destinationLng: destinationCoords?.lng ?? null,
+        roomId: roomId || null,
+        reservationId: reservationId || null,
+        market,
       });
-      const v = res.vehicle ?? res.vehicles?.[0] ?? null;
-      if (!v) {
+      const list = (res.vehicles ?? res.availableVehicles ?? (res.vehicle ? [res.vehicle] : [])) as TaxiVehicle[];
+      if (!list.length) {
         setError('Aucun véhicule disponible pour ce trajet à cette heure. Essayez un autre créneau.');
         return;
       }
-      setVehicle(v);
-      setEstimatedPrice(res.estimatedPrice ?? null);
+      setVehicles(list);
+      setVehicle(list[0]);
+      setEstimatedPrice(list[0].estimatedPrice ?? res.estimatedPrice ?? null);
+      setEstimatedDurationMinutes(list[0].estimatedDurationMinutes ?? res.estimatedDurationMinutes ?? null);
       setStep('vehicle');
-    } catch {
-      setError('Impossible de rechercher un véhicule pour ce trajet. Vérifiez votre connexion et réessayez.');
+    } catch (err) {
+      const detail = err instanceof Error && err.message ? err.message : '';
+      setError(
+        detail && !/failed to fetch|network/i.test(detail)
+          ? `Impossible de rechercher un véhicule : ${detail}`
+          : 'Impossible de rechercher un véhicule pour ce trajet. Vérifiez votre connexion et réessayez.',
+      );
     } finally {
       setLoading(false);
     }
+  };
+
+  const selectVehicle = (v: TaxiVehicle) => {
+    setVehicle(v);
+    setEstimatedPrice(v.estimatedPrice ?? estimatedPrice);
+    setEstimatedDurationMinutes(v.estimatedDurationMinutes ?? estimatedDurationMinutes);
   };
 
   const handleContinueToPayment = async () => {
@@ -165,13 +345,29 @@ export default function TaxiBookingPage() {
         pickupTime: new Date(dateTime).toISOString(),
         clientPhoneNumber: (phone.trim() || client.telephone || '').trim(),
         market,
+        pickupLat: pickupCoords?.lat ?? null,
+        pickupLng: pickupCoords?.lng ?? null,
+        destinationLat: destinationCoords?.lat ?? null,
+        destinationLng: destinationCoords?.lng ?? null,
+        roomId: roomId || null,
+        reservationId: reservationId || null,
       });
       setMissionId(res.missionId);
+      setMissionSummary(null);
       setEstimatedPrice(res.estimatedPrice);
-      setPayment(res.payment);
+      if (res.estimatedDurationMinutes != null) {
+        setEstimatedDurationMinutes(res.estimatedDurationMinutes);
+      }
+      sessionAttemptRef.current = 0;
+      setPayment(res.payment ?? { state: 'awaiting_acceptance' });
       setStep('payment');
-    } catch {
-      setError('La création de la mission a échoué. Merci de réessayer.');
+    } catch (err) {
+      const detail = err instanceof Error && err.message ? err.message : '';
+      setError(
+        detail && !/failed to fetch|network/i.test(detail)
+          ? `La création de la mission a échoué : ${detail}`
+          : 'La création de la mission a échoué. Merci de réessayer.',
+      );
     } finally {
       setLoading(false);
     }
@@ -182,7 +378,30 @@ export default function TaxiBookingPage() {
     window.location.href = payment.session.checkoutUrl;
   };
 
-  /* ── Non connecté : appel à l'action ─────────────────────────────── */
+  const priceFinalized = missionSummary?.priceFinalized ?? false;
+  const driverLabel = missionSummary?.driver?.name || vehicle?.driverName || 'Votre chauffeur';
+  const vehicleLabel = missionSummary?.vehicle
+    ? `${missionSummary.vehicle.brand} ${missionSummary.vehicle.model ?? ''} • ${missionSummary.vehicle.licensePlate ?? ''}`.trim()
+    : vehicle
+      ? `${vehicle.brand} ${vehicle.model} • ${vehicle.licensePlate}`
+      : 'Véhicule confirmé';
+
+  const detailLink = (v: TaxiVehicle) => {
+    const params = new URLSearchParams({
+      pickup: pickup,
+      destination: destination,
+      dateTime: dateTime,
+      phone: phone,
+      price: String(v.estimatedPrice ?? estimatedPrice ?? ''),
+      duration: String(v.estimatedDurationMinutes ?? estimatedDurationMinutes ?? ''),
+    });
+    if (pickupCoords) { params.set('pickupLat', String(pickupCoords.lat)); params.set('pickupLng', String(pickupCoords.lng)); }
+    if (destinationCoords) { params.set('destinationLat', String(destinationCoords.lat)); params.set('destinationLng', String(destinationCoords.lng)); }
+    if (roomId) params.set('roomId', roomId);
+    if (reservationId) params.set('reservationId', reservationId);
+    return `/reservation/taxi/vehicule/${encodeURIComponent(v.id)}?${params.toString()}`;
+  };
+
   if (isLoaded && !isSignedIn) {
     return (
       <main className="min-h-[70vh] bg-gradient-to-b from-orange-50 via-white to-slate-50">
@@ -199,17 +418,10 @@ export default function TaxiBookingPage() {
               Connectez-vous pour trouver un chauffeur disponible, payer en ligne en toute sécurité et suivre votre course en temps réel.
             </p>
             <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <Button
-                className="h-12 w-full rounded-xl bg-[#FF6A13] px-8 text-white hover:bg-[#E04F08] sm:w-auto"
-                onClick={() => navigate(`${homePath}/login`)}
-              >
+              <Button className="h-12 w-full rounded-xl bg-[#FF6A13] px-8 text-white hover:bg-[#E04F08] sm:w-auto" onClick={() => navigate(`${homePath}/login`)}>
                 Se connecter
               </Button>
-              <Button
-                variant="outline"
-                className="h-12 w-full rounded-xl border-slate-200 sm:w-auto"
-                onClick={() => navigate(`${homePath}/inscription`)}
-              >
+              <Button variant="outline" className="h-12 w-full rounded-xl border-slate-200 sm:w-auto" onClick={() => navigate(`${homePath}/inscription`)}>
                 Créer un compte
               </Button>
             </div>
@@ -233,7 +445,6 @@ export default function TaxiBookingPage() {
         </nav>
 
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-          {/* Colonne principale */}
           <div>
             <header className="mb-6">
               <div className="mb-4 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#FF6A13] to-[#E04F08] text-white shadow-lg shadow-orange-200">
@@ -242,24 +453,23 @@ export default function TaxiBookingPage() {
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#FF6A13]">Course privée</p>
               <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
                 {step === 'form' && 'Où allez-vous ?'}
-                {step === 'vehicle' && 'Votre chauffeur est prêt'}
+                {step === 'vehicle' && 'Choisissez votre taxi'}
                 {step === 'payment' && 'Confirmez votre course'}
               </h1>
               <p className="mt-2 max-w-xl text-sm leading-6 text-slate-600 sm:text-base">
-                {step === 'form' && 'Indiquez votre trajet et l’heure de prise en charge. Nous vous trouvons un chauffeur disponible.'}
-                {step === 'vehicle' && 'Vérifiez les détails du véhicule puis passez au paiement sécurisé.'}
+                {step === 'form' && 'Indiquez votre trajet et l’heure de prise en charge. Nous vous trouvons les taxis disponibles.'}
+                {step === 'vehicle' && 'Comparez les taxis disponibles, consultez les détails, puis choisissez celui qui vous convient.'}
                 {step === 'payment' && 'Réglez en ligne pour confirmer la réservation. Le chauffeur sera notifié.'}
               </p>
             </header>
 
             <Stepper current={step} />
 
-            {/* ── Étape 1 : formulaire ── */}
             {step === 'form' && (
               <div className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-xl shadow-slate-200/40 sm:p-8">
                 <form onSubmit={handleSearch} className="space-y-5">
                   <div className="grid gap-5 md:grid-cols-2">
-                    <div>
+                    <div className="relative">
                       <label htmlFor="pickup" className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
                         <span className="flex h-6 w-6 items-center justify-center rounded-full bg-orange-100 text-[#FF6A13]"><MapPin className="h-3.5 w-3.5" /></span>
                         Point de prise en charge
@@ -267,27 +477,53 @@ export default function TaxiBookingPage() {
                       <input
                         id="pickup"
                         className={inputClass}
-                        placeholder="Ex. Aéroport, Plateau, Abidjan"
+                        placeholder="Ex. Aéroport, Cotonou (ou collez un lien Google Maps)"
                         value={pickup}
-                        onChange={(e) => setPickup(e.target.value)}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setPickup(v);
+                          setPickupCoords(null);
+                          if (/https?:\/\/(www\.)?(google\.[^/]+\/maps|maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(v.trim())) {
+                            void resolveMapLink(v.trim()).then((r) => {
+                              if (r) { setPickup(r.label); setPickupCoords({ lat: r.lat, lng: r.lng }); setPickupSuggestions([]); }
+                            }).catch(() => {});
+                          }
+                        }}
                         autoComplete="off"
                         required
                       />
+                      {pickupSearching && <p className="mt-1 text-xs text-slate-400">Recherche d'adresses…</p>}
+                      {!pickupCoords && pickup.trim().length >= 3 && <p className="mt-1 text-xs text-slate-400">Sélectionnez une suggestion pour localiser précisément le point de départ.</p>}
+                      {pickupCoords && <p className="mt-1 text-xs text-emerald-600">Position GPS enregistrée.</p>}
+                      {pickupSuggestions.length > 0 && !pickupCoords && (
+                        <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lg">
+                          {pickupSuggestions.map((s) => (
+                            <button
+                              key={`${s.lat}-${s.lng}-${s.label}`}
+                              type="button"
+                              className="block w-full px-4 py-3 text-left text-sm text-slate-700 hover:bg-orange-50"
+                              onClick={() => { setPickup(s.label); setPickupCoords({ lat: s.lat, lng: s.lng }); setPickupSuggestions([]); }}
+                            >
+                              {s.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     <div>
                       <label htmlFor="destination" className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
                         <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-100 text-slate-700"><Navigation className="h-3.5 w-3.5" /></span>
-                        Destination
+                        Destination (appartement réservé)
                       </label>
                       <input
                         id="destination"
-                        className={inputClass}
-                        placeholder="Ex. Cocody, Abidjan"
+                        className={`${inputClass} bg-slate-50 text-slate-700`}
                         value={destination}
-                        onChange={(e) => setDestination(e.target.value)}
-                        autoComplete="off"
+                        readOnly
+                        placeholder="Ouvrez depuis une réservation pour définir la destination"
                         required
                       />
+                      <p className="mt-1 text-xs text-slate-400">La destination correspond à l'appartement réservé.</p>
                     </div>
                   </div>
 
@@ -296,28 +532,13 @@ export default function TaxiBookingPage() {
                       <label htmlFor="dateTime" className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
                         <CalendarClock className="h-4 w-4 text-[#FF6A13]" /> Date &amp; heure
                       </label>
-                      <input
-                        id="dateTime"
-                        type="datetime-local"
-                        className={inputClass}
-                        value={dateTime}
-                        onChange={(e) => setDateTime(e.target.value)}
-                        required
-                      />
+                      <input id="dateTime" type="datetime-local" className={inputClass} value={dateTime} onChange={(e) => setDateTime(e.target.value)} required />
                     </div>
                     <div>
                       <label htmlFor="phone" className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
                         <Phone className="h-4 w-4 text-[#FF6A13]" /> Téléphone
                       </label>
-                      <input
-                        id="phone"
-                        type="tel"
-                        className={inputClass}
-                        placeholder="+225 07 00 00 00 00"
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        autoComplete="tel"
-                      />
+                      <input id="phone" type="tel" className={inputClass} placeholder="+225 07 00 00 00 00" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
                     </div>
                   </div>
 
@@ -330,73 +551,93 @@ export default function TaxiBookingPage() {
 
                   <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
                     <p className="text-xs text-slate-500">
-                      {clientLoading ? 'Chargement de votre profil…' : client ? `Connecté en tant que ${client.prenom ?? ''} ${client.nom ?? ''}`.trim() : 'Profil client requis pour réserver.'}
+                      {clientLoading ? 'Chargement de votre profil…' : client ? `Connecté en tant que ${(client.prenom ?? '') + ' ' + (client.nom ?? '')}`.trim() : 'Profil client requis pour réserver.'}
                     </p>
-                    <button
-                      type="submit"
-                      disabled={loading || clientLoading}
-                      className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#FF6A13] px-8 text-sm font-semibold text-white shadow-lg shadow-orange-200 transition hover:bg-[#E04F08] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
-                    >
+                    <button type="submit" disabled={loading || clientLoading} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#FF6A13] px-8 text-sm font-semibold text-white shadow-lg shadow-orange-200 transition hover:bg-[#E04F08] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto">
                       {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Car className="h-5 w-5" />}
-                      {loading ? 'Recherche…' : 'Trouver un chauffeur'}
+                      {loading ? 'Recherche…' : 'Voir les taxis disponibles'}
                     </button>
                   </div>
                 </form>
               </div>
             )}
 
-            {/* ── Étape 2 : véhicule ── */}
-            {step === 'vehicle' && vehicle && (
-              <div className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-xl shadow-slate-200/40 sm:p-8">
-                <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="flex items-start gap-4">
-                    <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-orange-50 text-[#FF6A13] ring-1 ring-orange-100">
-                      <Car className="h-8 w-8" />
-                    </div>
-                    <div>
-                      <p className="text-lg font-semibold text-slate-900">{vehicle.driverName}</p>
-                      <p className="mt-0.5 text-sm text-slate-600">
-                        {vehicle.brand} {vehicle.model} · {vehicle.year}
-                      </p>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
-                          {vehicle.licensePlate}
-                        </span>
-                        <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 capitalize">
-                          {vehicle.type}
-                        </span>
-                        {vehicle.hasAc && <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">Climatisé</span>}
-                        {vehicle.hasWiFi && <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">Wi-Fi</span>}
+            {step === 'vehicle' && (
+              <div className="space-y-4">
+                {vehicles.map((v) => {
+                  const selected = vehicle?.id === v.id;
+                  const price = v.estimatedPrice ?? estimatedPrice;
+                  const duration = v.estimatedDurationMinutes ?? estimatedDurationMinutes;
+                  return (
+                    <div key={v.id} className={`rounded-3xl border bg-white p-5 shadow-sm transition sm:p-6 ${selected ? 'border-[#FF6A13] ring-2 ring-orange-100' : 'border-slate-200/80 hover:border-orange-200'}`}>
+                      <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="flex items-start gap-4">
+                          <div className="h-20 w-28 shrink-0 overflow-hidden rounded-2xl bg-orange-50 ring-1 ring-orange-100">
+                            {v.photos?.[0] ? (
+                              <img src={v.photos[0]} alt={`${v.brand} ${v.model}`} className="h-full w-full object-cover" loading="lazy" />
+                            ) : (
+                              <div className="flex h-full w-full items-center justify-center text-[#FF6A13]">
+                                <Car className="h-8 w-8" />
+                              </div>
+                            )}
+                          </div>
+                          <div>
+                            <p className="text-lg font-semibold text-slate-900">{v.driverName || 'Chauffeur'}</p>
+                            <p className="mt-0.5 text-sm text-slate-600">{v.brand} {v.model} • {v.year}</p>
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">{v.licensePlate}</span>
+                              <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium capitalize text-slate-700">{v.type || 'Standard'}</span>
+                              {v.hasAc && <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">Climatisé</span>}
+                              {v.hasWiFi && <span className="inline-flex items-center rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">Wi-Fi</span>}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="rounded-2xl bg-orange-50 px-5 py-4 text-left sm:min-w-[180px] sm:text-right">
+                          <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Prix estimé</p>
+                          <p className="mt-1 text-2xl font-bold text-[#FF6A13]">{price != null ? `${formatPrice(price)} XOF` : '—'}</p>
+                          <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-600 sm:justify-end">
+                            <Clock className="h-3.5 w-3.5" />
+                            {formatDuration(duration)}
+                          </p>
+                          {v.pricing && (
+                            <p className="mt-1 text-[11px] leading-4 text-slate-500 sm:text-right">
+                              Approche {formatKm(v.pricing.approachDistanceMeters)}
+                              <br />
+                              Trajet {formatKm(v.pricing.tripDistanceMeters)}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="mt-5 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                        <Link
+                          to={detailLink(v)}
+                          state={{ vehicle: v, pickup, destination, dateTime, phone, estimatedPrice: price, estimatedDurationMinutes: duration, clientId: client?.id, pickupCoords, destinationCoords, roomId, reservationId }}
+                          className="inline-flex items-center justify-center rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-[#FF6A13] hover:text-[#FF6A13]"
+                        >
+                          Voir les détails
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => selectVehicle(v)}
+                          className={`inline-flex items-center justify-center rounded-xl px-5 py-2.5 text-sm font-semibold transition ${selected ? 'bg-[#FF6A13] text-white' : 'bg-orange-50 text-[#FF6A13] hover:bg-orange-100'}`}
+                        >
+                          {selected ? 'Taxi sélectionné' : 'Choisir ce taxi'}
+                        </button>
                       </div>
                     </div>
-                  </div>
-                  <div className="rounded-2xl bg-orange-50 px-5 py-4 text-left sm:text-right">
-                    <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Prix estimé</p>
-                    <p className="mt-1 text-2xl font-bold text-[#FF6A13]">
-                      {estimatedPrice !== null ? `${formatPrice(estimatedPrice)} XOF` : '—'}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="mt-6 grid gap-3 rounded-2xl bg-slate-50 p-4 text-sm sm:grid-cols-2">
-                  <div>
-                    <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Départ</p>
-                    <p className="mt-1 font-medium text-slate-800">{pickup}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Destination</p>
-                    <p className="mt-1 font-medium text-slate-800">{destination}</p>
-                  </div>
-                </div>
+                  );
+                })}
 
                 {error && (
-                  <div role="alert" className="mt-5 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                  <div role="alert" className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>{error}</span>
                   </div>
                 )}
 
-                <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
                   <Button variant="outline" className="h-12 rounded-2xl border-slate-200 px-6" onClick={() => { setError(null); setStep('form'); }}>
                     Modifier le trajet
                   </Button>
@@ -404,7 +645,7 @@ export default function TaxiBookingPage() {
                     type="button"
                     className="inline-flex h-12 items-center justify-center rounded-2xl bg-[#FF6A13] px-6 text-sm font-semibold text-white transition hover:bg-[#E04F08] disabled:cursor-not-allowed disabled:opacity-60"
                     onClick={handleContinueToPayment}
-                    disabled={loading}
+                    disabled={loading || !vehicle}
                   >
                     {loading ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <ArrowRight className="mr-2 h-5 w-5" />}
                     Continuer vers le paiement
@@ -413,7 +654,6 @@ export default function TaxiBookingPage() {
               </div>
             )}
 
-            {/* ── Étape 3 : paiement ── */}
             {step === 'payment' && (
               <div className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-xl shadow-slate-200/40 sm:p-8">
                 <div className="flex flex-col gap-4 rounded-2xl bg-gradient-to-r from-orange-50 to-amber-50 p-5 sm:flex-row sm:items-center sm:justify-between">
@@ -422,17 +662,16 @@ export default function TaxiBookingPage() {
                       <Car className="h-6 w-6" />
                     </div>
                     <div>
-                      <p className="font-semibold text-slate-900">{vehicle?.driverName ?? 'Votre chauffeur'}</p>
-                      <p className="text-sm text-slate-600">
-                        {vehicle ? `${vehicle.brand} ${vehicle.model} · ${vehicle.licensePlate}` : 'Véhicule confirmé'}
-                      </p>
+                      <p className="font-semibold text-slate-900">{driverLabel}</p>
+                      <p className="text-sm text-slate-600">{vehicleLabel}</p>
+                      <p className="mt-1 text-xs text-slate-500">{formatDuration(estimatedDurationMinutes)}</p>
                     </div>
                   </div>
                   <div className="text-left sm:text-right">
-                    <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Total à payer</p>
-                    <p className="text-2xl font-bold text-[#FF6A13]">
-                      {estimatedPrice !== null ? `${formatPrice(estimatedPrice)} XOF` : '—'}
+                    <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                      {priceFinalized ? 'Total à payer' : 'Estimation'}
                     </p>
+                    <p className="text-2xl font-bold text-[#FF6A13]">{estimatedPrice !== null ? `${formatPrice(estimatedPrice)} XOF` : '—'}</p>
                   </div>
                 </div>
 
@@ -447,30 +686,31 @@ export default function TaxiBookingPage() {
                   </div>
                 </div>
 
-                {missionId && (
-                  <p className="mt-4 text-xs text-slate-400">
-                    Référence mission : <span className="font-mono text-slate-500">{missionId}</span>
-                  </p>
+                {missionId && <p className="mt-4 text-xs text-slate-400">Référence mission : <span className="font-mono text-slate-500">{missionId}</span></p>}
+
+                {error && (
+                  <div role="alert" className="mt-5 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{error}</span>
+                  </div>
                 )}
 
                 {payment?.state === 'checkout' ? (
                   <div className="mt-6 space-y-4">
                     <div className="flex items-start gap-3 rounded-2xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-slate-700">
                       <CreditCard className="mt-0.5 h-4 w-4 shrink-0 text-[#FF6A13]" />
-                      <span>
-                        Paiement sécurisé via <strong>PawaPay</strong>. Vous serez redirigé pour finaliser le règlement de votre course.
-                      </span>
+                      <span>Paiement sécurisé via <strong>PawaPay</strong> du prix définitif confirmé par le chauffeur.</span>
                     </div>
-                    <Button
-                      onClick={handlePay}
-                      className="h-13 w-full rounded-2xl bg-[#FF6A13] py-6 text-base font-semibold text-white shadow-lg shadow-orange-200 hover:bg-[#E04F08]"
-                    >
+                    <Button onClick={handlePay} className="h-13 w-full rounded-2xl bg-[#FF6A13] py-6 text-base font-semibold text-white shadow-lg shadow-orange-200 hover:bg-[#E04F08]">
                       <CreditCard className="mr-2 h-5 w-5" />
                       Payer {estimatedPrice !== null ? `${formatPrice(estimatedPrice)} XOF` : ''} avec PawaPay
                     </Button>
-                    <p className="text-center text-xs text-slate-500">
-                      En payant, vous confirmez votre course. Le chauffeur recevra la mission après confirmation du paiement.
-                    </p>
+                    <p className="text-center text-xs text-slate-500">Le chauffeur démarrera la course dès confirmation du paiement.</p>
+                  </div>
+                ) : payment?.state === 'paid' ? (
+                  <div className="mt-6 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>Course payée. Votre chauffeur est informé et va démarrer la prise en charge.</span>
                   </div>
                 ) : payment?.state === 'unavailable' ? (
                   <div className="mt-6 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
@@ -478,26 +718,38 @@ export default function TaxiBookingPage() {
                     <span>Le paiement en ligne n'est pas disponible pour le moment sur ce marché. La mission a été créée, mais le règlement en ligne est indisponible.</span>
                   </div>
                 ) : (
-                  <div className="mt-6 flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
-                    <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" />
-                    <span>Préparation du paiement…</span>
+                  <div className="mt-6 space-y-3">
+                    <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                      <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" />
+                      <span>
+                        {priceFinalized
+                          ? 'Le chauffeur a accepté. Préparation du paiement sécurisé…'
+                          : "En attente de l'acceptation du chauffeur. Le prix définitif sera calculé avec sa position au départ."}
+                      </span>
+                    </div>
+                    {priceFinalized ? (
+                      <div className="rounded-2xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-slate-700">
+                        Prix définitif : <strong>{estimatedPrice !== null ? `${formatPrice(estimatedPrice)} XOF` : '—'}</strong>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-500">
+                        Prix indicatif : {estimatedPrice !== null ? `${formatPrice(estimatedPrice)} XOF` : '—'} — il peut évoluer selon la position réelle du chauffeur.
+                      </p>
+                    )}
                   </div>
                 )}
 
-                <div className="mt-6">
-                  <Button
-                    variant="outline"
-                    className="h-11 rounded-2xl border-slate-200"
-                    onClick={() => { setError(null); setStep('vehicle'); }}
-                  >
-                    Retour
-                  </Button>
-                </div>
+                {!missionId && (
+                  <div className="mt-6">
+                    <Button variant="outline" className="h-11 rounded-2xl border-slate-200" onClick={() => { setError(null); setStep('vehicle'); }}>
+                      Retour
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
           </div>
 
-          {/* Colonne latérale : récap / confiance */}
           <aside className="space-y-4 lg:pt-24">
             <div className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm">
               <h2 className="text-sm font-semibold text-slate-900">Votre trajet</h2>
@@ -520,16 +772,28 @@ export default function TaxiBookingPage() {
                   <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-700"><CalendarClock className="h-3.5 w-3.5" /></span>
                   <div>
                     <dt className="text-xs uppercase tracking-wide text-slate-400">Date &amp; heure</dt>
-                    <dd className="mt-0.5 font-medium text-slate-800">
-                      {dateTime ? new Date(dateTime).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }) : '—'}
-                    </dd>
+                    <dd className="mt-0.5 font-medium text-slate-800">{dateTime ? new Date(dateTime).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }) : '—'}</dd>
+                  </div>
+                </div>
+                <div className="flex gap-3">
+                  <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-700"><Clock className="h-3.5 w-3.5" /></span>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wide text-slate-400">Durée estimée</dt>
+                    <dd className="mt-0.5 font-medium text-slate-800">{formatDuration(estimatedDurationMinutes)}</dd>
                   </div>
                 </div>
               </dl>
               {estimatedPrice !== null && (
-                <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
-                  <span className="text-sm text-slate-500">Estimation</span>
-                  <span className="text-lg font-bold text-[#FF6A13]">{formatPrice(estimatedPrice)} XOF</span>
+                <div className="mt-5 border-t border-slate-100 pt-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-slate-500">Estimation</span>
+                    <span className="text-lg font-bold text-[#FF6A13]">{formatPrice(estimatedPrice)} XOF</span>
+                  </div>
+                  {(missionSummary?.totalDistanceMeters ?? vehicle?.pricing?.totalDistanceMeters) != null && (
+                    <p className="mt-1 text-right text-[11px] text-slate-500">
+                      {formatKm(missionSummary?.totalDistanceMeters ?? vehicle?.pricing?.totalDistanceMeters)} facturés
+                    </p>
+                  )}
                 </div>
               )}
             </div>

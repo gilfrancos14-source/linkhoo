@@ -4,6 +4,23 @@ import { request } from '../lib/api';
  * Service taxi (courses) — backend : /api/taxi-bookings.
  */
 
+export interface TaxiPricingQuote {
+  currency: 'XOF';
+  price: number;
+  estimatedDurationMinutes: number;
+  pricePerKm: number;
+  distanceFare: number;
+  approachDistanceMeters: number;
+  tripDistanceMeters: number;
+  totalDistanceMeters: number;
+  approachDurationSeconds: number;
+  tripDurationSeconds: number;
+  totalDurationSeconds: number;
+  pricingSource: 'osrm' | 'fallback' | 'mixed';
+  approachSource: 'osrm' | 'fallback' | 'unavailable';
+  tripSource: 'osrm' | 'fallback' | 'unavailable';
+}
+
 export interface TaxiVehicle {
   id: string;
   driverId: string;
@@ -17,12 +34,31 @@ export interface TaxiVehicle {
   licensePlate: string;
   photos: string[];
   currentMissionId: string | null;
+  estimatedPrice?: number | null;
+  estimatedDurationMinutes?: number | null;
+  pricing?: TaxiPricingQuote | null;
+  approachDistanceMeters?: number;
+  tripDistanceMeters?: number;
+  totalDistanceMeters?: number;
 }
 
 export interface AvailableVehiclesResponse {
   vehicle?: TaxiVehicle | null;
   vehicles?: TaxiVehicle[];
-  estimatedPrice?: number;
+  availableVehicles?: TaxiVehicle[];
+  estimatedPrice?: number | null;
+  estimatedDurationMinutes?: number | null;
+  pricing?: TaxiPricingQuote | null;
+}
+
+export interface TaxiJourneyParams {
+  pickupLat?: number | null;
+  pickupLng?: number | null;
+  destinationLat?: number | null;
+  destinationLng?: number | null;
+  roomId?: string | null;
+  reservationId?: string | null;
+  market?: string | null;
 }
 
 export interface CreateTaxiMissionInput {
@@ -39,6 +75,8 @@ export interface CreateTaxiMissionInput {
   pickupLng?: number | null;
   destinationLat?: number | null;
   destinationLng?: number | null;
+  roomId?: string | null;
+  reservationId?: string | null;
   market?: string;
 }
 
@@ -54,13 +92,66 @@ export interface TaxiPaymentSession {
   expiresAt: string;
 }
 
+/**
+ * État du règlement d'une course :
+ *  - awaiting_acceptance : le chauffeur n'a pas encore accepté (prix estimé) ;
+ *  - checkout : prix définitif fixé, session PawaPay à régler ;
+ *  - paid : course réglée ;
+ *  - unavailable : paiement en ligne indisponible sur ce marché.
+ */
+export type TaxiMissionPaymentState =
+  | { state: 'checkout'; session: TaxiPaymentSession }
+  | { state: 'awaiting_acceptance' }
+  | { state: 'paid' }
+  | { state: 'unavailable'; reason: 'online_payment_disabled' };
+
+export type TaxiMissionStatus = 'pending' | 'accepted' | 'in_progress' | 'completed' | 'cancelled';
+
+export interface TaxiMissionSummary {
+  missionId: string;
+  status: TaxiMissionStatus;
+  price: number;
+  priceFinalized: boolean;
+  isPaid: boolean;
+  canPay: boolean;
+  pickupAddress: string;
+  destinationAddress: string;
+  approachDistanceMeters: number | null;
+  tripDistanceMeters: number | null;
+  totalDistanceMeters: number | null;
+  pricingSource: string | null;
+  pricing: TaxiPricingQuote | null;
+  driver: { id: string; name: string } | null;
+  vehicle: { brand: string; model: string | null; licensePlate: string | null } | null;
+  payment: { state: 'checkout'; session: TaxiPaymentSession } | null;
+  createdAt: string;
+}
+
 export interface CreateTaxiMissionResponse {
   missionId: string;
   estimatedPrice: number;
+  estimatedDurationMinutes?: number;
+  pricing?: TaxiPricingQuote | null;
+  approachDistanceMeters?: number;
+  tripDistanceMeters?: number;
+  totalDistanceMeters?: number;
+  priceFinalized?: boolean;
   vehicle: TaxiVehicle;
-  payment?:
-    | { state: 'checkout'; session: TaxiPaymentSession }
-    | { state: 'unavailable'; reason: 'online_payment_disabled' };
+  payment?: TaxiMissionPaymentState;
+}
+
+function appendJourneyParams(qs: URLSearchParams, params: TaxiJourneyParams) {
+  if (params.pickupLat != null && params.pickupLng != null) {
+    qs.set('pickupLat', String(params.pickupLat));
+    qs.set('pickupLng', String(params.pickupLng));
+  }
+  if (params.destinationLat != null && params.destinationLng != null) {
+    qs.set('destinationLat', String(params.destinationLat));
+    qs.set('destinationLng', String(params.destinationLng));
+  }
+  if (params.roomId) qs.set('roomId', params.roomId);
+  if (params.reservationId) qs.set('reservationId', params.reservationId);
+  if (params.market) qs.set('market', params.market);
 }
 
 /** Véhicules disponibles pour une course (client + créneau + trajet). */
@@ -69,17 +160,57 @@ export async function getAvailableVehicles(params: {
   pickupTime: string;
   pickupLocation: string;
   destinationLocation: string;
-}): Promise<AvailableVehiclesResponse> {
+} & TaxiJourneyParams): Promise<AvailableVehiclesResponse> {
   const qs = new URLSearchParams({
     clientId: params.clientId,
     pickupTime: params.pickupTime,
     pickupLocation: params.pickupLocation,
     destinationLocation: params.destinationLocation,
   });
+  appendJourneyParams(qs, params);
   return request<AvailableVehiclesResponse>(`/taxi-bookings/available-vehicles?${qs.toString()}`);
 }
 
 /** Crée une mission de taxi (et initie le paiement PawaPay purpose `taxi`). */
+export interface GeocodeResult {
+  label: string;
+  lat: number;
+  lng: number;
+}
+
+/** Recherche d'adresse (géocodage) pour la réservation taxi. */
+export async function searchGeocode(q: string, countrycodes?: string): Promise<GeocodeResult[]> {
+  const qs = new URLSearchParams({ q, limit: '5' });
+  if (countrycodes) qs.set('countrycodes', countrycodes);
+  const res = await request<{ results?: GeocodeResult[] }>(`/geocode/search?${qs.toString()}`);
+  return res.results ?? [];
+}
+
+/** Résout un lien Google Maps en adresse + coordonnées. */
+export async function resolveMapLink(url: string): Promise<GeocodeResult | null> {
+  const qs = new URLSearchParams({ url });
+  const res = await request<{ result?: GeocodeResult }>(`/geocode/resolve-map-link?${qs.toString()}`);
+  return res.result ?? null;
+}
+
+/** Détails d'un véhicule taxi. */
+export async function getTaxiVehicleDetail(params: {
+  vehicleId: string;
+  clientId: string;
+} & TaxiJourneyParams): Promise<{
+  vehicle: any;
+  estimatedPrice?: number | null;
+  estimatedDurationMinutes?: number | null;
+  pricing?: TaxiPricingQuote | null;
+  approachDistanceMeters?: number;
+  tripDistanceMeters?: number;
+  totalDistanceMeters?: number;
+}> {
+  const qs = new URLSearchParams({ clientId: params.clientId });
+  appendJourneyParams(qs, params);
+  return request(`/taxi-bookings/vehicle/${encodeURIComponent(params.vehicleId)}?${qs.toString()}`);
+}
+
 export async function createTaxiMission(
   input: CreateTaxiMissionInput,
 ): Promise<CreateTaxiMissionResponse> {
@@ -87,4 +218,24 @@ export async function createTaxiMission(
     method: 'POST',
     body: JSON.stringify(input),
   });
+}
+
+/** Suivi d'une course : statut, prix définitif et session de paiement. */
+export async function getTaxiMissionSummary(missionId: string): Promise<TaxiMissionSummary> {
+  return request<TaxiMissionSummary>(
+    `/taxi-bookings/missions/${encodeURIComponent(missionId)}/summary`,
+  );
+}
+
+/**
+ * Crée (ou réutilise) la session PawaPay de la course. À appeler une fois le
+ * prix définitif connu (chauffeur accepté) ; le backend refuse avant.
+ */
+export async function createTaxiMissionPaymentSession(
+  missionId: string,
+): Promise<{ state: 'checkout'; session: TaxiPaymentSession } | { state: 'paid' }> {
+  return request<{ state: 'checkout'; session: TaxiPaymentSession } | { state: 'paid' }>(
+    `/taxi-bookings/missions/${encodeURIComponent(missionId)}/payment-session`,
+    { method: 'POST' },
+  );
 }

@@ -156,6 +156,31 @@ cd backend && npm run model:preload
 > (idempotent : un second lancement ne les écrase pas). Mettre `ALLOW_SEED=true`
 > est obligatoire en production, sinon le seed refuse de tourner.
 
+## 3 quater. OSRM (distance réelle des courses taxi)
+
+Le prix taxi utilise la distance routière OSRM (approche chauffeur → client +
+client → appartement). Sans OSRM, le backend retombe sur une estimation à vol
+d'oiseau × 1,3.
+
+Guide complet : **`deploy/osrm/README.md`**.
+
+```bash
+# Préparer un pays (ex. Bénin), puis démarrer son instance
+node deploy/osrm/prepare-market.mjs BJ
+docker compose -f deploy/osrm/docker-compose.yml --profile bj up -d
+```
+
+Puis dans `backend/.env.prod` :
+
+```env
+OSRM_BASE_URL_BJ=http://<adresse-osrm>:5012
+```
+
+> **Ressources** : chaque instance charge son extrait en RAM. Ne pas lancer les
+> 12 marchés sur le VPS 8 Go actuel. Démarrer uniquement les marchés actifs et
+> surveiller `docker stats` ; pour plusieurs pays en permanence, héberger OSRM
+> sur un serveur dédié.
+
 ## 4. Nginx et TLS
 
 ```bash

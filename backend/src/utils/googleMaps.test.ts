@@ -82,6 +82,25 @@ describe('parseGoogleMapsUrl — liens directs', () => {
     });
   });
 
+  it('extrait les coordonnées du paramètre query= (lien de recherche)', async () => {
+    await expect(
+      parseGoogleMapsUrl('https://www.google.com/maps/search/?api=1&query=5.35,4.01'),
+    ).resolves.toEqual({ lat: 5.35, lng: 4.01 });
+  });
+
+  it('extrait les coordonnées du paramètre destination= (lien d’itinéraire)', async () => {
+    await expect(
+      parseGoogleMapsUrl('https://www.google.com/maps/dir/?api=1&destination=5.35,4.01'),
+    ).resolves.toEqual({ lat: 5.35, lng: 4.01 });
+  });
+
+  it('accepte le préfixe loc: et la virgule encodée', async () => {
+    await expect(parseGoogleMapsUrl('https://www.google.com/maps?q=loc:5.35%2C4.01')).resolves.toEqual({
+      lat: 5.35,
+      lng: 4.01,
+    });
+  });
+
   it('accepte un lien sans schéma (https:// préfixé)', async () => {
     await expect(parseGoogleMapsUrl('www.google.com/maps/@1.23,4.56')).resolves.toEqual({ lat: 1.23, lng: 4.56 });
   });

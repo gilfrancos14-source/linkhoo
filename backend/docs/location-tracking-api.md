@@ -20,7 +20,7 @@ REST et WebSocket partagent **le même chemin d'écriture** :
 ```
 POST /api/location-tracking/update-location  ─┐
                                               ├─> LocationTrackingApiService
-WS  /api/location/tracking (driverId)        ─┘        │
+WS  /api/location/tracking (?token=<JWT>)    ─┘        │
                                                        ├─> drivers.last_location
                                                        ├─> driver_location_history
                                                        └─> broadcaster WebSocket
@@ -34,12 +34,20 @@ WS  /api/location/tracking (driverId)        ─┘        │
   broadcaster et **filtre les destinataires par mission** : un client ne reçoit
   que les positions des chauffeurs avec lesquels il a une mission `accepted` ou
   `in_progress`.
-- Le client WebSocket se connecte avec `?clientId=...` (et optionnellement
-  `&driverId=...&missionId=...`) ; il peut aussi envoyer
+- Le client WebSocket se connecte avec `?token=<Clerk JWT>` (obligatoire ; le
+  serveur résout `clients.id` depuis le token). `?clientId=` est ignoré quand un
+  token est présent et n'est accepté seul qu'en mode migration
+  `LOCATION_WS_CLIENT_AUTH=optional`. `&driverId=`/`&missionId=` restent
+  facultatifs. Il peut aussi envoyer
   `{ "type": "track_driver", "driverId": "...", "missionId": "..." }` puis
   `{ "type": "stop_tracking", "driverId": "..." }`.
 - Le chauffeur envoie directement sa position sur le WebSocket ; il reçoit un
   `location_ack`. Les deux voies alimentent le même historique.
+- **Authentification du socket chauffeur** : `?token=<driver JWT>`
+  (`DRIVER_JWT_SECRET`). Le `driverId` en query n'est accepté que s'il
+  correspond au token. Sans token valide → fermeture `1008`.
+- **Authentification du socket client** : `?token=<Clerk JWT>`. Sans token →
+  `1008` (sauf `LOCATION_WS_CLIENT_AUTH=optional` pendant la migration).
 
 Un endpoint supplémentaire sert la carte du client :
 `GET /api/drivers/:driverId/location` (retourne la position nue, ou 204 si aucune
@@ -66,13 +74,16 @@ Update the current location of a driver.
 **Request Body:**
 ```json
 {
-  "driverId": "string (required)",
+  "driverId": "string (ignoré si un JWT chauffeur est fourni)",
   "latitude": "number (required)",
   "longitude": "number (required)",
   "accuracy": "number (optional)",
   "speed": "number (optional)"
 }
 ```
+
+> **Auth :** `Authorization: Bearer <driver JWT>`. L'id facturé est **toujours**
+> celui du token ; `driverId` dans le body n'est plus une identité acceptée.
 
 **Response:**
 ```json
@@ -99,6 +110,10 @@ Update the current location of a driver.
 
 Get the current location of a specific driver.
 
+> **Auth :** chauffeur JWT (sa propre position uniquement) **ou** token Clerk
+> d'un client ayant une mission `accepted`/`in_progress` avec ce chauffeur.
+> Sinon `401` / `403`.
+
 **Query Parameters:**
 - `driverId` (required): The ID of the driver
 
@@ -119,6 +134,8 @@ Get the current location of a specific driver.
 **Status Codes:**
 - 200: Success
 - 400: Bad Request (missing driverId)
+- 401: Token absent/invalide
+- 403: Position d'un autre chauffeur (sans mission active)
 - 404: Driver not found
 - 500: Internal Server Error
 
@@ -127,6 +144,9 @@ Get the current location of a specific driver.
 **GET** `/api/location-tracking/driver-location-history`
 
 Get the location history for a specific driver.
+
+> **Auth :** mêmes règles que la position courante (chauffeur lui-même, ou
+> client avec mission active).
 
 **Query Parameters:**
 - `driverId` (required): The ID of the driver
@@ -155,6 +175,8 @@ Get the location history for a specific driver.
 **Status Codes:**
 - 200: Success
 - 400: Bad Request (invalid parameters)
+- 401: Token absent/invalide
+- 403: Historique d'un autre chauffeur (sans mission active)
 - 404: Driver not found
 - 500: Internal Server Error
 
@@ -164,10 +186,12 @@ Get the location history for a specific driver.
 
 Update the availability status of a driver.
 
+> **Auth :** `Authorization: Bearer <driver JWT>` — chaque chauffeur ne modifie
+> que **sa** disponibilité (`driverId` dans le body est ignoré).
+
 **Request Body:**
 ```json
 {
-  "driverId": "string (required)",
   "isAvailable": "boolean (required)"
 }
 ```
@@ -184,6 +208,7 @@ Update the availability status of a driver.
 **Status Codes:**
 - 200: Success
 - 400: Bad Request (missing or invalid parameters)
+- 401: Token absent/invalide
 - 500: Internal Server Error
 
 ### 5. Get Driver Status
@@ -191,6 +216,9 @@ Update the availability status of a driver.
 **GET** `/api/location-tracking/driver-status`
 
 Get the current status of a specific driver.
+
+> **Auth :** mêmes règles que la position (chauffeur lui-même, ou client avec
+> mission active) — le statut contient la dernière position.
 
 **Query Parameters:**
 - `driverId` (required): The ID of the driver

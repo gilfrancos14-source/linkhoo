@@ -1,16 +1,208 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { body, query } from 'express-validator';
 import { validateRequest } from '../utils/validateRequest';
-import { createToken } from '../utils/jwt';
 import { pool } from '../db/pool';
 import { sendNotification } from '../services/notifications';
 import { getTrackingService } from '../services/locationTracking';
 import { requireClerkAuth } from '../middleware/clerkAuth';
 import { driverRatingCreateSchema } from '../validations/taxi';
 import { requireDriverAuth, getDriverIdentity } from '../middleware/driverAuth';
-import { createTaxiMissionPayment } from '../services/taxiPayment';
+import { createTaxiMissionPayment, getTaxiMissionPaymentSession } from '../services/taxiPayment';
+import { PaymentServiceError } from '../payments/errors';
+import type { MarketCode } from '../config/markets';
+import {
+  calculateTaxiFare,
+  computeTaxiFare,
+  estimateRouteLeg,
+  isValidLatLng,
+  parseDriverLocation,
+  type RouteLegEstimate,
+  type TaxiFareQuote,
+} from '../services/taxiPricing';
+import { parseGoogleMapsUrl } from '../utils/googleMaps';
+import { geocodeAddress } from '../services/geocoding';
+import type { LatLng } from '../services/routing/osrmProvider';
 
 const router = Router();
+
+function numberOrNull(value: unknown): number | null {
+  if (value === undefined || value === null || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function parseLatLngQuery(lat: unknown, lng: unknown): LatLng | null {
+  const latNum = numberOrNull(lat);
+  const lngNum = numberOrNull(lng);
+  if (latNum === null || lngNum === null) return null;
+  const point = { lat: latNum, lng: lngNum };
+  return isValidLatLng(point) ? point : null;
+}
+
+function emptyLeg(): RouteLegEstimate {
+  return { distanceMeters: 0, durationSeconds: 0, source: 'unavailable' };
+}
+
+/**
+ * Retrouve les coordonnées de la destination (appartement réservé) :
+ *  - coordonnées fournies explicitement, sinon
+ *  - roomId / reservationId → logement → lien Google Maps de la chambre
+ *    (saisi à l'ajout de la chambre), puis coordonnées du gérant, puis
+ *    géocodage de secours (quartier/ville/adresse).
+ */
+async function resolveDestinationCoords(params: {
+  destinationLat?: unknown;
+  destinationLng?: unknown;
+  roomId?: unknown;
+  reservationId?: unknown;
+  address?: unknown;
+  market?: unknown;
+}): Promise<LatLng | null> {
+  const explicit = parseLatLngQuery(params.destinationLat, params.destinationLng);
+  if (explicit) return explicit;
+
+  const market = typeof params.market === 'string' && params.market.trim() ? params.market.trim().toUpperCase() : null;
+  const address =
+    typeof params.address === 'string' && params.address.trim() ? params.address.trim() : null;
+
+  const geocodeToLatLng = async (query: string): Promise<LatLng | null> => {
+    const candidate = await geocodeAddress(query, { market });
+    if (!candidate) return null;
+    const point = { lat: candidate.lat, lng: candidate.lng };
+    return isValidLatLng(point) ? point : null;
+  };
+
+  let roomId = typeof params.roomId === 'string' && params.roomId.trim() ? params.roomId.trim() : null;
+  const reservationId =
+    typeof params.reservationId === 'string' && params.reservationId.trim() ? params.reservationId.trim() : null;
+
+  if (!roomId && reservationId) {
+    try {
+      const resa = await pool.query('SELECT room_id FROM reservations WHERE id = $1', [reservationId]);
+      const found = resa.rows[0]?.room_id;
+      if (typeof found === 'string' && found.trim()) roomId = found.trim();
+    } catch (error) {
+      console.warn('Resolve reservation room error:', error);
+    }
+  }
+
+  if (roomId) {
+    try {
+      const roomResult = await pool.query(
+        `SELECT g.property_lat, g.property_lng, r.maps_url, r.title, r.ville, r.quartier, r.pays
+         FROM rooms r
+         LEFT JOIN gerants g ON (g.clerk_user_id = r.gerant_id OR g.id::text = r.gerant_id)
+         WHERE r.id = $1
+         LIMIT 1`,
+        [roomId],
+      );
+      const row = roomResult.rows[0];
+      if (row) {
+        // Priorité au lien Google Maps saisi à l'ajout de la chambre : il
+        // localise précisément l'appartement, contrairement aux coordonnées
+        // du gérant qui peuvent être absentes ou concerner un autre lieu.
+        if (typeof row.maps_url === 'string' && row.maps_url.trim()) {
+          const parsed = await parseGoogleMapsUrl(row.maps_url);
+          if (parsed && isValidLatLng({ lat: parsed.lat, lng: parsed.lng })) {
+            return { lat: parsed.lat, lng: parsed.lng };
+          }
+        }
+        const propertyCoords = parseLatLngQuery(row.property_lat, row.property_lng);
+        if (propertyCoords) return propertyCoords;
+        // Repli : géocodage des champs géographiques du logement.
+        const quartier = typeof row.quartier === 'string' ? row.quartier.trim() : '';
+        const ville = typeof row.ville === 'string' ? row.ville.trim() : '';
+        const pays = typeof row.pays === 'string' ? row.pays.trim() : '';
+        const roomQueries = [
+          [quartier, ville, pays].filter(Boolean).join(', '),
+          [ville, pays].filter(Boolean).join(', '),
+          ville,
+        ].filter((q) => q.length >= 3);
+        for (const q of roomQueries) {
+          const coords = await geocodeToLatLng(q);
+          if (coords) return coords;
+        }
+      }
+    } catch (error) {
+      console.warn('Resolve room destination coords error:', error);
+    }
+  }
+
+  // Dernier repli : géocodage de l'adresse de destination fournie.
+  if (address) {
+    const coords = await geocodeToLatLng(address);
+    if (coords) return coords;
+  }
+  return null;
+}
+
+function pricingFieldsFromFare(fare: TaxiFareQuote) {
+  return {
+    estimatedPrice: fare.price,
+    estimatedDurationMinutes: fare.estimatedDurationMinutes,
+    pricing: fare,
+    approachDistanceMeters: fare.approachDistanceMeters,
+    tripDistanceMeters: fare.tripDistanceMeters,
+    totalDistanceMeters: fare.totalDistanceMeters,
+  };
+}
+
+interface ClientMissionRow {
+  id: string;
+  status: string;
+  price: string | number | null;
+  is_paid: boolean | null;
+  price_finalized_at: string | null;
+  payment_reference: string | null;
+  market: string | null;
+  pickup_address: string;
+  destination_address: string;
+  approach_distance_m: number | null;
+  trip_distance_m: number | null;
+  total_distance_m: number | null;
+  pricing_source: string | null;
+  fare_breakdown: unknown;
+  created_at: string;
+  client_id: string;
+  driver_id: string | null;
+  driver_first_name: string | null;
+  driver_last_name: string | null;
+  brand: string | null;
+  model: string | null;
+  license_plate: string | null;
+}
+
+/**
+ * Charge une mission appartenant au client Clerk connecté. Sert aux endpoints
+ * de suivi/paiement : un client ne peut jamais lire la course d'un autre.
+ */
+async function loadClientMissionForClerk(
+  missionId: string,
+  clerkUserId: string,
+): Promise<ClientMissionRow | null> {
+  const result = await pool.query(
+    `SELECT m.id, m.status, m.price, m.is_paid, m.price_finalized_at,
+            m.payment_reference, m.market, m.pickup_address, m.destination_address,
+            m.approach_distance_m, m.trip_distance_m, m.total_distance_m,
+            m.pricing_source, m.fare_breakdown, m.created_at, m.client_id, m.driver_id,
+            d.first_name AS driver_first_name, d.last_name AS driver_last_name,
+            v.brand, v.model, v.license_plate
+     FROM missions m
+     JOIN clients c ON c.id = m.client_id
+     LEFT JOIN drivers d ON d.id = m.driver_id
+     LEFT JOIN LATERAL (
+       SELECT brand, model, license_plate
+       FROM vehicles
+       WHERE driver_id = m.driver_id AND is_active = true
+       ORDER BY created_at ASC
+       LIMIT 1
+     ) v ON true
+     WHERE m.id = $1 AND c.clerk_user_id = $2
+     LIMIT 1`,
+    [missionId, clerkUserId],
+  );
+  return (result.rows[0] as ClientMissionRow | undefined) ?? null;
+}
 
 // Get available vehicles for a client's reservation
 router.get('/available-vehicles',
@@ -19,18 +211,48 @@ router.get('/available-vehicles',
     query('pickupTime').isISO8601().withMessage('Valid pickup time is required'),
     query('pickupLocation').notEmpty().withMessage('Pickup location is required'),
     query('destinationLocation').notEmpty().withMessage('Destination location is required'),
+    query('pickupLat').optional().isFloat({ min: -90, max: 90 }).withMessage('Invalid pickup latitude'),
+    query('pickupLng').optional().isFloat({ min: -180, max: 180 }).withMessage('Invalid pickup longitude'),
+    query('destinationLat').optional().isFloat({ min: -90, max: 90 }).withMessage('Invalid destination latitude'),
+    query('destinationLng').optional().isFloat({ min: -180, max: 180 }).withMessage('Invalid destination longitude'),
+    query('roomId').optional().isString(),
+    query('reservationId').optional().isString(),
+    query('market').optional().isString(),
     validateRequest
   ],
   async (req: Request, res: Response) => {
     try {
-      const { clientId, pickupTime, pickupLocation, destinationLocation } = req.query;
+      const { pickupTime, pickupLocation, destinationLocation } = req.query;
       
       // Parse pickup time
       const pickupDateTime = new Date(pickupTime as string);
+
+      const pickupCoords = parseLatLngQuery(req.query.pickupLat, req.query.pickupLng);
+      if (!pickupCoords) {
+        return res.status(400).json({
+          error: 'Coordonnées de prise en charge requises pour calculer le prix',
+          code: 'PICKUP_COORDS_REQUIRED',
+        });
+      }
+      const destinationCoords = await resolveDestinationCoords({
+        destinationLat: req.query.destinationLat,
+        destinationLng: req.query.destinationLng,
+        roomId: req.query.roomId,
+        reservationId: req.query.reservationId,
+        address: destinationLocation,
+        market: req.query.market,
+      });
+      if (!destinationCoords) {
+        return res.status(400).json({
+          error: 'Impossible de localiser la destination pour calculer le prix',
+          code: 'DESTINATION_COORDS_REQUIRED',
+        });
+      }
       
       // Get available vehicles (drivers who are available and not on a mission)
       const availableVehicles = await pool.query(
-        `SELECT d.id as driver_id, d.first_name, d.last_name, 
+        `SELECT v.id as vehicle_id, d.id as driver_id, d.first_name, d.last_name, 
+                d.last_location, d.market as driver_market,
                 v.brand, v.model, v.year, v.type, v.has_ac, v.has_wifi, 
                 v.license_plate, v.photos,
                 m.id as current_mission_id
@@ -44,25 +266,55 @@ router.get('/available-vehicles',
            AND v.is_active = true
          ORDER BY d.created_at ASC`
       );
-      
-      // Calculate estimated price for each vehicle
-      const vehiclesWithPrice = availableVehicles.rows.map(vehicle => {
-        // Simple pricing calculation based on distance and time
-        // This would be more sophisticated in a real application
-        const basePrice = 5000; // Base price in XOF
-        const estimatedPrice = basePrice + (Math.random() * 2000); // Add some variance
-        
-        return {
-          ...vehicle,
-          estimatedPrice: Math.round(estimatedPrice)
-        };
-      });
-      
+
+      const requestedMarket = typeof req.query.market === 'string' ? req.query.market : null;
+      const defaultMarket = (requestedMarket || availableVehicles.rows[0]?.driver_market || 'CI').toString().toUpperCase();
+
+      // Le trajet prise en charge → destination est commun à tous les chauffeurs.
+      const tripLeg = await estimateRouteLeg(pickupCoords, destinationCoords, defaultMarket);
+
+      // Calcule le prix de chaque véhicule selon :
+      // approche (position du chauffeur → client) + trajet (client → destination).
+      const vehicles = await Promise.all(
+        availableVehicles.rows.map(async (vehicle) => {
+          const market = (requestedMarket || vehicle.driver_market || defaultMarket).toString().toUpperCase();
+          const driverLocation = parseDriverLocation(vehicle.last_location);
+          const approachLeg = driverLocation
+            ? await estimateRouteLeg(driverLocation, pickupCoords, market)
+            : emptyLeg();
+          const fare = computeTaxiFare({ approach: approachLeg, trip: tripLeg, market });
+          return {
+            id: vehicle.vehicle_id ?? vehicle.id ?? vehicle.driver_id,
+            vehicleId: vehicle.vehicle_id ?? vehicle.id ?? vehicle.driver_id,
+            driverId: vehicle.driver_id,
+            driverName: `${vehicle.first_name ?? ''} ${vehicle.last_name ?? ''}`.trim(),
+            brand: vehicle.brand,
+            model: vehicle.model,
+            year: vehicle.year,
+            type: vehicle.type,
+            hasAc: vehicle.has_ac,
+            hasWiFi: vehicle.has_wifi,
+            licensePlate: vehicle.license_plate,
+            photos: Array.isArray(vehicle.photos) ? vehicle.photos : [],
+            currentMissionId: vehicle.current_mission_id ?? null,
+            ...pricingFieldsFromFare(fare),
+          };
+        })
+      );
+
+      const firstFare = vehicles[0]?.pricing ?? null;
+
       res.json({
-        availableVehicles: vehiclesWithPrice,
+        vehicles,
+        availableVehicles: vehicles, // compat
+        estimatedPrice: firstFare?.price ?? null,
+        estimatedDurationMinutes: firstFare?.estimatedDurationMinutes ?? null,
+        pricing: firstFare,
         pickupTime: pickupDateTime,
         pickupLocation,
-        destinationLocation
+        destinationLocation,
+        pickupCoords,
+        destinationCoords,
       });
       
     } catch (error) {
@@ -76,18 +328,25 @@ router.get('/available-vehicles',
 router.get('/vehicle/:vehicleId',
   [
     query('clientId').notEmpty().withMessage('Client ID is required'),
+    query('pickupLat').optional().isFloat({ min: -90, max: 90 }).withMessage('Invalid pickup latitude'),
+    query('pickupLng').optional().isFloat({ min: -180, max: 180 }).withMessage('Invalid pickup longitude'),
+    query('destinationLat').optional().isFloat({ min: -90, max: 90 }).withMessage('Invalid destination latitude'),
+    query('destinationLng').optional().isFloat({ min: -180, max: 180 }).withMessage('Invalid destination longitude'),
+    query('roomId').optional().isString(),
+    query('reservationId').optional().isString(),
+    query('market').optional().isString(),
     validateRequest
   ],
   async (req: Request, res: Response) => {
     try {
       const { vehicleId } = req.params;
-      const clientId = req.query.clientId as string;
       
       // Get vehicle details
       const vehicleResult = await pool.query(
         `SELECT v.id, v.brand, v.model, v.year, v.type, v.has_ac, v.has_wifi, 
                 v.license_plate, v.photos,
-                d.id as driver_id, d.first_name, d.last_name, d.phone_number
+                d.id as driver_id, d.first_name, d.last_name, d.phone_number,
+                d.last_location, d.market as driver_market
          FROM vehicles v
          JOIN drivers d ON v.driver_id = d.id
          WHERE v.id = $1 AND v.is_active = true AND d.status = 'active'`,
@@ -99,14 +358,44 @@ router.get('/vehicle/:vehicleId',
       }
       
       const vehicle = vehicleResult.rows[0];
-      
-      // Calculate estimated price
-      const basePrice = 5000; // Base price in XOF
-      const estimatedPrice = basePrice + (Math.random() * 2000);
-      
+      const { last_location, driver_market, ...responseVehicle } = vehicle;
+
+      // Prix calculé à partir des distances réelles (approche + trajet).
+      // Si les coordonnées manquent, on renvoie le véhicule sans estimation aléatoire.
+      const pickupCoords = parseLatLngQuery(req.query.pickupLat, req.query.pickupLng);
+      const destinationCoords = pickupCoords
+        ? await resolveDestinationCoords({
+            destinationLat: req.query.destinationLat,
+            destinationLng: req.query.destinationLng,
+            roomId: req.query.roomId,
+            reservationId: req.query.reservationId,
+            address: req.query.destinationLocation,
+            market: req.query.market,
+          })
+        : null;
+
+      let fare: TaxiFareQuote | null = null;
+      if (pickupCoords && destinationCoords) {
+        const market = (
+          (typeof req.query.market === 'string' && req.query.market) ||
+          driver_market ||
+          'CI'
+        )
+          .toString()
+          .toUpperCase();
+        fare = await calculateTaxiFare({
+          driverLocation: parseDriverLocation(last_location),
+          pickup: pickupCoords,
+          destination: destinationCoords,
+          market,
+        });
+      }
+
       res.json({
-        vehicle,
-        estimatedPrice: Math.round(estimatedPrice)
+        vehicle: responseVehicle,
+        ...(fare
+          ? pricingFieldsFromFare(fare)
+          : { estimatedPrice: null, estimatedDurationMinutes: null, pricing: null }),
       });
       
     } catch (error) {
@@ -132,6 +421,9 @@ router.post('/create-mission',
     body('pickupLng').optional({ nullable: true }).isFloat({ min: -180, max: 180 }).withMessage('Invalid pickup longitude'),
     body('destinationLat').optional({ nullable: true }).isFloat({ min: -90, max: 90 }).withMessage('Invalid destination latitude'),
     body('destinationLng').optional({ nullable: true }).isFloat({ min: -180, max: 180 }).withMessage('Invalid destination longitude'),
+    body('roomId').optional({ nullable: true }).isString(),
+    body('reservationId').optional({ nullable: true }).isString(),
+    body('market').optional({ nullable: true }).isString(),
     validateRequest
   ],
   async (req: Request, res: Response) => {
@@ -150,13 +442,15 @@ router.post('/create-mission',
         pickupLng,
         destinationLat,
         destinationLng,
-        market
+        market,
+        roomId,
+        reservationId,
       } = req.body;
       
       // Get vehicle and driver details
       const vehicleResult = await pool.query(
         `SELECT v.id, v.brand, v.model, v.year,
-                d.id as driver_id, d.first_name, d.last_name, d.device_token, d.market as driver_market
+                d.id as driver_id, d.first_name, d.last_name, d.device_token, d.last_location, d.market as driver_market
          FROM vehicles v
          JOIN drivers d ON v.driver_id = d.id
          WHERE v.id = $1 AND v.is_active = true AND d.status = 'active'`,
@@ -168,32 +462,60 @@ router.post('/create-mission',
       }
       
       const vehicle = vehicleResult.rows[0];
-      
-      // Calculate price
-      const basePrice = 5000; // Base price in XOF
-      const estimatedPrice = basePrice + (Math.random() * 2000);
-      
-      const pickupLatNum = pickupLat != null && pickupLat !== '' ? Number(pickupLat) : null;
-      const pickupLngNum = pickupLng != null && pickupLng !== '' ? Number(pickupLng) : null;
-      const destinationLatNum = destinationLat != null && destinationLat !== '' ? Number(destinationLat) : null;
-      const destinationLngNum = destinationLng != null && destinationLng !== '' ? Number(destinationLng) : null;
 
-      const pickupLocation = { address: pickupAddress, ...(Number.isFinite(pickupLatNum) && Number.isFinite(pickupLngNum) ? { lat: pickupLatNum, lng: pickupLngNum } : {}) };
-      const destinationLocation = { address: destinationAddress, ...(Number.isFinite(destinationLatNum) && Number.isFinite(destinationLngNum) ? { lat: destinationLatNum, lng: destinationLngNum } : {}) };
+      const pickupCoords = parseLatLngQuery(pickupLat, pickupLng);
+      if (!pickupCoords) {
+        return res.status(400).json({
+          error: 'Coordonnées de prise en charge requises pour calculer le prix',
+          code: 'PICKUP_COORDS_REQUIRED',
+        });
+      }
+      const destinationCoords = await resolveDestinationCoords({
+        destinationLat,
+        destinationLng,
+        roomId,
+        reservationId,
+        address: destinationAddress,
+        market,
+      });
+      if (!destinationCoords) {
+        return res.status(400).json({
+          error: 'Impossible de localiser la destination pour calculer le prix',
+          code: 'DESTINATION_COORDS_REQUIRED',
+        });
+      }
 
-      // Create mission
-      const missionMarket = (market || (vehicle as any).driver_market || 'CI').toString().toUpperCase();
+      const missionMarket = (market || vehicle.driver_market || 'CI').toString().toUpperCase();
+      const fare = await calculateTaxiFare({
+        driverLocation: parseDriverLocation(vehicle.last_location),
+        pickup: pickupCoords,
+        destination: destinationCoords,
+        market: missionMarket,
+      });
+      const estimatedPrice = fare.price;
+
+      const pickupLatNum = pickupCoords.lat;
+      const pickupLngNum = pickupCoords.lng;
+      const destinationLatNum = destinationCoords.lat;
+      const destinationLngNum = destinationCoords.lng;
+
+      const pickupLocation = { address: pickupAddress, lat: pickupLatNum, lng: pickupLngNum };
+      const destinationLocation = { address: destinationAddress, lat: destinationLatNum, lng: destinationLngNum };
+
+      // Create mission (prix calculé côté serveur, jamais fourni par le client)
       const missionResult = await pool.query(
         `INSERT INTO missions (
           client_id, driver_id, pickup_address, destination_address, 
           pickup_location, destination_location, price, pickup_time,
           client_phone_number, airport, flight_number, arrival_time, status,
-          pickup_lat, pickup_lng, destination_lat, destination_lng, market
+          pickup_lat, pickup_lng, destination_lat, destination_lng, market,
+          approach_distance_m, trip_distance_m, total_distance_m, pricing_source, fare_breakdown
         ) VALUES (
           $1, $2, $3, $4,
           $5, $6, $7, $8,
           $9, $10, $11, $12, 'pending',
-          $13, $14, $15, $16, $17
+          $13, $14, $15, $16, $17,
+          $18, $19, $20, $21, $22::jsonb
         ) RETURNING id`,
         [
           clientId,
@@ -208,45 +530,37 @@ router.post('/create-mission',
           airport,
           flightNumber,
           arrivalTime ? new Date(arrivalTime) : null,
-          Number.isFinite(pickupLatNum) ? pickupLatNum : null,
-          Number.isFinite(pickupLngNum) ? pickupLngNum : null,
-          Number.isFinite(destinationLatNum) ? destinationLatNum : null,
-          Number.isFinite(destinationLngNum) ? destinationLngNum : null,
-          missionMarket
+          pickupLatNum,
+          pickupLngNum,
+          destinationLatNum,
+          destinationLngNum,
+          missionMarket,
+          fare.approachDistanceMeters,
+          fare.tripDistanceMeters,
+          fare.totalDistanceMeters,
+          fare.pricingSource,
+          JSON.stringify(fare),
         ]
       );
       
       const missionId = missionResult.rows[0].id;
       
-      // Send notification to driver
+      // Notification au chauffeur : la course n'est pas encore réglée. Le prix
+      // définitif sera calculé à l'acceptation, avec sa position réelle, puis
+      // le client recevra une demande de paiement.
       if (vehicle.device_token) {
         await sendNotification(
           vehicle.device_token,
-          'Nouvelle Mission',
-          `Vous avez une nouvelle mission de ${pickupAddress} à ${destinationAddress}`
+          'Nouvelle demande de course',
+          `Course de ${pickupAddress} à ${destinationAddress}. Prix indicatif : ${estimatedPrice} XOF. Ouvrez l'application pour accepter.`
         );
-      }
-      
-      // Paiement en ligne de la course (pawaPay, purpose `taxi`) : le client
-      // paie le trajet via checkout ; la mission est créditée au paiement réussi.
-      let paymentSession: Awaited<ReturnType<typeof createTaxiMissionPayment>> | null = null;
-      try {
-        paymentSession = await createTaxiMissionPayment({
-          missionId,
-          amountXof: Math.round(estimatedPrice),
-          market: missionMarket,
-          clientId: String(clientId),
-          description: `Course taxi — ${pickupAddress} → ${destinationAddress}`,
-          returnPath: `/${missionMarket.toLowerCase()}/taxi/paiement`,
-        });
-      } catch (paymentError) {
-        console.error('Create taxi mission payment error:', paymentError);
       }
       
       res.json({
         message: 'Mission created successfully',
         missionId,
-        estimatedPrice,
+        ...pricingFieldsFromFare(fare),
+        priceFinalized: false,
         vehicle: {
           id: vehicle.id,
           brand: vehicle.brand,
@@ -254,9 +568,9 @@ router.post('/create-mission',
           year: vehicle.year,
           driverName: `${vehicle.first_name} ${vehicle.last_name}`
         },
-        ...(paymentSession
-          ? { payment: { state: 'checkout' as const, session: paymentSession } }
-          : { payment: { state: 'unavailable' as const, reason: 'online_payment_disabled' as const } })
+        // Le paiement n'est créé qu'après l'acceptation du chauffeur : c'est
+        // elle qui fixe le prix définitif (position réelle au départ).
+        payment: { state: 'awaiting_acceptance' as const },
       });
       
     } catch (error) {
@@ -278,7 +592,7 @@ router.get('/client-missions',
       
       const result = await pool.query(
         `SELECT m.id, m.status, m.pickup_address, m.destination_address, m.price, 
-               m.is_paid, m.created_at, m.completed_at,
+               m.is_paid, m.price_finalized_at, m.created_at, m.completed_at,
                d.first_name as driver_first_name, d.last_name as driver_last_name,
                v.brand, v.model, v.license_plate
         FROM missions m
@@ -299,6 +613,115 @@ router.get('/client-missions',
     }
   }
 );
+
+// Suivi d'une course côté client : statut, prix définitif, session de paiement.
+// Utilisé par la page de réservation pour attendre l'acceptation du chauffeur,
+// puis afficher le montant définitif à régler.
+router.get('/missions/:missionId/summary', requireClerkAuth, async (req: Request, res: Response) => {
+  try {
+    const missionId = String(req.params.missionId);
+    const authUserId = req.auth?.userId;
+    if (!authUserId) return res.status(401).json({ error: 'Non autorisé' });
+
+    const mission = await loadClientMissionForClerk(missionId, authUserId);
+    if (!mission) return res.status(404).json({ error: 'Mission introuvable' });
+
+    let payment: Awaited<ReturnType<typeof getTaxiMissionPaymentSession>> = null;
+    if (!mission.is_paid && mission.payment_reference) {
+      try {
+        payment = await getTaxiMissionPaymentSession(missionId);
+      } catch (error) {
+        console.error('Read taxi mission payment session error:', error);
+      }
+    }
+
+    const priceFinalized = Boolean(mission.price_finalized_at);
+
+    res.json({
+      missionId: mission.id,
+      status: mission.status,
+      price: Number(mission.price ?? 0),
+      priceFinalized,
+      isPaid: Boolean(mission.is_paid),
+      canPay: priceFinalized && !mission.is_paid && mission.status !== 'cancelled',
+      pickupAddress: mission.pickup_address,
+      destinationAddress: mission.destination_address,
+      approachDistanceMeters: mission.approach_distance_m,
+      tripDistanceMeters: mission.trip_distance_m,
+      totalDistanceMeters: mission.total_distance_m,
+      pricingSource: mission.pricing_source,
+      pricing: mission.fare_breakdown ?? null,
+      driver: mission.driver_id
+        ? {
+            id: mission.driver_id,
+            name: `${mission.driver_first_name ?? ''} ${mission.driver_last_name ?? ''}`.trim(),
+          }
+        : null,
+      vehicle: mission.brand
+        ? { brand: mission.brand, model: mission.model, licensePlate: mission.license_plate }
+        : null,
+      payment: payment ? { state: 'checkout' as const, session: payment } : null,
+      createdAt: mission.created_at,
+    });
+  } catch (error) {
+    console.error('Get taxi mission summary error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Crée (ou réutilise) la session de paiement PawaPay de la course. Refusé tant
+// que le chauffeur n'a pas accepté : le prix définitif n'existe pas encore.
+router.post('/missions/:missionId/payment-session', requireClerkAuth, async (req: Request, res: Response) => {
+  try {
+    const missionId = String(req.params.missionId);
+    const authUserId = req.auth?.userId;
+    if (!authUserId) return res.status(401).json({ error: 'Non autorisé' });
+
+    const mission = await loadClientMissionForClerk(missionId, authUserId);
+    if (!mission) return res.status(404).json({ error: 'Mission introuvable' });
+
+    if (mission.is_paid) {
+      return res.json({ state: 'paid' as const });
+    }
+    if (mission.status === 'cancelled') {
+      return res.status(409).json({ error: 'Cette course a été annulée', code: 'MISSION_CANCELLED' });
+    }
+    if (!mission.price_finalized_at) {
+      return res.status(409).json({
+        error: "Le prix définitif n'est pas encore fixé : attendez l'acceptation du chauffeur.",
+        code: 'PRICE_NOT_FINALIZED',
+      });
+    }
+
+    const existing = await getTaxiMissionPaymentSession(missionId);
+    if (existing) {
+      return res.json({ state: 'checkout' as const, session: existing });
+    }
+
+    const price = Math.max(0, Math.round(Number(mission.price ?? 0)));
+    if (price <= 0) {
+      return res.status(409).json({ error: 'Montant de course invalide', code: 'INVALID_FARE' });
+    }
+
+    const missionMarket = String(mission.market ?? 'CI').toUpperCase() as MarketCode;
+    const session = await createTaxiMissionPayment({
+      missionId,
+      amountXof: price,
+      market: missionMarket,
+      clientId: String(mission.client_id),
+      description: `Course taxi — ${mission.pickup_address} → ${mission.destination_address}`,
+      returnPath: `/${missionMarket.toLowerCase()}/reservation/taxi?mission=${encodeURIComponent(missionId)}`,
+    });
+
+    res.json({ state: 'checkout' as const, session });
+  } catch (error) {
+    if (error instanceof PaymentServiceError) {
+      return res.status(error.status).json({ error: error.message, code: error.code });
+    }
+    console.error('Create taxi mission payment session error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
 
 // Update mission action (arrived / pickup client / go to destination)
 router.patch('/missions/:missionId/action',
@@ -324,6 +747,15 @@ router.patch('/missions/:missionId/action',
       }
       
       const mission = missionResult.rows[0];
+
+      // Le client paie après l'acceptation (prix définitif). Le chauffeur ne
+      // peut pas démarrer la course tant que le règlement n'est pas confirmé.
+      if (action === 'pickup_client' && !mission.is_paid) {
+        return res.status(409).json({
+          error: 'La course doit être payée avant de démarrer',
+          code: 'MISSION_NOT_PAID',
+        });
+      }
 
       // Update mission status based on action
       let newStatus = mission.status;

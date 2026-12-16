@@ -28,19 +28,15 @@ function extractFromPattern(text: string): ParsedCoords | null {
     if (isValidCoords(lat, lng)) return { lat, lng };
   }
 
-  // query params : q=, ll=, viewpoint=, center= sous forme "lat,lng"
-  const paramMatch = text.match(/[?&](?:q|ll|viewpoint|center)=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+  // Query params : q=, query=, ll=, sll=, viewpoint=, center=, destination=,
+  // daddr=, near= sous forme "lat,lng". On accepte aussi la virgule encodée
+  // (%2C) et le préfixe "loc:" produit par certains liens de partage.
+  const paramMatch = text.match(
+    /[?&](?:q|query|ll|sll|viewpoint|center|destination|daddr|near)=(?:loc(?::|%3A))?(-?\d+(?:\.\d+)?)(?:,|%2C)(-?\d+(?:\.\d+)?)/i,
+  );
   if (paramMatch) {
     const lat = Number(paramMatch[1]);
     const lng = Number(paramMatch[2]);
-    if (isValidCoords(lat, lng)) return { lat, lng };
-  }
-
-  // query param q URL-encodé : q=48.85%2C2.29
-  const encodedMatch = text.match(/[?&](?:q|ll|viewpoint|center)=(-?\d+(?:\.\d+)?)%2C(-?\d+(?:\.\d+)?)/i);
-  if (encodedMatch) {
-    const lat = Number(encodedMatch[1]);
-    const lng = Number(encodedMatch[2]);
     if (isValidCoords(lat, lng)) return { lat, lng };
   }
 

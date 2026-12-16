@@ -2,9 +2,10 @@
  * Paiement en ligne d'une course de taxi (pawaPay, purpose `taxi`).
  *
  * Flux :
- *   1. `createTaxiMissionPayment` crée un checkout pawaPay pour la course
- *      (montant = prix estimé de la mission) et rattache la référence externe
- *      au `missions.payment_reference`.
+ *   1. L'acceptation de la mission par le chauffeur fixe le prix définitif
+ *      (position réelle du chauffeur), puis `createTaxiMissionPayment` crée un
+ *      checkout pawaPay pour ce montant et rattache la référence externe au
+ *      `missions.payment_reference`.
  *   2. Le webhook pawaPay (`purpose = 'taxi'`) appelle le claim générique
  *      `payment_claim_succeeded`, puis marque la mission `is_paid = true`.
  *   3. La finalisation de mission (`go_to_destination`) ne crédite le chauffeur
@@ -61,6 +62,59 @@ export async function createTaxiMissionPayment(input: {
   );
 
   return { ...session, missionId: input.missionId };
+}
+
+const REUSABLE_PAYMENT_STATUSES = new Set(['created', 'pending', 'requires_action']);
+
+interface TaxiPaymentRow {
+  reference: string;
+  checkout_url: string | null;
+  amount: number | string;
+  currency: TaxiPaymentSession['currency'];
+  amount_xof: number | string;
+  fx_rate: number | string;
+  expires_at: string | null;
+  status: string | null;
+}
+
+/**
+ * Session de paiement encore utilisable pour une mission (rattachée via
+ * `missions.payment_reference`). Renvoie `null` si aucune session n'existe,
+ * si elle a déjà été réglée/échouée ou si elle a expiré.
+ */
+export async function getTaxiMissionPaymentSession(
+  missionId: string,
+): Promise<TaxiPaymentSession | null> {
+  const result = await pool.query(
+    'SELECT payment_reference FROM missions WHERE id = $1',
+    [missionId],
+  );
+  const reference = (result.rows[0] as { payment_reference?: string | null } | undefined)
+    ?.payment_reference;
+  if (!reference) return null;
+
+  const { data, error } = await supabaseAdmin
+    .from('payments')
+    .select('reference, checkout_url, amount, currency, amount_xof, fx_rate, expires_at, status')
+    .eq('reference', reference)
+    .maybeSingle();
+  if (error) throw error;
+
+  const row = data as TaxiPaymentRow | null;
+  if (!row?.checkout_url) return null;
+  if (!REUSABLE_PAYMENT_STATUSES.has(row.status ?? '')) return null;
+  if (row.expires_at && new Date(row.expires_at).getTime() <= Date.now()) return null;
+
+  return {
+    missionId,
+    reference: row.reference,
+    checkoutUrl: row.checkout_url,
+    amount: Number(row.amount),
+    currency: row.currency,
+    amountXof: Number(row.amount_xof),
+    fxRate: Number(row.fx_rate),
+    expiresAt: row.expires_at ?? '',
+  };
 }
 
 /**

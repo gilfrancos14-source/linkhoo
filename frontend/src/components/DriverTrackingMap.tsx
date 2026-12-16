@@ -36,6 +36,11 @@ interface DriverTrackingMapProps {
   driverId?: string;
   clientId?: string;
   missionId?: string;
+  /**
+   * JWT Clerk du client. Depuis la sécurisation du socket (`?token=`), le
+   * serveur refuse une connexion client sans token (fermeture 1008).
+   */
+  token?: string;
   height?: string;
   className?: string;
 }
@@ -44,6 +49,7 @@ const DriverTrackingMap: React.FC<DriverTrackingMapProps> = ({
   driverId,
   clientId,
   missionId,
+  token,
   height = '400px',
   className = ''
 }) => {
@@ -69,7 +75,7 @@ const DriverTrackingMap: React.FC<DriverTrackingMapProps> = ({
         wsRef.current.close();
       }
     };
-  }, [driverId, clientId]);
+  }, [driverId, clientId, token]);
 
   const startTracking = async () => {
     try {
@@ -79,6 +85,9 @@ const DriverTrackingMap: React.FC<DriverTrackingMapProps> = ({
       // Connect to WebSocket for real-time updates
       const wsUrl = new URL('/api/location/tracking', window.location.origin);
       wsUrl.searchParams.append('clientId', clientId!);
+      if (token) {
+        wsUrl.searchParams.append('token', token);
+      }
       
       wsRef.current = new WebSocket(wsUrl.toString());
       

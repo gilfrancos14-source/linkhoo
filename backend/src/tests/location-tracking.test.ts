@@ -3,6 +3,11 @@ import request from 'supertest';
 import locationTrackingRouter from '../routes/location-tracking';
 import { locationTrackingApiService } from '../services/locationTrackingApi';
 import { buildTestApp } from '../testHelpers/supertestApp';
+import { createToken } from '../utils/jwt';
+
+// `update-location` exige un JWT chauffeur : le driverId du body n'est plus
+// jamais accepté seul.
+process.env.DRIVER_JWT_SECRET = 'location-rest-test-secret';
 
 vi.mock('../services/locationTrackingApi', () => ({
   locationTrackingApiService: {
@@ -19,6 +24,7 @@ vi.mock('../services/locationTrackingApi', () => ({
 const app = buildTestApp('/api/location-tracking', locationTrackingRouter);
 const service = vi.mocked(locationTrackingApiService);
 const DRIVER_ID = 'driver-test';
+const DRIVER_AUTH = `Bearer ${createToken({ id: DRIVER_ID, role: 'driver' })}`;
 
 describe('Routes /api/location-tracking', () => {
   beforeEach(() => {
@@ -40,6 +46,7 @@ describe('Routes /api/location-tracking', () => {
 
       const response = await request(app)
         .post('/api/location-tracking/update-location')
+        .set('Authorization', DRIVER_AUTH)
         .send({ driverId: DRIVER_ID, latitude: 5.3277, longitude: -4.0331, speed: 30 })
         .expect(200);
 
@@ -55,6 +62,7 @@ describe('Routes /api/location-tracking', () => {
     it('rejette une requête sans coordonnées', async () => {
       await request(app)
         .post('/api/location-tracking/update-location')
+        .set('Authorization', DRIVER_AUTH)
         .send({ driverId: DRIVER_ID })
         .expect(400);
 
@@ -64,6 +72,7 @@ describe('Routes /api/location-tracking', () => {
     it('rejette une latitude invalide', async () => {
       await request(app)
         .post('/api/location-tracking/update-location')
+        .set('Authorization', DRIVER_AUTH)
         .send({ driverId: DRIVER_ID, latitude: 'abc', longitude: -4.0331 })
         .expect(400);
     });
@@ -71,6 +80,7 @@ describe('Routes /api/location-tracking', () => {
     it('rejette une longitude invalide', async () => {
       await request(app)
         .post('/api/location-tracking/update-location')
+        .set('Authorization', DRIVER_AUTH)
         .send({ driverId: DRIVER_ID, latitude: 5.3277, longitude: 'abc' })
         .expect(400);
     });
@@ -87,6 +97,7 @@ describe('Routes /api/location-tracking', () => {
 
       const response = await request(app)
         .get('/api/location-tracking/driver-location')
+        .set('Authorization', DRIVER_AUTH)
         .query({ driverId: DRIVER_ID })
         .expect(200);
 
@@ -94,7 +105,7 @@ describe('Routes /api/location-tracking', () => {
       expect(response.body.location.latitude).toBe(5.3277);
     });
 
-    it('renvoie 404 pour un chauffeur inconnu', async () => {
+    it('renvoie 404 quand aucune position n’est connue', async () => {
       service.getDriverLocation.mockResolvedValue({
         success: false,
         message: 'Driver not found',
@@ -102,14 +113,28 @@ describe('Routes /api/location-tracking', () => {
 
       const response = await request(app)
         .get('/api/location-tracking/driver-location')
-        .query({ driverId: 'inconnu' })
+        .set('Authorization', DRIVER_AUTH)
+        .query({ driverId: DRIVER_ID })
         .expect(404);
 
       expect(response.body.error).toBe('Driver not found');
     });
 
+    it('refuse la position d’un autre chauffeur', async () => {
+      await request(app)
+        .get('/api/location-tracking/driver-location')
+        .set('Authorization', DRIVER_AUTH)
+        .query({ driverId: 'autre-chauffeur' })
+        .expect(403);
+
+      expect(service.getDriverLocation).not.toHaveBeenCalled();
+    });
+
     it('exige driverId', async () => {
-      await request(app).get('/api/location-tracking/driver-location').expect(400);
+      await request(app)
+        .get('/api/location-tracking/driver-location')
+        .set('Authorization', DRIVER_AUTH)
+        .expect(400);
     });
   });
 
@@ -127,6 +152,7 @@ describe('Routes /api/location-tracking', () => {
 
       const response = await request(app)
         .get('/api/location-tracking/driver-location-history')
+        .set('Authorization', DRIVER_AUTH)
         .query({ driverId: DRIVER_ID, limit: 3 })
         .expect(200);
 
@@ -141,6 +167,7 @@ describe('Routes /api/location-tracking', () => {
     it('rejette une limite hors bornes', async () => {
       await request(app)
         .get('/api/location-tracking/driver-location-history')
+        .set('Authorization', DRIVER_AUTH)
         .query({ driverId: DRIVER_ID, limit: 0 })
         .expect(400);
     });
@@ -148,6 +175,7 @@ describe('Routes /api/location-tracking', () => {
     it('rejette un offset négatif', async () => {
       await request(app)
         .get('/api/location-tracking/driver-location-history')
+        .set('Authorization', DRIVER_AUTH)
         .query({ driverId: DRIVER_ID, offset: -1 })
         .expect(400);
     });
@@ -163,6 +191,7 @@ describe('Routes /api/location-tracking', () => {
 
       const response = await request(app)
         .patch('/api/location-tracking/availability')
+        .set('Authorization', DRIVER_AUTH)
         .send({ driverId: DRIVER_ID, isAvailable: true })
         .expect(200);
 
@@ -173,6 +202,7 @@ describe('Routes /api/location-tracking', () => {
     it('rejette un statut invalide', async () => {
       await request(app)
         .patch('/api/location-tracking/availability')
+        .set('Authorization', DRIVER_AUTH)
         .send({ driverId: DRIVER_ID, isAvailable: 'oui' })
         .expect(400);
     });
@@ -191,19 +221,29 @@ describe('Routes /api/location-tracking', () => {
 
       const response = await request(app)
         .get('/api/location-tracking/driver-status')
+        .set('Authorization', DRIVER_AUTH)
         .query({ driverId: DRIVER_ID })
         .expect(200);
 
       expect(response.body.status.isOnline).toBe(true);
     });
 
-    it('renvoie 404 pour un chauffeur inconnu', async () => {
+    it('renvoie 404 quand le chauffeur n’existe pas', async () => {
       service.getDriverStatus.mockResolvedValue({ success: false, message: 'Driver not found' });
 
       await request(app)
         .get('/api/location-tracking/driver-status')
-        .query({ driverId: 'inconnu' })
+        .set('Authorization', DRIVER_AUTH)
+        .query({ driverId: DRIVER_ID })
         .expect(404);
+    });
+
+    it('refuse le statut d’un autre chauffeur', async () => {
+      await request(app)
+        .get('/api/location-tracking/driver-status')
+        .set('Authorization', DRIVER_AUTH)
+        .query({ driverId: 'autre-chauffeur' })
+        .expect(403);
     });
   });
 

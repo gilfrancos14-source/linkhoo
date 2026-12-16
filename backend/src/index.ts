@@ -48,6 +48,7 @@ import { startLeaderElection } from './utils/leaderElection';
 import { initializeLocationTrackingTables } from './db/initLocationTracking';
 import driversRouter from './routes/drivers';
 import taxiBookingsRouter from './routes/taxi-bookings';
+import geocodeRouter from './routes/geocode';
 import messagesRouter from './routes/messages';
 import pawapayWebhookRouter from './routes/pawapayWebhook';
 import locationTrackingRouter from './routes/location-tracking';
@@ -361,6 +362,7 @@ app.use('/api/drivers/login', driverLoginLimiter);
 app.use('/api/drivers', driversRouter);
 // Routes pour les réservations de taxi
 app.use('/api/taxi-bookings', taxiBookingsRouter);
+app.use('/api/geocode', geocodeRouter);
 // Routes pour le chat
 
 // Routes pour le suivi de localisation

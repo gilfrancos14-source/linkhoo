@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { supabaseAdmin } from '../config/supabase';
 import { pool } from '../db/pool';
 import { createCheckout } from '../payments/service/checkout';
-import { createTaxiMissionPayment, isTaxiMissionPaid } from './taxiPayment';
+import { createTaxiMissionPayment, getTaxiMissionPaymentSession, isTaxiMissionPaid } from './taxiPayment';
 import { fakeChain, useSupabaseTables } from '../testHelpers/supertestApp';
 
 vi.mock('../config/supabase', async () => {
@@ -100,5 +100,98 @@ describe('isTaxiMissionPaid', () => {
 
     await expect(isTaxiMissionPaid('m-1')).resolves.toBe(true);
     expect(vi.mocked(supabaseAdmin.from)).toHaveBeenCalledWith('payments');
+  });
+});
+
+describe('getTaxiMissionPaymentSession', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('renvoie null quand aucune référence n’est rattachée', async () => {
+    vi.mocked(pool.query).mockResolvedValue({
+      rows: [{ payment_reference: null }],
+      error: null,
+    } as never);
+
+    await expect(getTaxiMissionPaymentSession('m-1')).resolves.toBeNull();
+    expect(vi.mocked(supabaseAdmin.from)).not.toHaveBeenCalled();
+  });
+
+  it('renvoie une session de checkout encore valide', async () => {
+    useSupabaseTables(supabaseAdmin.from, {
+      payments: fakeChain({
+        data: {
+          reference: 'PAY-1',
+          checkout_url: 'https://checkout.pawapay.io/taxi',
+          amount: 6_000,
+          currency: 'XOF',
+          amount_xof: 5_000,
+          fx_rate: 1.2,
+          expires_at: '2999-01-01T00:00:00Z',
+          status: 'pending',
+        },
+        error: null,
+      }),
+    });
+    vi.mocked(pool.query).mockResolvedValue({
+      rows: [{ payment_reference: 'PAY-1' }],
+      error: null,
+    } as never);
+
+    await expect(getTaxiMissionPaymentSession('m-1')).resolves.toMatchObject({
+      missionId: 'm-1',
+      reference: 'PAY-1',
+      checkoutUrl: 'https://checkout.pawapay.io/taxi',
+      amountXof: 5_000,
+    });
+  });
+
+  it('ignore une session expirée', async () => {
+    useSupabaseTables(supabaseAdmin.from, {
+      payments: fakeChain({
+        data: {
+          reference: 'PAY-1',
+          checkout_url: 'https://checkout.pawapay.io/taxi',
+          amount: 5_000,
+          currency: 'XOF',
+          amount_xof: 5_000,
+          fx_rate: 1,
+          expires_at: '2000-01-01T00:00:00Z',
+          status: 'pending',
+        },
+        error: null,
+      }),
+    });
+    vi.mocked(pool.query).mockResolvedValue({
+      rows: [{ payment_reference: 'PAY-1' }],
+      error: null,
+    } as never);
+
+    await expect(getTaxiMissionPaymentSession('m-1')).resolves.toBeNull();
+  });
+
+  it('ignore un paiement déjà réussi', async () => {
+    useSupabaseTables(supabaseAdmin.from, {
+      payments: fakeChain({
+        data: {
+          reference: 'PAY-1',
+          checkout_url: 'https://checkout.pawapay.io/taxi',
+          amount: 5_000,
+          currency: 'XOF',
+          amount_xof: 5_000,
+          fx_rate: 1,
+          expires_at: '2999-01-01T00:00:00Z',
+          status: 'succeeded',
+        },
+        error: null,
+      }),
+    });
+    vi.mocked(pool.query).mockResolvedValue({
+      rows: [{ payment_reference: 'PAY-1' }],
+      error: null,
+    } as never);
+
+    await expect(getTaxiMissionPaymentSession('m-1')).resolves.toBeNull();
   });
 });

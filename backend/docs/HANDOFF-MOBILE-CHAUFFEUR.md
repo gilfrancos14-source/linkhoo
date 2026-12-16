@@ -48,6 +48,8 @@ POST /api/drivers/login/phone
   - `requireDriverAuth` → `role === 'driver'`
   - `requireDriverRegistrationAuth` → `role === 'driver_registration'`
   - `requireDriverOrClerkAuth` → driver **ou** client Clerk.
+- Le WebSocket de position `/api/location/tracking` exige ce token
+  (`?token=<JWT>`), voir §4.4.
 
 ### 2.3 Inscription chauffeur (3 étapes)
 
@@ -113,16 +115,31 @@ Authorization: Bearer <driver JWT | Clerk client>
 
 ```
 GET /api/drivers/:driverId/location        (protégé : chauffeur lui-même OU client en mission)
-GET /api/location-tracking/driver-location?driverId=...
-GET /api/location-tracking/driver-location-history?driverId=...
-PATCH /api/location-tracking/availability {driverId, isAvailable}
-GET  /api/location-tracking/driver-status?driverId=...
+GET /api/location-tracking/driver-location?driverId=...          (mêmes règles)
+GET /api/location-tracking/driver-location-history?driverId=...  (mêmes règles)
+PATCH /api/location-tracking/availability {isAvailable}          (JWT chauffeur, sa propre dispo)
+GET  /api/location-tracking/driver-status?driverId=...            (mêmes règles)
 ```
 
 ### 4.4 Broadcast temps réel
 
 - WS `/api/location/tracking` (broadcast driver position / mission lifecycle) — voir
   `src/services/locationTracking.ts`.
+- **Chauffeur** : `?token=<driver JWT>` (signé `DRIVER_JWT_SECRET`). Le
+  `driverId` en query est toléré s'il **correspond** au token ; sans token
+  valide ou en cas d'identité différente, le serveur ferme le socket (code
+  `1008`). Aucune position ne peut donc être publiée sous l'identité d'un autre
+  chauffeur.
+- **Client** : `?token=<Clerk JWT>` (obligatoire). Le serveur vérifie le token
+  et résout `clients.id` depuis `clerk_user_id` ; c'est **cette** identité qui
+  filtre les positions diffusées. `?clientId=<uuid>` est ignoré quand un token
+  est fourni et n'est accepté seul qu'avec
+  `LOCATION_WS_CLIENT_AUTH=optional` (migration).
+- **`location_request`** (serveur → chauffeur) : quand le backend a besoin d'une
+  position fraîche (acceptation d'une course), il envoie
+  `{ "type": "location_request", "reason": "mission_accept" }`. L'app doit
+  répondre **immédiatement** par son message de position habituel
+  (`{ latitude, longitude }`) sur le même socket.
 
 ---
 
@@ -134,7 +151,7 @@ GET  /api/location-tracking/driver-status?driverId=...
 GET /api/taxi-bookings/available-vehicles?clientId=...&pickupTime=...&pickupLocation=...&destinationLocation=...
 ```
 
-### 5.2 Création de mission
+### 5.2 Création de mission (demande client)
 
 ```
 POST /api/taxi-bookings/create-mission
@@ -147,20 +164,71 @@ POST /api/taxi-bookings/create-mission
   "pickupLat": 5.35, "pickupLng": -4.01, "destinationLat": 5.4, "destinationLng": -3.9,
   "market": "CI"
 }
-→ 201 { "message": "Mission created successfully", "missionId", "estimatedPrice", "vehicle": {...}, "payment": { … } }
+→ 200 { "missionId", "estimatedPrice", "pricing": {...}, "priceFinalized": false,
+        "payment": { "state": "awaiting_acceptance" } }
 ```
 
-- `payment.state` : `'checkout'` (avec `session` : reference/checkoutUrl/redirectUrl/checkoutId/amount/currency/amountXof/fxRate/expiresAt) **ou** `'unavailable'` (`reason: 'online_payment_disabled'`).
-- Une course = paiement en ligne PawaPay (`purpose: 'taxi'`) sur le montant estimé.
+- `estimatedPrice` est une **estimation** (position connue du chauffeur au moment
+  de la demande). Aucun paiement n'est créé ici.
+- La mission part en `pending` ; le chauffeur reçoit une notification.
 
-### 5.3 Finalisation & crédit
+### 5.3 Acceptation chauffeur = prix définitif
+
+```
+PATCH /api/drivers/missions/:missionId/accept   // requireDriverAuth (chauffeur assigné)
+{ "lat": 6.368, "lng": 2.425 }                  // optionnel mais recommandé
+→ 200 {
+    "price": 1750, "priceFinalized": true,
+    "pricing": { "pricePerKm": 500, "approachDistanceMeters": 900, ... },
+    "locationRefreshed": true,
+    "approachBilled": true,
+    "paymentState": "checkout" | "pending_client"
+  }
+```
+
+- À l'acceptation, le backend calcule le prix **définitif** :
+  approche (position réelle du chauffeur → client, OSRM) + trajet (client →
+  destination), × prix/km.
+- **Envoyez `lat`/`lng` avec l'acceptation** : c'est la position lue au moment
+  exact de l'acceptation, donc la plus fiable. Elle est enregistrée dans
+  l'historique du chauffeur.
+- Sans coordonnées, le backend utilise la dernière position connue si elle a
+  moins de `TAXI_DRIVER_LOCATION_MAX_AGE_MS` (défaut 15 min).
+- Si elle est plus ancienne, il envoie `location_request` au chauffeur connecté
+  en WebSocket et attend jusqu'à `TAXI_DRIVER_LOCATION_REFETCH_TIMEOUT_MS`
+  (défaut 5 s ; `0` désactive la relance). Une position obtenue → approche
+  facturée.
+- Si aucune position fraîche n'est obtenue, l'approche n'est pas facturée
+  (`approachBilled: false`) : le client ne paie pas un trajet fantôme.
+- La session PawaPay du prix définitif est créée automatiquement
+  (`paymentState: 'checkout'`). Si PawaPay échoue, l'acceptation reste valide :
+  le client peut relancer via `payment-session` (`pending_client`).
+- `missions.price_finalized_at` est renseigné, le client est notifié (push + WS
+  `mission_accepted` avec `price`).
+- Appel idempotent : ré-accepter renvoie le prix déjà figé.
+
+Côté client (Clerk), une fois le prix figé :
+
+```
+GET  /api/taxi-bookings/missions/:missionId/summary
+POST /api/taxi-bookings/missions/:missionId/payment-session
+→ { "state": "checkout", "session": { reference, checkoutUrl, ... } }
+```
+
+- `summary` : `status`, `price`, `priceFinalized`, `isPaid`, `canPay`, `payment`.
+- `payment-session` : 409 `PRICE_NOT_FINALIZED` avant l'acceptation, `state:
+  'paid'` si déjà réglée, sinon crée/réutilise la session PawaPay (`purpose:
+  'taxi'`) sur le **prix définitif**.
+
+### 5.4 Finalisation & crédit
 
 ```
 PATCH /api/taxi-bookings/missions/:missionId/action
-{ "action": "pickup_client" | "go_to_destination" }   // requireDriverAuth (chauffeur assigné)
+{ "action": "arrived_at_pickup" | "pickup_client" | "go_to_destination" }   // requireDriverAuth (chauffeur assigné)
 ```
 
-- `pickup_client` → mission `in_progress`.
+- `pickup_client` → mission `in_progress` — **refusé (409 `MISSION_NOT_PAID`)**
+  tant que le client n'a pas payé.
 - `go_to_destination` → mission `completed` + **crédit chauffeur** (`drivers.balance += missions.price`)
   — **uniquement si la course a été payée** (`is_paid`, posé par le webhook PawaPay sur paiement réussi).
 
@@ -188,7 +256,12 @@ Base : `/api/driver-payouts` (toutes routes chauffeur protégées `requireDriver
 - `ADMIN_JWT_SECRET`, `DRIVER_JWT_SECRET`, `CLERK_SECRET_KEY`
 - `PAWAPAY_API_KEY`, `PAWAPAY_MERCHANT_ID`, `PAWAPAY_ENV`, `PAWAPAY_BASE_URL`, `PAWAPAY_TIMEOUT_MS`, `PAWAPAY_CHECKOUT_TTL_MINUTES`, `PAYMENTS_APPLY_EVENTS`, `PAYMENTS_RETURN_BASE_URL`
 - `OSRM_BASE_URL`, `OSRM_BASE_URL_<MARKET>`, `ROUTING_TIMEOUT_MS`, `ROUTING_RECOMPUTE_AFTER_MS`
-- Tracking : `TRACKING_STALE_AFTER_MS`, `TRACKING_MAX_ACCURACY_M`, `TRACKING_MAX_SPEED_MPS`
+  (préparation des instances par marché : `deploy/osrm/README.md`)
+- Taxi : `TAXI_PRICE_PER_KM[_<MARKET>]`, `TAXI_DRIVER_LOCATION_MAX_AGE_MS`
+  (défaut 15 min), `TAXI_DRIVER_LOCATION_REFETCH_TIMEOUT_MS` (défaut 5 s)
+- Tracking : `TRACKING_STALE_AFTER_MS`, `TRACKING_MAX_ACCURACY_M`, `TRACKING_MAX_SPEED_MPS`,
+  `LOCATION_WS_CLIENT_AUTH` (`required` par défaut ; `optional` = tolère
+  temporairement `?clientId=` sans token Clerk)
 - `DATABASE_URL`
 
 ---

@@ -4,6 +4,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../co
 import { MapPin, Navigation, Phone, AlertCircle } from 'lucide-react';
 import DriverTrackingMap from './DriverTrackingMap';
 
+/**
+ * @deprecated Le partage de position chauffeur passe par l'app mobile, qui
+ * possède le JWT chauffeur. Le socket `/api/location/tracking` refuse
+ * désormais toute connexion chauffeur sans `?token=<driver JWT>` (fermeture
+ * 1008) : ce composant web (non routé) ne peut plus publier de position.
+ */
+
 interface DriverLocation {
   driverId: string;
   latitude: number;
@@ -216,6 +223,15 @@ const DriverLocationSharing: React.FC<DriverLocationSharingProps> = ({ driverId 
                   <span className="font-medium">Destination:</span>
                   <span>{activeMission.destinationAddress}</span>
                 </div>
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(activeMission.pickupAddress)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 text-sm text-blue-600 underline"
+                >
+                  <Navigation className="h-4 w-4" />
+                  Ouvrir le point de départ dans Google Maps
+                </a>
               </div>
               <div className="flex items-end justify-end">
                 <Button

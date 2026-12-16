@@ -3,6 +3,7 @@ import { Server as HttpServer } from 'http';
 import { WebSocketServer } from 'ws';
 import { EventEmitter } from 'events';
 import { pool } from '../db/pool';
+import { verifyTokenSync } from '../utils/jwt';
 import {
   locationTrackingApiService,
   DriverLocationPayload,
@@ -27,11 +28,21 @@ interface ClientSubscription {
 const ACTIVE_MISSION_STATUSES = "'accepted', 'in_progress'";
 
 /**
+ * Auth du socket client. Par défaut (`required`), un client doit fournir un
+ * token Clerk. `LOCATION_WS_CLIENT_AUTH=optional` accepte encore l'ancien
+ * `?clientId=` seul, le temps de mettre à jour les apps clientes.
+ */
+function isClientSocketAuthRequired(): boolean {
+  const raw = (process.env.LOCATION_WS_CLIENT_AUTH ?? '').trim().toLowerCase();
+  return raw !== 'optional';
+}
+
+/**
  * Service WebSocket de suivi de position.
  *
  * - Un chauffeur (driverId) publie sa position : l'écriture est déléguée au
  *   service REST (base + historique) puis diffusée aux abonnés.
- * - Un client (clientId) reçoit UNIQUEMENT les positions des chauffeurs avec
+ * - Un client (token Clerk) reçoit UNIQUEMENT les positions des chauffeurs avec
  *   lesquels il a une mission active (contrôle côté serveur).
  *
  * Le service implémente `DriverLocationBroadcaster` : il suffit de l'injecter
@@ -42,6 +53,7 @@ export class LocationTrackingService extends EventEmitter {
   private wss: WebSocketServer;
   private clients: Map<string, ClientSubscription[]> = new Map();
   private driverLocations: Map<string, LocationData> = new Map();
+  private driverSockets: Map<string, WebSocket> = new Map();
   private heartbeatInterval: NodeJS.Timeout | null = null;
 
   constructor(server: HttpServer) {
@@ -60,22 +72,43 @@ export class LocationTrackingService extends EventEmitter {
       const url = new URL(req.url!, `http://${req.headers.host}`);
       const driverId = url.searchParams.get('driverId');
       const clientId = url.searchParams.get('clientId');
+      const token = url.searchParams.get('token');
 
-      if (!driverId && !clientId) {
-        ws.close(1008, 'Missing driverId or clientId parameter');
+      // Chauffeur : identité toujours issue du JWT (`?token=...`). Le paramètre
+      // `driverId` reste accepté pour la compatibilité mais doit correspondre
+      // au token : impossible de publier des positions sous une autre identité.
+      if (driverId) {
+        const authenticatedDriverId = this.authenticateDriverSocket(token);
+        if (!authenticatedDriverId) {
+          ws.close(1008, 'Driver authentication required');
+          return;
+        }
+        if (driverId !== authenticatedDriverId) {
+          ws.close(1008, 'Invalid driver identity');
+          return;
+        }
+        this.addDriverConnection(authenticatedDriverId, ws);
         return;
       }
 
-      if (driverId) {
-        this.addDriverConnection(driverId, ws);
-      } else if (clientId) {
-        this.addClientConnection(
-          clientId,
-          ws,
-          url.searchParams.get('driverId') ?? undefined,
-          url.searchParams.get('missionId') ?? undefined,
-        );
+      // Client : identité issue du token Clerk (ou `clientId` en mode migration).
+      if (clientId) {
+        void this.addAuthenticatedClientConnection(ws, clientId, token, url);
+        return;
       }
+
+      // Token seul : chauffeur (JWT maison) sinon client (Clerk).
+      if (token) {
+        const authenticatedDriverId = this.authenticateDriverSocket(token);
+        if (authenticatedDriverId) {
+          this.addDriverConnection(authenticatedDriverId, ws);
+          return;
+        }
+        void this.addAuthenticatedClientConnection(ws, '', token, url);
+        return;
+      }
+
+      ws.close(1008, 'Missing driverId or clientId parameter');
     });
 
     this.wss.on('error', (error) => {
@@ -83,8 +116,81 @@ export class LocationTrackingService extends EventEmitter {
     });
   }
 
+  /**
+   * Vérifie le JWT chauffeur passé en query (`?token=`).
+   * Retourne l'id du chauffeur, ou `null` si le token est absent/invalide.
+   */
+  private authenticateDriverSocket(token: string | null): string | null {
+    if (!token) return null;
+    try {
+      const decoded = verifyTokenSync(token);
+      if (decoded?.role !== 'driver') return null;
+      if (typeof decoded.id !== 'string' || !decoded.id) return null;
+      return decoded.id;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Authentifie un client via son token Clerk et résout son id métier
+   * (`clients.id`, celui utilisé par les missions). Sans token, seul le mode
+   * migration (`LOCATION_WS_CLIENT_AUTH=optional`) l'accepte.
+   */
+  private async addAuthenticatedClientConnection(
+    ws: WebSocket,
+    claimedClientId: string,
+    token: string | null,
+    url: URL,
+  ): Promise<void> {
+    let clientId = claimedClientId;
+
+    if (token) {
+      const authenticatedClientId = await this.resolveClientIdFromToken(token);
+      if (!authenticatedClientId) {
+        ws.close(1008, 'Invalid client token');
+        return;
+      }
+      // L'identité fait foi via le token : un `clientId` revendiqué (souvent
+      // l'id Clerk côté web) est ignoré, jamais utilisé pour l'autorisation.
+      clientId = authenticatedClientId;
+    } else if (isClientSocketAuthRequired()) {
+      ws.close(1008, 'Client authentication required');
+      return;
+    }
+
+    if (ws.readyState !== WebSocket.OPEN) return;
+    this.addClientConnection(
+      clientId,
+      ws,
+      url.searchParams.get('driverId') ?? undefined,
+      url.searchParams.get('missionId') ?? undefined,
+    );
+  }
+
+  private async resolveClientIdFromToken(token: string): Promise<string | null> {
+    try {
+      const { verifyToken } = await import('@clerk/backend');
+      const payload = await verifyToken(token, {
+        secretKey: process.env.CLERK_SECRET_KEY!,
+        clockSkewInMs: 60_000,
+      });
+      if (!payload?.sub) return null;
+
+      const result = await pool.query(
+        'SELECT id FROM clients WHERE clerk_user_id = $1 LIMIT 1',
+        [payload.sub],
+      );
+      const id = result.rows[0]?.id;
+      return id ? String(id) : null;
+    } catch {
+      return null;
+    }
+  }
+
   private addDriverConnection(driverId: string, ws: WebSocket) {
     console.log(`Driver ${driverId} connected to location tracking`);
+    this.driverSockets.set(driverId, ws);
 
     ws.on('message', async (data) => {
       try {
@@ -120,6 +226,20 @@ export class LocationTrackingService extends EventEmitter {
             timestamp: result.data.location.timestamp,
           }),
         );
+
+        // Notifie les demandes de position en attente (ex. acceptation d'une
+        // course avec une position trop ancienne).
+        this.emit('driver_location', {
+          driverId,
+          location: {
+            driverId,
+            latitude: result.data.location.latitude,
+            longitude: result.data.location.longitude,
+            timestamp: new Date(result.data.location.timestamp),
+            accuracy: result.data.location.accuracy ?? undefined,
+            speed: result.data.location.speed ?? undefined,
+          } satisfies LocationData,
+        });
       } catch (error) {
         console.error('Error processing driver location:', error);
         ws.send(JSON.stringify({ type: 'error', error: 'Failed to process location data' }));
@@ -128,6 +248,9 @@ export class LocationTrackingService extends EventEmitter {
 
     ws.on('close', () => {
       console.log(`Driver ${driverId} disconnected from location tracking`);
+      if (this.driverSockets.get(driverId) === ws) {
+        this.driverSockets.delete(driverId);
+      }
       this.driverLocations.delete(driverId);
     });
 
@@ -331,6 +454,56 @@ export class LocationTrackingService extends EventEmitter {
     }
 
     return null;
+  }
+
+  /**
+   * Demande une position immédiate au chauffeur s'il est connecté au WebSocket
+   * `/api/location/tracking`. Le chauffeur répond par son message de position
+   * habituel (`{latitude, longitude}`) : la position est enregistrée en base
+   * puis renvoyée ici.
+   *
+   * Résout `null` si le chauffeur n'est pas connecté ou ne répond pas avant
+   * `timeoutMs` — l'appelant décide alors de facturer sans approche.
+   */
+  public async requestDriverLocation(
+    driverId: string,
+    timeoutMs: number,
+  ): Promise<LocationData | null> {
+    const ws = this.driverSockets.get(driverId);
+    if (!ws || ws.readyState !== WebSocket.OPEN) return null;
+
+    return new Promise<LocationData | null>((resolve) => {
+      let settled = false;
+
+      const finish = (location: LocationData | null) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        this.off('driver_location', onLocation);
+        resolve(location);
+      };
+
+      const onLocation = (payload: { driverId: string; location: LocationData }) => {
+        if (payload?.driverId === driverId) finish(payload.location);
+      };
+
+      const timer = setTimeout(() => finish(null), Math.max(0, timeoutMs));
+
+      this.on('driver_location', onLocation);
+
+      try {
+        ws.send(
+          JSON.stringify({
+            type: 'location_request',
+            reason: 'mission_accept',
+            requestedAt: new Date().toISOString(),
+          }),
+        );
+      } catch (error) {
+        console.error(`Failed to request location for driver ${driverId}:`, error);
+        finish(null);
+      }
+    });
   }
 
   /** Vérifie qu'un client a une mission active avec ce chauffeur. */

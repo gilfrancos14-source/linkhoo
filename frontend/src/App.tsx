@@ -33,6 +33,7 @@ const SearchResultsPage = lazy(() => import('./pages/SearchResultsPage'));
 const ClientReservationPage = lazy(() => import('./pages/ClientReservationPage'));
 const ReservationPaymentPage = lazy(() => import('./pages/ReservationPaymentPage'));
 const TaxiBookingPage = lazy(() => import('./pages/TaxiBookingPage'));
+const TaxiVehicleDetailPage = lazy(() => import('./pages/TaxiVehicleDetailPage'));
 const ClientComptePage = lazy(() => import('./pages/ClientComptePage'));
 const ClientMessagesPage = lazy(() => import('./pages/messages/ClientMessagesPage'));
 const LaisserAvisPage = lazy(() => import('./pages/LaisserAvisPage'));
@@ -181,7 +182,16 @@ function MarketContent() {
         <Route path="/recherche" element={<SearchResultsPage />} />
         <Route path="/appartements" element={<MarketApartmentsPage />} />
         <Route path="/suivi-reservation" element={<ClientReservationPage />} />
-        <Route path="/reservation/taxi" element={<TaxiBookingPage />} />
+        <Route path="/reservation/taxi" element={
+          <MarketProvider>
+            <TaxiBookingPage />
+          </MarketProvider>
+        } />
+        <Route path="/reservation/taxi/vehicule/:vehicleId" element={
+          <MarketProvider>
+            <TaxiVehicleDetailPage />
+          </MarketProvider>
+        } />
         <Route path="/reservation/paiement/:token?" element={<ReservationPaymentPage />} />
         <Route path="/compte" element={
           <RoleRouteGuard role="client">
@@ -299,6 +309,8 @@ function AppRoutes() {
             <Route path="/hotels" element={<HotelsPage />} />
             <Route path="/i18n-test" element={<I18nTestPage />} />
             <Route path="/chambre/:id" element={<LegacyRoomRedirect />} />
+            <Route path="/reservation/taxi" element={<TaxiBookingPage />} />
+            <Route path="/reservation/taxi/vehicule/:vehicleId" element={<TaxiVehicleDetailPage />} />
             {adminSectionRoutes}
             <Route path="/:market/*" element={<MarketRoute />} />
             <Route path="*" element={<CatchAllRedirect />} />

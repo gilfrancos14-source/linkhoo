@@ -1,10 +1,51 @@
 import { Router, Request, Response } from 'express';
 import { body, query } from 'express-validator';
 import { validateRequest } from '../utils/validateRequest';
+import { pool } from '../db/pool';
 import { locationTrackingApiService } from '../services/locationTrackingApi';
-import { getDriverIdentity, requireDriverAuth } from '../middleware/driverAuth';
+import { getDriverIdentity, requireDriverAuth, requireDriverOrClerkAuth } from '../middleware/driverAuth';
 
 const router = Router();
+
+const ACTIVE_MISSION_STATUSES = "'accepted', 'in_progress'";
+
+/**
+ * Lecture d'une position : un chauffeur ne voit que la sienne, un client
+ * (Clerk) uniquement celle d'un chauffeur avec lequel il a une mission active.
+ * Répond et retourne `false` si l'accès est refusé.
+ */
+async function canReadDriverLocation(
+  req: Request,
+  res: Response,
+  driverId: string,
+): Promise<boolean> {
+  const identity = getDriverIdentity(req);
+  if (identity?.role === 'driver') {
+    if (String(identity.id) === String(driverId)) return true;
+    res.status(403).json({ error: 'Forbidden' });
+    return false;
+  }
+
+  const clerkUserId = req.auth?.userId;
+  if (!clerkUserId) {
+    res.status(401).json({ error: 'Authentication required' });
+    return false;
+  }
+
+  const mission = await pool.query(
+    `SELECT m.id FROM missions m JOIN clients c ON c.id = m.client_id
+     WHERE m.driver_id = $1 AND c.clerk_user_id = $2
+       AND m.status IN (${ACTIVE_MISSION_STATUSES})
+     ORDER BY m.created_at DESC
+     LIMIT 1`,
+    [driverId, clerkUserId],
+  );
+
+  if (mission.rows.length > 0) return true;
+
+  res.status(403).json({ error: 'Forbidden' });
+  return false;
+}
 
 // Update driver location (authenticated driver; driverId accepted for backward compat)
 router.post('/update-location',
@@ -47,8 +88,9 @@ router.post('/update-location',
   }
 );
 
-// Get driver location
+// Get driver location (chauffeur lui-même, ou client avec mission active)
 router.get('/driver-location',
+  requireDriverOrClerkAuth,
   [
     query('driverId').notEmpty().withMessage('Driver ID is required'),
     validateRequest
@@ -56,7 +98,9 @@ router.get('/driver-location',
   async (req: Request, res: Response) => {
     try {
       const { driverId } = req.query;
-      
+
+      if (!(await canReadDriverLocation(req, res, driverId as string))) return;
+
       const result = await locationTrackingApiService.getDriverLocation(driverId as string);
       
       if (result.success) {
@@ -72,8 +116,9 @@ router.get('/driver-location',
   }
 );
 
-// Get driver location history
+// Get driver location history (mêmes règles d'accès que la position courante)
 router.get('/driver-location-history',
+  requireDriverOrClerkAuth,
   [
     query('driverId').notEmpty().withMessage('Driver ID is required'),
     query('limit').optional().isInt({ min: 1, max: 1000 }).withMessage('Limit must be between 1 and 1000'),
@@ -83,7 +128,9 @@ router.get('/driver-location-history',
   async (req: Request, res: Response) => {
     try {
       const { driverId, limit, offset } = req.query;
-      
+
+      if (!(await canReadDriverLocation(req, res, driverId as string))) return;
+
       const result = await locationTrackingApiService.getDriverLocationHistory(
         driverId as string,
         {
@@ -105,16 +152,17 @@ router.get('/driver-location-history',
   }
 );
 
-// Update driver availability
+// Update driver availability (own status only: identité issue du JWT)
 router.patch('/availability',
+  requireDriverAuth,
   [
-    body('driverId').notEmpty().withMessage('Driver ID is required'),
     body('isAvailable').isBoolean().withMessage('Availability status is required'),
     validateRequest
   ],
   async (req: Request, res: Response) => {
     try {
-      const { driverId, isAvailable } = req.body;
+      const driverId = getDriverIdentity(req)!.id;
+      const { isAvailable } = req.body;
       
       const result = await locationTrackingApiService.updateDriverAvailability(driverId, isAvailable);
       
@@ -131,8 +179,9 @@ router.patch('/availability',
   }
 );
 
-// Get driver status
+// Get driver status (mêmes règles d'accès : il contient la dernière position)
 router.get('/driver-status',
+  requireDriverOrClerkAuth,
   [
     query('driverId').notEmpty().withMessage('Driver ID is required'),
     validateRequest
@@ -140,7 +189,9 @@ router.get('/driver-status',
   async (req: Request, res: Response) => {
     try {
       const { driverId } = req.query;
-      
+
+      if (!(await canReadDriverLocation(req, res, driverId as string))) return;
+
       const result = await locationTrackingApiService.getDriverStatus(driverId as string);
       
       if (result.success) {

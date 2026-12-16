@@ -15,7 +15,6 @@ import {
   adminUpdateSchema,
 } from '../validations/admin';
 import { idParamsSchema } from '../validations/common';
-import { roomCreateSchema } from '../validations/room';
 import { verificationReviewSchema, verificationRejectSchema } from '../validations/gerant';
 import { isQualifiedGerant } from '../utils/gerantQualification';
 import { fetchAllRows } from '../utils/fetchAll';
@@ -30,7 +29,6 @@ import {
 } from '../utils/adminCookie';
 import { logAdminAction } from '../utils/adminAudit';
 import { saveCorrection } from '../i18n/corrections';
-import { enqueueTranslations } from '../i18n/translations';
 import { setPayoutVerification } from '../payments/service/payout';
 import { setDriverPayoutVerification } from '../services/driverPayouts';
 import {

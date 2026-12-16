@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { body, query } from 'express-validator';
+import { body } from 'express-validator';
 import { validateRequest } from '../utils/validateRequest';
 import { hashPassword, comparePassword } from '../utils/password';
 import { createToken } from '../utils/jwt';
@@ -8,9 +8,70 @@ import { pool } from '../db/pool';
 import { getSignedObjectUrl } from '../db/storage';
 import { sendNotification } from '../services/notifications';
 import { getTrackingService } from '../services/locationTracking';
+import { locationTrackingApiService } from '../services/locationTrackingApi';
 import { requireDriverAuth, requireDriverRegistrationAuth, requireDriverOrClerkAuth, getDriverIdentity } from '../middleware/driverAuth';
+import {
+  calculateTaxiFare,
+  computeTaxiFare,
+  getDriverLocationMaxAgeMs,
+  getDriverLocationRefetchTimeoutMs,
+  isValidLatLng,
+  parseDriverLocation,
+  type TaxiFareQuote,
+} from '../services/taxiPricing';
+import { createTaxiMissionPayment } from '../services/taxiPayment';
+import type { MarketCode } from '../config/markets';
 
 const router = Router();
+
+type Coordinates = { lat: number; lng: number };
+
+interface DriverLocationRow {
+  last_location: unknown;
+  market: string | null;
+  history_location: unknown;
+  history_created_at: string | Date | null;
+}
+
+/**
+ * Dernière position exploitable du chauffeur pour facturer l'approche.
+ *
+ * Seule une position plus jeune que `maxAgeMs` est retenue ; une position plus
+ * ancienne est ignorée (mieux vaut ne pas facturer d'approche que facturer un
+ * trajet fantôme). `last_location` ne sert que de repli quand aucun historique
+ * n'existe (chauffeurs créés avant la table d'historique).
+ */
+async function loadLatestDriverLocation(
+  driverId: string,
+  maxAgeMs: number,
+): Promise<{ location: Coordinates | null; market: string | null }> {
+  const result = await pool.query(
+    `SELECT d.last_location, d.market,
+            h.location AS history_location, h.created_at AS history_created_at
+     FROM drivers d
+     LEFT JOIN LATERAL (
+       SELECT location, created_at
+       FROM driver_location_history
+       WHERE driver_id = d.id
+       ORDER BY created_at DESC
+       LIMIT 1
+     ) h ON true
+     WHERE d.id = $1`,
+    [driverId],
+  );
+
+  const row = result.rows[0] as DriverLocationRow | undefined;
+  if (!row) return { location: null, market: null };
+
+  let location = parseDriverLocation(row.last_location);
+  if (row.history_location && row.history_created_at) {
+    const historyAt = new Date(row.history_created_at).getTime();
+    const fresh = Number.isFinite(historyAt) && Date.now() - historyAt <= maxAgeMs;
+    location = fresh ? parseDriverLocation(row.history_location) ?? location : null;
+  }
+
+  return { location, market: row.market ?? null };
+}
 
 // Driver registration step 1
 router.post('/register-step-1',
@@ -492,7 +553,7 @@ router.get('/missions', requireDriverAuth, async (req: Request, res: Response) =
     
     let query = `
       SELECT m.id, m.status, m.pickup_address, m.destination_address, m.price, 
-             m.is_paid, m.created_at, m.completed_at, m.actions,
+             m.is_paid, m.price_finalized_at, m.created_at, m.completed_at, m.actions,
              m.pickup_lat, m.pickup_lng, m.destination_lat, m.destination_lng,
              c.prenom as client_first_name, c.nom as client_last_name,
              c.telephone as client_phone_number
@@ -533,35 +594,217 @@ router.get('/missions', requireDriverAuth, async (req: Request, res: Response) =
   }
 });
 
-// Accept mission (only the assigned driver can accept it)
-router.patch('/missions/:missionId/accept', requireDriverAuth, async (req: Request, res: Response) => {
+// Accept mission (only the assigned driver can accept it).
+//
+// L'acceptation est le moment où le chauffeur démarre sa course vers le
+// client : on fige donc le prix définitif à partir de sa position réelle
+// (approche) et du trajet client → destination. Le client paie ensuite ce
+// montant ; le chauffeur ne peut pas démarrer (`pickup_client`) avant.
+router.patch('/missions/:missionId/accept', requireDriverAuth,
+  [
+    // Position optionnelle : si l'app l'envoie, elle est utilisée en priorité
+    // (elle vient d'être lue sur le téléphone, donc plus fiable que l'historique).
+    body('lat').optional().isFloat({ min: -90, max: 90 }).withMessage('lat must be a valid latitude'),
+    body('lng').optional().isFloat({ min: -180, max: 180 }).withMessage('lng must be a valid longitude'),
+    validateRequest,
+  ],
+  async (req: Request, res: Response) => {
   try {
     const missionId = String(req.params.missionId);
     const driverId = getDriverIdentity(req)!.id;
 
-    // Check if mission exists, is pending, and is assigned to this driver
+    // Mission assignée à ce chauffeur (pending ou déjà acceptée).
     const missionResult = await pool.query(
-      'SELECT id, client_id, status FROM missions WHERE id = $1 AND status = $2 AND driver_id = $3',
-      [missionId, 'pending', driverId]
+      `SELECT id, client_id, status, price, price_finalized_at, market,
+              pickup_address, destination_address,
+              pickup_lat, pickup_lng, destination_lat, destination_lng,
+              trip_distance_m, pricing_source
+       FROM missions
+       WHERE id = $1 AND driver_id = $2`,
+      [missionId, driverId],
     );
-    
+
     if (missionResult.rows.length === 0) {
-      return res.status(404).json({ error: 'Mission not found or not pending' });
+      return res.status(404).json({ error: 'Mission not found or does not belong to this driver' });
     }
-    
-    // Update mission status
-    await pool.query(
-      'UPDATE missions SET status = $1, updated_at = now() WHERE id = $2',
-      ['accepted', missionId]
+
+    const mission = missionResult.rows[0];
+
+    // Idempotence : un nouvel appel (timeout réseau, clic double) ne doit pas
+    // recalculer ni re-facturer une course déjà acceptée.
+    if (mission.status === 'accepted') {
+      return res.json({
+        message: 'Mission already accepted',
+        price: Number(mission.price ?? 0),
+        priceFinalized: Boolean(mission.price_finalized_at),
+        paymentState: 'pending_client',
+      });
+    }
+    if (mission.status !== 'pending') {
+      return res.status(409).json({
+        error: "Cette mission n'est plus en attente d'acceptation",
+        code: 'MISSION_NOT_PENDING',
+      });
+    }
+
+    // Position la plus récente du chauffeur. Une position trop ancienne n'est
+    // pas utilisée telle quelle : on tente d'abord de récupérer la position
+    // réelle (voir ci-dessous), sinon l'approche n'est pas facturée.
+    const maxAgeMs = getDriverLocationMaxAgeMs();
+    const storedLocation = await loadLatestDriverLocation(driverId, maxAgeMs);
+
+    const toLatLng = (lat: unknown, lng: unknown) => {
+      if (lat === null || lat === undefined || lng === null || lng === undefined) return null;
+      const point = { lat: Number(lat), lng: Number(lng) };
+      return isValidLatLng(point) ? point : null;
+    };
+
+    // 1) Position fournie dans l'appel : c'est la plus fraîche possible, l'app
+    //    vient de lire le GPS au moment où le chauffeur accepte.
+    let driverLocation: Coordinates | null = toLatLng(req.body?.lat, req.body?.lng);
+    let locationRefreshed = driverLocation !== null;
+
+    if (driverLocation) {
+      try {
+        await locationTrackingApiService.updateDriverLocation(driverId, {
+          latitude: driverLocation.lat,
+          longitude: driverLocation.lng,
+        });
+      } catch (error) {
+        console.warn('Save accept driver location error:', error);
+      }
+    } else {
+      // 2) Position enregistrée encore fraîche.
+      driverLocation = storedLocation.location;
+
+      // 3) Position trop ancienne : on la redemande en direct au chauffeur
+      //    connecté en WebSocket et on attend quelques secondes sa réponse.
+      //    Passé ce délai, on ne facture pas d'approche plutôt que de facturer
+      //    un trajet fantôme depuis un point où il n'est plus.
+      const refetchTimeoutMs = getDriverLocationRefetchTimeoutMs();
+      if (!driverLocation && refetchTimeoutMs > 0) {
+        let refreshed: { latitude: number; longitude: number } | null = null;
+        try {
+          refreshed = await getTrackingService().requestDriverLocation(driverId, refetchTimeoutMs);
+        } catch {
+          // Service de tracking non initialisé (worker, tests) : on continue
+          // sans position fraîche.
+        }
+
+        if (refreshed) {
+          driverLocation = { lat: refreshed.latitude, lng: refreshed.longitude };
+          locationRefreshed = true;
+        } else {
+          // La position a pu arriver par un autre canal (REST mission-tracking
+          // pendant l'attente) : on relit l'historique.
+          const afterRefetch = await loadLatestDriverLocation(driverId, maxAgeMs);
+          driverLocation = afterRefetch.location;
+          locationRefreshed = driverLocation !== null;
+        }
+      }
+    }
+
+    const pickup = toLatLng(mission.pickup_lat, mission.pickup_lng);
+    const destination = toLatLng(mission.destination_lat, mission.destination_lng);
+    const missionMarket = String(mission.market ?? storedLocation.market ?? 'CI').toUpperCase();
+
+    let fare: TaxiFareQuote | null = null;
+    if (pickup && destination) {
+      fare = await calculateTaxiFare({
+        driverLocation,
+        pickup,
+        destination,
+        market: missionMarket,
+      });
+    } else {
+      // Mission historique sans coordonnées : on réutilise la distance de
+      // trajet déjà connue, sans approche.
+      const tripMeters = Number(mission.trip_distance_m ?? 0);
+      if (Number.isFinite(tripMeters) && tripMeters > 0) {
+        fare = computeTaxiFare({
+          approach: { distanceMeters: 0, durationSeconds: 0, source: 'unavailable' },
+          trip: {
+            distanceMeters: tripMeters,
+            durationSeconds: 0,
+            source: mission.pricing_source === 'osrm' ? 'osrm' : 'fallback',
+          },
+          market: missionMarket,
+        });
+      }
+    }
+
+    const finalPrice = fare ? fare.price : Math.max(0, Math.round(Number(mission.price ?? 0)));
+
+    // Transition atomique : seule la première acceptation gagne.
+    const accepted = await pool.query(
+      `UPDATE missions
+       SET status = 'accepted',
+           price = $2,
+           approach_distance_m = COALESCE($3, approach_distance_m),
+           trip_distance_m = COALESCE($4, trip_distance_m),
+           total_distance_m = COALESCE($5, total_distance_m),
+           pricing_source = COALESCE($6, pricing_source),
+           fare_breakdown = COALESCE($7::jsonb, fare_breakdown),
+           price_finalized_at = now(),
+           updated_at = now()
+       WHERE id = $1 AND status = 'pending'`,
+      [
+        missionId,
+        finalPrice,
+        fare ? fare.approachDistanceMeters : null,
+        fare ? fare.tripDistanceMeters : null,
+        fare ? fare.totalDistanceMeters : null,
+        fare ? fare.pricingSource : null,
+        fare ? JSON.stringify(fare) : null,
+      ],
     );
-    
+
+    if (accepted.rowCount === 0) {
+      const current = await pool.query(
+        'SELECT status, price, price_finalized_at FROM missions WHERE id = $1',
+        [missionId],
+      );
+      const row = current.rows[0];
+      if (row?.status === 'accepted') {
+        return res.json({
+          message: 'Mission already accepted',
+          price: Number(row.price ?? 0),
+          priceFinalized: Boolean(row.price_finalized_at),
+          paymentState: 'pending_client',
+        });
+      }
+      return res.status(409).json({
+        error: "Cette mission n'est plus en attente d'acceptation",
+        code: 'MISSION_NOT_PENDING',
+      });
+    }
+
     // Update driver availability
     await pool.query(
       'UPDATE drivers SET is_available = false, updated_at = now() WHERE id = $1',
       [driverId]
     );
+
+    // Session de paiement du prix définitif (best-effort : un échec PawaPay ne
+    // doit pas annuler l'acceptation — le client peut la relancer via
+    // `POST /taxi-bookings/missions/:id/payment-session`).
+    let paymentSession: Awaited<ReturnType<typeof createTaxiMissionPayment>> | null = null;
+    if (finalPrice > 0) {
+      try {
+        paymentSession = await createTaxiMissionPayment({
+          missionId,
+          amountXof: finalPrice,
+          market: missionMarket as MarketCode,
+          clientId: String(mission.client_id),
+          description: `Course taxi — ${mission.pickup_address} → ${mission.destination_address}`,
+          returnPath: `/${missionMarket.toLowerCase()}/reservation/taxi?mission=${encodeURIComponent(missionId)}`,
+        });
+      } catch (paymentError) {
+        console.error('Create taxi mission payment on accept error:', paymentError);
+      }
+    }
     
-    // Send notification to client
+    // Send notification to client (final price, then payment)
     const clientResult = await pool.query(
       'SELECT id, device_token FROM clients WHERE id = (SELECT client_id FROM missions WHERE id = $1)',
       [missionId]
@@ -570,8 +813,8 @@ router.patch('/missions/:missionId/accept', requireDriverAuth, async (req: Reque
     if (clientResult.rows.length > 0 && clientResult.rows[0].device_token) {
       await sendNotification(
         clientResult.rows[0].device_token,
-        'Mission Acceptée',
-        'Votre chauffeur a accepté votre mission'
+        'Course acceptée',
+        `Votre chauffeur a accepté la course. Prix définitif : ${finalPrice} XOF. Ouvrez l'application pour payer.`
       );
     }
     
@@ -587,10 +830,23 @@ router.patch('/missions/:missionId/accept', requireDriverAuth, async (req: Reque
       missionId,
       driverId,
       timestamp: new Date().toISOString(),
+      price: finalPrice,
+      priceFinalized: true,
     });
     
     res.json({
-      message: 'Mission accepted successfully'
+      message: 'Mission accepted successfully',
+      price: finalPrice,
+      priceFinalized: true,
+      pricing: fare,
+      approachDistanceMeters: fare?.approachDistanceMeters ?? null,
+      tripDistanceMeters: fare?.tripDistanceMeters ?? null,
+      totalDistanceMeters: fare?.totalDistanceMeters ?? null,
+      // `true` quand une position fraîche a été obtenue (body ou relance WS) :
+      // l'approche est alors facturée. `false` : approche non facturée.
+      locationRefreshed,
+      approachBilled: fare ? fare.approachDistanceMeters > 0 : false,
+      paymentState: paymentSession ? 'checkout' : 'pending_client',
     });
     
   } catch (error) {

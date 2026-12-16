@@ -17,6 +17,12 @@ export interface UseWebSocketTrackingOptions {
   url?: string;
   driverId?: string;
   clientId?: string;
+  /**
+   * Token d'authentification en query (`?token=`).
+   * - client : JWT Clerk (`getToken()`), obligatoire côté serveur ;
+   * - chauffeur : JWT chauffeur (l'app mobile s'en sert).
+   */
+  token?: string;
   onLocationUpdate?: (update: LocationUpdate) => void;
   onError?: (error: Event) => void;
   onOpen?: () => void;
@@ -28,6 +34,7 @@ export const useWebSocketTracking = (options: UseWebSocketTrackingOptions = {}) 
     url,
     driverId,
     clientId,
+    token,
     onLocationUpdate,
     onError,
     onOpen,
@@ -56,6 +63,10 @@ export const useWebSocketTracking = (options: UseWebSocketTrackingOptions = {}) 
     
     if (clientId) {
       wsUrl.searchParams.append('clientId', clientId);
+    }
+
+    if (token) {
+      wsUrl.searchParams.append('token', token);
     }
 
     try {

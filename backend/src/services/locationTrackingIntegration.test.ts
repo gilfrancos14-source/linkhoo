@@ -6,7 +6,19 @@ import { WebSocket } from 'ws';
 import locationTrackingRouter from '../routes/location-tracking';
 import { LocationTrackingService } from './locationTracking';
 import { locationTrackingApiService } from './locationTrackingApi';
-import { buildTestApp } from '../testHelpers/supertestApp';
+import { buildTestApp, clerkToken, defaultVerifyToken } from '../testHelpers/supertestApp';
+import { createToken } from '../utils/jwt';
+import { verifyToken } from '@clerk/backend';
+
+vi.mock('@clerk/backend', () => ({
+  verifyToken: vi.fn(),
+  createClerkClient: vi.fn(),
+}));
+
+// Le socket chauffeur exige un JWT signé avec le secret chauffeur, comme en prod.
+process.env.DRIVER_JWT_SECRET = 'location-tracking-integration-secret';
+const driverBearer = (driverId: string) =>
+  `Bearer ${createToken({ id: driverId, role: 'driver' })}`;
 
 vi.mock('../db/pool', () => ({
   query: vi.fn(),
@@ -33,6 +45,16 @@ function mockDatabase() {
     }
     if (sql.startsWith('UPDATE drivers SET is_available')) {
       return { rows: [], rowCount: 1 };
+    }
+    if (sql.startsWith('SELECT id FROM clients WHERE clerk_user_id')) {
+      const clerkUserId = String(params?.[0] ?? '');
+      const id =
+        clerkUserId === 'user_client-1'
+          ? 'client-1'
+          : clerkUserId === 'user_client-2'
+            ? 'client-2'
+            : null;
+      return { rows: id ? [{ id }] : [], rowCount: id ? 1 : 0 };
     }
     if (sql.includes('FROM missions') && sql.includes('client_id')) {
       const clientId = params?.[0];
@@ -91,6 +113,9 @@ describe('Intégration suivi de position REST → WebSocket', () => {
   beforeAll(async () => {
     mockDatabase();
 
+    // Auth client stricte (token Clerk obligatoire) pour ces tests.
+    delete process.env.LOCATION_WS_CLIENT_AUTH;
+
     const app = buildTestApp('/api/location-tracking', locationTrackingRouter);
     server = createServer(app);
     trackingService = new LocationTrackingService(server);
@@ -109,11 +134,12 @@ describe('Intégration suivi de position REST → WebSocket', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockDatabase();
+    vi.mocked(verifyToken).mockImplementation(defaultVerifyToken);
   });
 
   it('diffuse une position écrite via REST au client qui suit le chauffeur', async () => {
     const ws = await openWebSocket(
-      `ws://127.0.0.1:${port}/api/location/tracking?clientId=client-1`,
+      `ws://127.0.0.1:${port}/api/location/tracking?clientId=client-1&token=${clerkToken('user_client-1')}`,
     );
 
     try {
@@ -127,6 +153,7 @@ describe('Intégration suivi de position REST → WebSocket', () => {
 
       const response = await request(server)
         .post('/api/location-tracking/update-location')
+        .set('Authorization', driverBearer('driver-1'))
         .send({
           driverId: 'driver-1',
           latitude: 5.3277,
@@ -149,7 +176,7 @@ describe('Intégration suivi de position REST → WebSocket', () => {
 
   it('ne diffuse PAS la position à un client sans mission active avec le chauffeur', async () => {
     const ws = await openWebSocket(
-      `ws://127.0.0.1:${port}/api/location/tracking?clientId=client-2`,
+      `ws://127.0.0.1:${port}/api/location/tracking?clientId=client-2&token=${clerkToken('user_client-2')}`,
     );
 
     try {
@@ -160,6 +187,7 @@ describe('Intégration suivi de position REST → WebSocket', () => {
 
       await request(server)
         .post('/api/location-tracking/update-location')
+        .set('Authorization', driverBearer('driver-1'))
         .send({ driverId: 'driver-1', latitude: 5.3, longitude: -4.0 })
         .expect(200);
 
@@ -174,8 +202,9 @@ describe('Intégration suivi de position REST → WebSocket', () => {
   });
 
   it('un chauffeur WebSocket écrit aussi dans l’historique et reçoit un accusé', async () => {
+    const driverId = 'driver-3';
     const ws = await openWebSocket(
-      `ws://127.0.0.1:${port}/api/location/tracking?driverId=driver-3`,
+      `ws://127.0.0.1:${port}/api/location/tracking?driverId=${driverId}&token=${createToken({ id: driverId, role: 'driver' })}`,
     );
 
     try {
@@ -202,6 +231,45 @@ describe('Intégration suivi de position REST → WebSocket', () => {
       expect(historyInsert?.[1]).toEqual(
         expect.arrayContaining(['driver-3', expect.stringContaining('5.36')]),
       );
+    } finally {
+      ws.close();
+    }
+  });
+
+  it('refuse un client WebSocket sans token Clerk', async () => {
+    const code = await new Promise<number>((resolve, reject) => {
+      const ws = new WebSocket(
+        `ws://127.0.0.1:${port}/api/location/tracking?clientId=client-1`,
+      );
+      ws.on('close', resolve);
+      ws.on('error', reject);
+    });
+
+    expect(code).toBe(1008);
+  });
+
+  it('ignore le clientId revendiqué : l’identité vient du token Clerk', async () => {
+    // `clientId=client-2` est mensonger : seul le token (client-1) fait foi.
+    const ws = await openWebSocket(
+      `ws://127.0.0.1:${port}/api/location/tracking?clientId=client-2&token=${clerkToken('user_client-1')}`,
+    );
+
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      const received = waitForMessage(
+        ws,
+        (data) => data.type === 'location_update' && data.driverId === 'driver-1',
+      );
+
+      await request(server)
+        .post('/api/location-tracking/update-location')
+        .set('Authorization', driverBearer('driver-1'))
+        .send({ driverId: 'driver-1', latitude: 5.34, longitude: -3.97 })
+        .expect(200);
+
+      const update = await received;
+      expect(update.driverId).toBe('driver-1');
     } finally {
       ws.close();
     }
