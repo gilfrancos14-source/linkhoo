@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { ClientMineReservationData } from '../../lib/api';
 import { formatPrice } from '../../lib/roomDisplay';
+import RoomHeartButton from '../../components/RoomHeartButton';
 
 const DAY = 86_400_000;
 const ROOM_IMG = 'https://lh3.googleusercontent.com/aida/ALJJyrApVp3dIx09p4eekp02lhwFOSB1gkwuB4_-WdEmi3MWPc4XHylC04FgWyP63QmwO7Y6NzMumvoVUwEJHCMgy7wP9eV7nIYY6j6vyOQEXuIJ1ZwIxzvT2Ad89LHxe09ksIKx3cVjdZWRKvffHl5_vBCpKjZidZr3b5tozVm5mu-J_HBPo6Vf4HIEmKxVtmoIR6K2V0RIIJFHqgcbn9TQ0i89g2aAYWOxs8zjtTiijWQHNmmqdbgl3Zpi';
@@ -127,7 +128,10 @@ export default function ClientReservationsCalendar({ reservations, todayIso, onD
       {selected && (
         <div className="rounded-md bg-light-surface-container-low border border-light-surface-variant p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <img src={selected.room?.img || ROOM_IMG} alt={selected.room?.alt || selected.room_title} className="w-14 h-14 rounded-md object-cover shrink-0" />
+            <div className="relative shrink-0">
+              <img src={selected.room?.img || ROOM_IMG} alt={selected.room?.alt || selected.room_title} className="w-14 h-14 rounded-md object-cover" />
+              <RoomHeartButton roomId={selected.room_id} title={selected.room_title} className="absolute top-0.5 right-0.5 w-6 h-6 rounded-full bg-light-surface-container-lowest/95 text-light-on-surface shadow-sm" />
+            </div>
             <div className="flex flex-col gap-0.5">
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="font-headline text-title-sm text-light-on-surface">{selected.room_title}</h3>

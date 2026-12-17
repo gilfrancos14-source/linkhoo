@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { MarketCode } from '../config/markets';
+import RoomHeartButton from '../components/RoomHeartButton';
 import MaquetteBannerCarousel from './MaquetteBannerCarousel';
 import type { BannerSlide, PromoCard } from './viewModel';
 
@@ -175,10 +176,17 @@ export default function PromosSection({ market, cards, banners }: PromosSectionP
                 </p>
               </div>
             ) : singleRoom ? (
-              <button
-                type="button"
-                className="relative block w-full h-40 my-3 rounded-xl overflow-hidden text-left group/room"
+              <div
+                role="button"
+                tabIndex={0}
+                className="relative block w-full h-40 my-3 rounded-xl overflow-hidden text-left group/room cursor-pointer"
                 onClick={() => openRoom(singleRoom.id)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    openRoom(singleRoom.id);
+                  }
+                }}
               >
                 {singleRoom.image ? (
                   <img
@@ -191,6 +199,11 @@ export default function PromosSection({ market, cards, banners }: PromosSectionP
                   <span className="absolute inset-0 bg-slate-100" />
                 )}
                 <span className="absolute inset-0 bg-gradient-to-t from-[color:var(--market-accent-dark)] via-[color:var(--market-accent-soft)] to-transparent" />
+                <RoomHeartButton
+                  roomId={singleRoom.id}
+                  title={singleRoom.title}
+                  className="absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full bg-white/90 text-slate-700"
+                />
                 <span className="absolute bottom-3 left-3 right-3">
                   <span className="block text-sm font-bold text-white truncate">
                     {singleRoom.title}
@@ -200,7 +213,7 @@ export default function PromosSection({ market, cards, banners }: PromosSectionP
                     <span className="text-white/70 font-normal">{t('promos.perNight')}</span>
                   </span>
                 </span>
-              </button>
+              </div>
             ) : (
               <div
                 className={`grid gap-2 my-3 ${
@@ -208,27 +221,41 @@ export default function PromosSection({ market, cards, banners }: PromosSectionP
                 }`}
               >
                 {feature.rooms.map((room) => (
-                  <button
+                  <div
                     key={room.id}
-                    type="button"
-                    className="space-y-1 text-left"
+                    role="button"
+                    tabIndex={0}
+                    className="space-y-1 text-left cursor-pointer"
                     onClick={() => openRoom(room.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        openRoom(room.id);
+                      }
+                    }}
                   >
-                    {room.image && (
-                      <img
-                        alt={room.alt}
-                        className="w-full h-16 object-cover rounded-lg"
-                        src={room.image}
-                        loading="lazy"
+                    <div className="relative">
+                      {room.image && (
+                        <img
+                          alt={room.alt}
+                          className="w-full h-16 object-cover rounded-lg"
+                          src={room.image}
+                          loading="lazy"
+                        />
+                      )}
+                      <RoomHeartButton
+                        roomId={room.id}
+                        title={room.title}
+                        className="absolute top-1.5 right-1.5 z-10 w-7 h-7 rounded-full bg-white/90 text-slate-700"
                       />
-                    )}
+                    </div>
                     <span className="block text-[10px] font-bold text-slate-800 truncate">
                       {room.title}
                     </span>
                     <span className="block text-[9px] font-extrabold text-[color:var(--market-accent)]">
                       {room.price} <span className="text-slate-400 font-normal">{t('promos.perNight')}</span>
                     </span>
-                  </button>
+                  </div>
                 ))}
               </div>
             )}

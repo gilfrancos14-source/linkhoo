@@ -16,6 +16,13 @@
   background: #fff;
 }
 
+.rg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .rg-title {
   margin: 0;
   color: #0e1433;
@@ -23,6 +30,17 @@
   font-weight: 800;
   line-height: 1.2;
   letter-spacing: -0.02em;
+}
+
+/* Favori de la chambre dont on visite la galerie. */
+.rg-fav {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border: 1px solid #e2e8f0;
+  border-radius: 50%;
+  background: #fff;
+  color: #0e1433;
 }
 
 .rg-state {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useClerk } from '@clerk/clerk-react';
 import { useMarket } from '../../contexts/MarketContext';
+import RoomHeartButton from '../../components/RoomHeartButton';
 import { marketByCode, type MarketCode } from '../../config/markets';
 import type { ClientMineReservationData, Conversation, ReviewData } from '../../lib/api';
 import { apiClients, apiMessages } from '../../lib/api';
@@ -289,9 +290,12 @@ export default function ClientReservationsMaq({
         <div className="p-gutter-md sm:p-gutter-lg grid grid-cols-1 md:grid-cols-12 gap-gutter-md items-start">
           <div className="md:col-span-4 relative h-44 md:h-full min-h-40 rounded-md overflow-hidden">
             {r.room?.img && <img src={r.room.img} alt={r.room.alt || r.room_title} className="w-full h-full object-cover" />}
-            <button type="button" aria-label="Ajouter aux favoris" className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-light-surface-container-lowest/90 text-light-on-surface hover:text-light-secondary flex items-center justify-center">
-              <span className="material-symbols-outlined text-title-md" aria-hidden="true">favorite</span>
-            </button>
+            <RoomHeartButton
+              roomId={r.room_id}
+              title={r.room_title || 'cette chambre'}
+              variant="material"
+              className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-light-surface-container-lowest/90 text-light-on-surface hover:text-light-secondary"
+            />
           </div>
           <div className="md:col-span-8 flex flex-col justify-between gap-gutter-md">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">

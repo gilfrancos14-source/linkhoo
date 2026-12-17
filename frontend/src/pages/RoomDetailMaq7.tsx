@@ -367,7 +367,14 @@ function RoomDetailContent() {
   };
 
   const toggleSave = () => {
-    if (room) void favorites.toggle(room.id);
+    if (!room) return;
+    // Cohérent avec les cartes de recherche : un visiteur non connecté est
+    // invité à se connecter plutôt que de recevoir un AUTH_REQUIRED silencieux.
+    if (!favorites.signedIn) {
+      navigate(`/${authMarket}/login`);
+      return;
+    }
+    void favorites.toggle(room.id).catch(() => {});
   };
 
   const locationLabel = room ? [room.ville, room.pays].filter(Boolean).join(', ') : '';

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import LandingFooter from '../components/landing/LandingFooter';
 import LandingHeader from '../components/landing/LandingHeader';
+import RoomHeartButton from '../components/RoomHeartButton';
 import { MARKETS } from '../config/markets';
 import { mapRoom, type Room } from '../data/rooms';
 import { LANDING_NAV_ITEMS } from '../hooks/useLandingNavItems';
@@ -96,6 +97,7 @@ export default function ApartmentsPage() {
                       to={`/${market.slug}/chambre/${room.id}`}
                     >
                       <img src={room.img} alt={room.title} loading="lazy" />
+                      <RoomHeartButton roomId={room.id} title={room.title} className="ap-card__fav" />
                       <div className="ap-card__body">
                         <h3>{room.title}</h3>
                         <p>{[room.quartier, room.ville].filter(Boolean).join(', ')}</p>

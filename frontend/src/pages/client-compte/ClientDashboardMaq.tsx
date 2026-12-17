@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useClerk } from '@clerk/clerk-react';
 import { useMarket } from '../../contexts/MarketContext';
+import RoomHeartButton from '../../components/RoomHeartButton';
 import { marketByCode, type MarketCode } from '../../config/markets';
 import { fetchCategoriesByMarket, type Category } from '../../data/categories';
 import { apiMessages, type ClientMineReservationData, type Conversation, type FavoriteRoomData, type ReviewData } from '../../lib/api';
@@ -620,9 +621,12 @@ export default function ClientDashboardMaq({
                   <article key={room.id} className="h-full rounded-lg bg-light-surface-container-lowest shadow-sm overflow-hidden flex flex-col justify-between group">
                     <div className="relative h-44 overflow-hidden">
                       <img src={room.images?.[0] || room.img || STAY_IMG} alt={room.alt || room.title} className="w-full h-full object-cover" />
-                      <button type="button" aria-label="Ajouter aux favoris" className="absolute top-3 right-3 w-9 h-9 rounded-full bg-light-surface-container-lowest/90 text-light-on-surface hover:text-light-secondary flex items-center justify-center transition-colors duration-state-change">
-                        <span className="material-symbols-outlined text-title-md" aria-hidden="true">favorite</span>
-                      </button>
+                      <RoomHeartButton
+                        roomId={room.id}
+                        title={room.title}
+                        variant="material"
+                        className="absolute top-3 right-3 w-9 h-9 rounded-full bg-light-surface-container-lowest/90 text-light-on-surface hover:text-light-secondary transition-colors duration-state-change"
+                      />
                     </div>
                     <div className="p-gutter-md flex flex-col gap-1.5">
                       <div className="flex items-center justify-between gap-2">

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import LandingFooter from '../components/landing/LandingFooter';
 import LandingHeader from '../components/landing/LandingHeader';
 import Icon from '../components/landing/icons';
+import RoomHeartButton from '../components/RoomHeartButton';
 import { useMarket } from '../contexts/MarketContext';
 import { marketByCode } from '../config/markets';
 import { mapRoom, type Room } from '../data/rooms';
@@ -137,6 +138,7 @@ export default function MarketApartmentsPage() {
                     to={`/${market.toLowerCase()}/chambre/${room.id}`}
                   >
                     <img src={room.img} alt={room.title} loading="lazy" />
+                    <RoomHeartButton roomId={room.id} title={room.title} className="ap-card__fav" />
                     <div className="ap-card__body">
                       <h3>{room.title}</h3>
                       <p>{[room.quartier, room.ville].filter(Boolean).join(', ')}</p>

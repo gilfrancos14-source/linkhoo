@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { MARKETS } from '../../config/markets';
 import { useFavorites } from '../../contexts/FavoritesContext';
@@ -37,6 +37,7 @@ export default function LandingLocalRooms({
           ? 'landing.cityRooms'
           : 'landing.localRooms';
   const favorites = useFavorites();
+  const navigate = useNavigate();
   const gridRef = useRef<HTMLDivElement>(null);
   const [market, setMarket] = useState<string | null>(null);
   const [rooms, setRooms] = useState<RoomData[]>([]);
@@ -151,12 +152,16 @@ export default function LandingLocalRooms({
                   <button
                     type="button"
                     className={`acc-local__heart${favorite ? ' acc-local__heart--active' : ''}`}
-                    aria-label={favorite ? room.title : room.title}
+                    aria-label={favorite ? `Retirer ${room.title} des favoris` : `Ajouter ${room.title} aux favoris`}
                     aria-pressed={favorite}
                     onClick={(event) => {
                       event.preventDefault();
                       event.stopPropagation();
-                      void favorites.toggle(room.id);
+                      if (!favorites.signedIn) {
+                        navigate(`/${slug}/login`);
+                        return;
+                      }
+                      void favorites.toggle(room.id).catch(() => {});
                     }}
                   >
                     <Icon name="heart" size={17} />

@@ -15,6 +15,7 @@ import { getMyReservations } from '../lib/reservations';
 import { fetchRoomById, type Room } from '../data/rooms';
 import { priceWithCurrency } from '../lib/roomDisplay';
 import LandingFooter from '../components/landing/LandingFooter';
+import RoomHeartButton from '../components/RoomHeartButton';
 
 // Icône inline (lucide) fidèle à la maquette.
 function Ic({ d, className = '' }: { d: string; className?: string }) {
@@ -530,6 +531,11 @@ export default function LaisserAvisPage() {
           <div className="flex gap-3">
             <div className="relative flex-1 h-56 sm:h-72 lg:h-72 lg:rounded-xl overflow-hidden bg-slate-200">
               <img src={photos[safeCur]} className="w-full h-full object-cover" alt={title} />
+              <RoomHeartButton
+                roomId={reservation?.room_id ?? room?.id}
+                title={title}
+                className="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-white/90 text-slate-700 shadow"
+              />
               {photos.length > 1 && (
                 <>
                   <button onClick={() => show(cur - 1)} className="hidden lg:grid absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 place-items-center rounded-full bg-white shadow" aria-label="Précédent">

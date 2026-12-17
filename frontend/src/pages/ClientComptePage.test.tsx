@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -23,6 +24,14 @@ const mocks = vi.hoisted(() => ({
   fetchCategories: vi.fn<() => Promise<unknown[]>>(),
   getClientNotifications: vi.fn<() => Promise<unknown[]>>(),
   markClientNotificationAsRead: vi.fn<() => Promise<void>>(),
+  favorites: {
+    rooms: [] as unknown[],
+    signedIn: true,
+    isFavorite: vi.fn<() => boolean>(),
+    toggle: vi.fn<() => Promise<boolean>>(),
+    remove: vi.fn<() => Promise<void>>(),
+    refresh: vi.fn<() => Promise<void>>(),
+  },
   clerk: {
     isLoaded: true,
     isSignedIn: true,
@@ -67,6 +76,22 @@ vi.mock('../data/categories', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../data/categories')>();
   return { ...actual, fetchCategoriesByMarket: mocks.fetchCategories };
 });
+
+// Le cœur des cartes (tableau de bord, séjours, favoris) partage le contexte :
+// on le remplace par une sonde pour vérifier qu'il appelle bien `toggle(id)`.
+vi.mock('../contexts/FavoritesContext', () => ({
+  FavoritesProvider: ({ children }: { children: ReactNode }) => children,
+  useFavorites: () => ({
+    ids: new Set<string>(mocks.favorites.rooms.map((r) => (r as { id: string }).id)),
+    rooms: mocks.favorites.rooms,
+    loading: false,
+    signedIn: mocks.favorites.signedIn,
+    isFavorite: mocks.favorites.isFavorite,
+    toggle: mocks.favorites.toggle,
+    remove: mocks.favorites.remove,
+    refresh: mocks.favorites.refresh,
+  }),
+}));
 
 // statutLabels / statutColors restent les valeurs réelles.
 vi.mock('../lib/reservations', async (importOriginal) => {
@@ -189,6 +214,7 @@ function renderPage(entry = '/ci/compte') {
         <Routes>
           <Route path="/:market/compte" element={<ClientComptePage />} />
           <Route path="/:market/recherche" element={<SearchRouteProbe />} />
+          <Route path="/:market/login" element={<div data-testid="login-page">Connexion</div>} />
           <Route path="/:market" element={<div data-testid="home">Accueil du marché</div>} />
         </Routes>
       </MarketProvider>
@@ -259,6 +285,12 @@ beforeEach(() => {
   mocks.createReview.mockResolvedValue({ id: 'rv1' });
   mocks.getMe.mockResolvedValue({ nom: 'Kouassi', prenom: 'Aya', telephone: '+2250707070707' });
   mocks.updateMe.mockResolvedValue({});
+  mocks.favorites.rooms = [];
+  mocks.favorites.signedIn = true;
+  mocks.favorites.isFavorite.mockReturnValue(false);
+  mocks.favorites.toggle.mockResolvedValue(true);
+  mocks.favorites.remove.mockResolvedValue(undefined);
+  mocks.favorites.refresh.mockResolvedValue(undefined);
   vi.spyOn(window, 'confirm').mockReturnValue(true);
 });
 
@@ -852,5 +884,71 @@ describe('ClientComptePage — appels réseau', () => {
 
     expect(mocks.request).not.toHaveBeenCalled();
     expect(mocks.cachedGet).not.toHaveBeenCalled();
+  });
+});
+
+describe('ClientComptePage — cœur « favori » sur les images de chambre', () => {
+  const RECENT_ROOM = {
+    id: 'room1',
+    title: 'Suite vue mer',
+    img: '/images/suite.jpg',
+    alt: 'Suite',
+  };
+
+  it('ajoute une chambre aux favoris depuis le tableau de bord', async () => {
+    mocks.favorites.rooms = [RECENT_ROOM];
+    renderPage('/ci/compte');
+    await screen.findByRole('heading', { level: 1, name: /Votre prochain séjour/ });
+
+    const heart = screen.getByRole('button', { name: 'Ajouter Suite vue mer aux favoris' });
+    expect(heart).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(heart);
+
+    expect(mocks.favorites.toggle).toHaveBeenCalledWith('room1');
+  });
+
+  it('reflète une chambre déjà favorite sur le tableau de bord', async () => {
+    mocks.favorites.rooms = [RECENT_ROOM];
+    mocks.favorites.isFavorite.mockReturnValue(true);
+    renderPage('/ci/compte');
+    await screen.findByRole('heading', { level: 1, name: /Votre prochain séjour/ });
+
+    expect(
+      screen.getByRole('button', { name: 'Retirer Suite vue mer des favoris' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('ajoute la chambre aux favoris depuis une carte de séjour', async () => {
+    await renderLoaded();
+
+    const heart = within(cardByTitle('Suite vue mer')).getByRole('button', {
+      name: 'Ajouter Suite vue mer aux favoris',
+    });
+    expect(heart).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(heart);
+
+    expect(mocks.favorites.toggle).toHaveBeenCalledWith('room1');
+  });
+
+  it('retire la chambre des favoris depuis la page « Mes favoris »', async () => {
+    mocks.favorites.rooms = [RECENT_ROOM];
+    await renderLoaded('/ci/compte?view=favorites');
+
+    const heart = screen.getByRole('button', { name: 'Retirer Suite vue mer des favoris' });
+    fireEvent.click(heart);
+
+    expect(mocks.favorites.remove).toHaveBeenCalledWith('room1');
+  });
+
+  it('renvoie vers la connexion si le cœur est cliqué sans session', async () => {
+    mocks.favorites.signedIn = false;
+    await renderLoaded();
+
+    fireEvent.click(
+      within(cardByTitle('Suite vue mer')).getByRole('button', { name: /aux favoris/ }),
+    );
+
+    expect(mocks.favorites.toggle).not.toHaveBeenCalled();
+    expect(await screen.findByTestId('login-page')).toBeInTheDocument();
   });
 });

@@ -1,0 +1,17 @@
+/* Style de base partagé : la page qui héberge le cœur ajoute ses classes de
+   positionnement via `className` (absolu, coin supérieur droit, fond blanc…). */
+.room-heart {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  background: transparent;
+}
+
+.room-heart--saved {
+  /* Le rouge prime sur les classes de couleur fournies par la page. */
+  color: #ba1a1a !important;
+}

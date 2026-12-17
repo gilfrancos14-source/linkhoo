@@ -9,6 +9,7 @@ import {
 } from '../config/roomImages';
 import LandingFooter from '../components/landing/LandingFooter';
 import MarketHeader from '../components/landing/MarketHeader';
+import RoomHeartButton from '../components/RoomHeartButton';
 import { fetchRoomById, type Room } from '../data/rooms';
 import '../styles/59-room-gallery.css';
 
@@ -106,7 +107,10 @@ export default function RoomGalleryPage() {
       <div className="maquette-shell">
         <MarketHeader />
         <main className="room-gallery">
-          <h1 className="rg-title">{t('roomGallery.title')}</h1>
+          <div className="rg-head">
+            <h1 className="rg-title">{t('roomGallery.title')}</h1>
+            <RoomHeartButton roomId={room?.id} title={room?.title} className="rg-fav" />
+          </div>
 
           {loading && (
             <div className="rg-state" role="status">
