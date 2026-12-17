@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@clerk/clerk-react';
 import { setAuthTokenGetter } from '../lib/api';
+import { Bell, CircleCheck, CircleX, MessageCircle } from 'lucide-react';
 import {
   getClientNotifications,
   markClientNotificationAsRead,
@@ -41,14 +42,9 @@ function tone(type: ClientNotification['type']): 'success' | 'error' | 'info' {
 }
 
 function NotificationIcon({ type }: { type: ClientNotification['type'] }) {
-  const stroke = { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
-  if (tone(type) === 'success') {
-    return <svg width="18" height="18" viewBox="0 0 24 24" {...stroke}><circle cx="12" cy="12" r="10" /><path d="M8 12l3 3 5-5" /></svg>;
-  }
-  if (tone(type) === 'error') {
-    return <svg width="18" height="18" viewBox="0 0 24 24" {...stroke}><circle cx="12" cy="12" r="10" /><path d="M15 9l-6 6M9 9l6 6" /></svg>;
-  }
-  return <svg width="18" height="18" viewBox="0 0 24 24" {...stroke}><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>;
+  if (tone(type) === 'success') return <CircleCheck size={18} strokeWidth={2} aria-hidden="true" />;
+  if (tone(type) === 'error') return <CircleX size={18} strokeWidth={2} aria-hidden="true" />;
+  return <MessageCircle size={18} strokeWidth={2} aria-hidden="true" />;
 }
 
 /** Cloche de notifications du header de l'espace client. */
@@ -127,21 +123,7 @@ export default function ClientNotificationBell() {
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
       >
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none">
-          <path
-            d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M13.7 21a2 2 0 01-3.4 0"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          />
-        </svg>
+        <Bell size={19} strokeWidth={1.8} aria-hidden="true" />
         {unread > 0 && (
           <span className="topbar__badge">{unread > 99 ? '99+' : unread}</span>
         )}

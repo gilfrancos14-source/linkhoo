@@ -17,6 +17,7 @@ import type {
   TaxiMissionSummary,
   TaxiVehicle,
 } from '../../services/taxi';
+import ClientIcon from '../../components/client/ClientIcon';
 
 /**
  * Modale "Réserver un taxi" ouverte depuis la fiche d'un séjour ("Mes séjours").
@@ -388,7 +389,7 @@ export default function TaxiReservationModal({
         <div className="flex items-center justify-between px-gutter-md sm:px-gutter-lg py-4 border-b border-light-surface-variant bg-light-surface rounded-t-lg">
           <div className="flex items-center gap-3">
             <span className="w-10 h-10 rounded-full bg-light-secondary-container text-light-secondary flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-title-lg" aria-hidden="true">local_taxi</span>
+              <ClientIcon name="local_taxi" className="text-title-lg" />
             </span>
             <div>
               <h2 id="taxi-modal-title" className="font-headline text-title-lg text-light-primary-container">
@@ -400,7 +401,7 @@ export default function TaxiReservationModal({
             </div>
           </div>
           <button type="button" aria-label="Fermer la fenêtre" onClick={onClose} className="w-9 h-9 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low transition-colors duration-state-change">
-            <span className="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+            <ClientIcon name="close" className="text-title-md" />
           </button>
         </div>
 
@@ -433,7 +434,7 @@ export default function TaxiReservationModal({
                         <div className="w-full h-24 rounded-sm overflow-hidden bg-light-surface flex items-center justify-center">
                           {v.photos?.[0]
                             ? <img src={v.photos[0]} alt={label} className="w-full h-full object-cover" />
-                            : <span className="material-symbols-outlined text-[32px] text-light-secondary" aria-hidden="true">local_taxi</span>}
+                            : <ClientIcon name="local_taxi" className="text-[32px] text-light-secondary" />}
                         </div>
                         <div className="flex flex-col gap-0.5">
                           <span className="font-headline text-title-sm text-light-on-surface truncate">{label}</span>
@@ -463,7 +464,7 @@ export default function TaxiReservationModal({
                 <label className="flex flex-col gap-1 relative">
                   <span className="font-label text-label-md text-light-on-surface-variant">Lieu de prise en charge</span>
                   <div className="flex items-center gap-2 px-3 py-2.5 rounded-md bg-light-surface border border-light-surface-variant">
-                    <span className="material-symbols-outlined text-title-sm text-light-secondary shrink-0" aria-hidden="true">my_location</span>
+                    <ClientIcon name="my_location" className="text-title-sm text-light-secondary shrink-0" />
                     <input
                       type="text"
                       value={pickup}
@@ -472,7 +473,7 @@ export default function TaxiReservationModal({
                       placeholder="Adresse ou point de départ"
                       className="w-full border-0 p-0 bg-transparent text-body-sm text-light-on-surface focus:ring-0"
                     />
-                    {pickupSearching && <span className="material-symbols-outlined text-title-sm text-light-on-surface-variant animate-spin" aria-hidden="true">progress_activity</span>}
+                    {pickupSearching && <ClientIcon name="progress_activity" className="text-title-sm text-light-on-surface-variant animate-spin" />}
                   </div>
                   {suggestOpen && suggestions.length > 0 && (
                     <ul className="absolute left-0 right-0 top-full mt-1 z-10 rounded-md bg-light-surface-container-lowest border border-light-surface-variant shadow-xl overflow-hidden">
@@ -499,7 +500,7 @@ export default function TaxiReservationModal({
                 <label className="flex flex-col gap-1">
                   <span className="font-label text-label-md text-light-on-surface-variant">Destination</span>
                   <div className="flex items-center gap-2 px-3 py-2.5 rounded-md bg-light-surface border border-light-surface-variant">
-                    <span className="material-symbols-outlined text-title-sm text-light-primary-container shrink-0" aria-hidden="true">location_on</span>
+                    <ClientIcon name="location_on" className="text-title-sm text-light-primary-container shrink-0" />
                     <input
                       type="text"
                       value={destination}
@@ -513,7 +514,7 @@ export default function TaxiReservationModal({
                 <label className="flex flex-col gap-1">
                   <span className="font-label text-label-md text-light-on-surface-variant">Date de prise en charge</span>
                   <div className="flex items-center gap-2 px-3 py-2.5 rounded-md bg-light-surface border border-light-surface-variant">
-                    <span className="material-symbols-outlined text-title-sm text-light-primary-container shrink-0" aria-hidden="true">calendar_today</span>
+                    <ClientIcon name="calendar_today" className="text-title-sm text-light-primary-container shrink-0" />
                     <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-full border-0 p-0 bg-transparent text-body-sm text-light-on-surface focus:ring-0" />
                   </div>
                 </label>
@@ -521,7 +522,7 @@ export default function TaxiReservationModal({
                 <label className="flex flex-col gap-1">
                   <span className="font-label text-label-md text-light-on-surface-variant">Heure de prise en charge</span>
                   <div className="flex items-center gap-2 px-3 py-2.5 rounded-md bg-light-surface border border-light-surface-variant">
-                    <span className="material-symbols-outlined text-title-sm text-light-primary-container shrink-0" aria-hidden="true">schedule</span>
+                    <ClientIcon name="schedule" className="text-title-sm text-light-primary-container shrink-0" />
                     <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="w-full border-0 p-0 bg-transparent text-body-sm text-light-on-surface focus:ring-0" />
                   </div>
                 </label>
@@ -530,7 +531,7 @@ export default function TaxiReservationModal({
               <label className="flex flex-col gap-1">
                 <span className="font-label text-label-md text-light-on-surface-variant">Numéro de téléphone</span>
                 <div className="flex items-center gap-2 px-3 py-2.5 rounded-md bg-light-surface border border-light-surface-variant">
-                  <span className="material-symbols-outlined text-title-sm text-light-secondary shrink-0" aria-hidden="true">call</span>
+                  <ClientIcon name="call" className="text-title-sm text-light-secondary shrink-0" />
                   <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+229 00 00 00 00" className="w-full border-0 p-0 bg-transparent text-body-sm text-light-on-surface focus:ring-0" />
                 </div>
               </label>
@@ -553,7 +554,7 @@ export default function TaxiReservationModal({
                 disabled={submitting}
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-lg hover:opacity-95 transition-colors duration-state-change disabled:opacity-60"
               >
-                <span className="material-symbols-outlined text-title-sm" aria-hidden="true">check_circle</span>
+                <ClientIcon name="check_circle" className="text-title-sm" />
                 <span>{submitting ? 'Réservation…' : 'Confirmer la réservation'}</span>
               </button>
             </div>
@@ -564,7 +565,7 @@ export default function TaxiReservationModal({
         {step === 'confirm' && confirmInfo && (
           <div className="p-gutter-md sm:p-gutter-lg flex flex-col items-center text-center gap-4">
             <span className="w-14 h-14 rounded-full bg-light-success-container text-light-on-success-container flex items-center justify-center">
-              <span className="material-symbols-outlined text-headline-md" aria-hidden="true">check_circle</span>
+              <ClientIcon name="check_circle" className="text-headline-md" />
             </span>
             <div className="flex flex-col gap-1">
               <h3 className="font-headline text-title-lg text-light-primary-container">Taxi réservé avec succès</h3>
@@ -628,9 +629,7 @@ export default function TaxiReservationModal({
                       : 'bg-light-secondary-container text-light-on-secondary-container'
                 }`}
               >
-                <span className="material-symbols-outlined text-title-sm" aria-hidden="true">
-                  {isPaid || summary?.status === 'completed' ? 'check_circle' : summary?.status === 'cancelled' ? 'cancel' : 'pending'}
-                </span>
+                <ClientIcon name={isPaid || summary?.status === 'completed' ? 'check_circle' : summary?.status === 'cancelled' ? 'cancel' : 'pending'} className="text-title-sm" />
                 <span>
                   {summary
                     ? isPaid
@@ -655,10 +654,10 @@ export default function TaxiReservationModal({
                     </span>
                     <div className="absolute inset-y-0 right-2.5 flex items-center gap-1.5">
                       <button type="button" aria-label="Photo précédente" onClick={() => setPhotoIdx((i) => (i - 1 + photos.length) % photos.length)} className="w-8 h-8 rounded-full bg-light-surface-container-lowest/90 text-light-primary-container hover:bg-light-surface-container-lowest flex items-center justify-center shadow-sm">
-                        <span className="material-symbols-outlined text-title-sm" aria-hidden="true">chevron_left</span>
+                        <ClientIcon name="chevron_left" className="text-title-sm" />
                       </button>
                       <button type="button" aria-label="Photo suivante" onClick={() => setPhotoIdx((i) => (i + 1) % photos.length)} className="w-8 h-8 rounded-full bg-light-surface-container-lowest/90 text-light-primary-container hover:bg-light-surface-container-lowest flex items-center justify-center shadow-sm">
-                        <span className="material-symbols-outlined text-title-sm" aria-hidden="true">chevron_right</span>
+                        <ClientIcon name="chevron_right" className="text-title-sm" />
                       </button>
                     </div>
                   </div>
@@ -681,7 +680,7 @@ export default function TaxiReservationModal({
                 </>
               ) : (
                 <div className="w-full h-32 rounded-sm bg-light-surface-container-low flex items-center justify-center">
-                  <span className="material-symbols-outlined text-[40px] text-light-secondary" aria-hidden="true">local_taxi</span>
+                  <ClientIcon name="local_taxi" className="text-[40px] text-light-secondary" />
                 </div>
               )}
 
@@ -761,7 +760,7 @@ export default function TaxiReservationModal({
             {/* Paiement */}
             {isPaid ? (
               <p className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-md bg-light-success-container text-light-on-success-container text-body-sm" role="status">
-                <span className="material-symbols-outlined text-title-sm" aria-hidden="true">verified</span>
+                <ClientIcon name="verified" className="text-title-sm" />
                 Course réglée. Merci !
               </p>
             ) : paymentReady ? (
@@ -770,14 +769,14 @@ export default function TaxiReservationModal({
                 onClick={handlePay}
                 className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-lg hover:opacity-95 transition-colors duration-state-change"
               >
-                <span className="material-symbols-outlined text-title-sm" aria-hidden="true">credit_card</span>
+                <ClientIcon name="credit_card" className="text-title-sm" />
                 <span>Payer {price != null ? `${formatPrice(price)} FCFA` : 'la course'}</span>
               </button>
             ) : summary?.status === 'cancelled' ? (
               <p className="text-body-sm text-light-error font-medium" role="alert">Cette course a été annulée.</p>
             ) : (
               <p className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-surface-variant text-body-sm text-light-on-surface-variant" role="status">
-                <span className="material-symbols-outlined text-title-sm animate-spin" aria-hidden="true">progress_activity</span>
+                <ClientIcon name="progress_activity" className="text-title-sm animate-spin" />
                 {summary?.priceFinalized
                   ? 'Prix définitif confirmé, préparation du paiement…'
                   : 'En attente de l’acceptation du chauffeur : le prix définitif sera calculé à sa prise en charge.'}

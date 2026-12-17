@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMarket } from '../../contexts/MarketContext';
+import ClientIcon from '../../components/client/ClientIcon';
 import type { ClientNotification } from '../../lib/notifications';
 
 /**
@@ -66,7 +67,7 @@ export default function ClientTaxiNotificationToast({ notifs }: ClientTaxiNotifi
     >
       <div className="flex items-start gap-3 p-4">
         <span className="w-10 h-10 rounded-full bg-light-secondary-container text-light-secondary flex items-center justify-center shrink-0">
-          <span className="material-symbols-outlined text-title-lg" style={{ fontVariationSettings: "'FILL' 1" }} aria-hidden="true">local_taxi</span>
+          <ClientIcon name="local_taxi" className="text-title-lg" filled={true} />
         </span>
         <div className="flex-1 min-w-0 flex flex-col gap-1">
           <p className="font-headline text-title-sm text-light-primary-container">Votre chauffeur a accepté la course</p>
@@ -77,7 +78,7 @@ export default function ClientTaxiNotificationToast({ notifs }: ClientTaxiNotifi
               onClick={() => { setToast(null); navigate(`${base}/compte?view=stays`); }}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-md hover:opacity-95 transition-colors duration-state-change"
             >
-              <span className="material-symbols-outlined text-title-sm" aria-hidden="true">payments</span>
+              <ClientIcon name="payments" className="text-title-sm" />
               <span>Payer la course</span>
             </button>
             <button
@@ -95,7 +96,7 @@ export default function ClientTaxiNotificationToast({ notifs }: ClientTaxiNotifi
           onClick={() => setToast(null)}
           className="w-8 h-8 -mt-1 -mr-1 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low shrink-0"
         >
-          <span className="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+          <ClientIcon name="close" className="text-title-md" />
         </button>
       </div>
     </div>

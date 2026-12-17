@@ -15,6 +15,7 @@ import { clientNotifItems } from './clientNotifItems';
 import ReviewForm from './ReviewForm';
 import TaxiReservationModal from './TaxiReservationModal';
 import type { ReviewFormState } from './types';
+import ClientIcon from '../../components/client/ClientIcon';
 import ClientReservationsCalendar from './ClientReservationsCalendar';
 
 const MARKET_CAPITALS: Record<MarketCode, string> = {
@@ -293,7 +294,7 @@ export default function ClientReservationsMaq({
             <RoomHeartButton
               roomId={r.room_id}
               title={r.room_title || 'cette chambre'}
-              variant="material"
+              variant="lucide"
               className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-light-surface-container-lowest/90 text-light-on-surface hover:text-light-secondary"
             />
           </div>
@@ -305,11 +306,11 @@ export default function ClientReservationsMaq({
                   <span role="status" className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-label text-label-md ${STATUT_BADGE[statut]}`}>{style.label}</span>
                 </div>
                 <div className="flex items-center gap-1.5 text-body-sm text-light-on-surface-variant">
-                  <span className="material-symbols-outlined text-title-sm text-light-secondary" aria-hidden="true">location_on</span>
+                  <ClientIcon name="location_on" className="text-title-sm text-light-secondary" />
                   <span>{cityOf(r) || cityLabel}</span>
                 </div>
                 <div className="flex items-center gap-1.5 text-body-sm text-light-on-surface tabular-nums">
-                  <span className="material-symbols-outlined text-title-sm text-light-primary-container" aria-hidden="true">calendar_today</span>
+                  <ClientIcon name="calendar_today" className="text-title-sm text-light-primary-container" />
                   <span>{stayDatesLabel(r)}</span>
                 </div>
               </div>
@@ -325,13 +326,13 @@ export default function ClientReservationsMaq({
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 py-2.5 px-3 rounded-md bg-light-surface-container-low text-body-sm text-light-on-surface-variant">
-              {r.created_at && <span className="inline-flex items-center gap-1.5 tabular-nums"><span className="material-symbols-outlined text-title-sm text-light-primary-container" aria-hidden="true">schedule</span>Demande du {formatShortDate(r.created_at)}</span>}
-              {paymentLabel && <span className="inline-flex items-center gap-1.5 text-light-secondary font-medium"><span className="material-symbols-outlined text-title-sm" aria-hidden="true">payments</span>{paymentLabel}</span>}
+              {r.created_at && <span className="inline-flex items-center gap-1.5 tabular-nums"><ClientIcon name="schedule" className="text-title-sm text-light-primary-container" />Demande du {formatShortDate(r.created_at)}</span>}
+              {paymentLabel && <span className="inline-flex items-center gap-1.5 text-light-secondary font-medium"><ClientIcon name="payments" className="text-title-sm" />{paymentLabel}</span>}
             </div>
             {taxiMission && (
               <div className="flex flex-wrap items-center justify-between gap-2 py-2.5 px-3 rounded-md bg-light-success-container/60 border border-light-success-container text-body-sm">
                 <div className="flex items-center gap-2 text-light-on-success-container">
-                  <span className="material-symbols-outlined text-title-sm shrink-0" aria-hidden="true">local_taxi</span>
+                  <ClientIcon name="local_taxi" className="text-title-sm shrink-0" />
                   <span className="font-label text-label-md">Taxi réservé · {taxiVehicleLabel}{taxiWhenLabel ? ` · ${taxiWhenLabel}` : ''}</span>
                 </div>
                 <button type="button" className="font-label text-label-md text-light-primary-container underline hover:opacity-80" onClick={() => setTaxiModalRes(r)}>
@@ -348,7 +349,7 @@ export default function ClientReservationsMaq({
                     onClick={() => setTaxiModalRes(r)}
                     className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-primary-container font-label text-label-md hover:bg-light-surface-container-low transition-colors duration-state-change"
                   >
-                    <span className="material-symbols-outlined text-title-sm text-light-secondary" aria-hidden="true">local_taxi</span>
+                    <ClientIcon name="local_taxi" className="text-title-sm text-light-secondary" />
                     {taxiMission ? 'Détails du taxi' : 'Réserver un taxi'}
                   </button>
                 )}
@@ -358,7 +359,7 @@ export default function ClientReservationsMaq({
                     onClick={onReviewClick}
                     className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-low font-label text-label-md transition-colors duration-state-change"
                   >
-                    <span className="material-symbols-outlined text-title-sm text-light-secondary" aria-hidden="true">star</span>
+                    <ClientIcon name="star" className="text-title-sm text-light-secondary" />
                     {reviewLabel}
                   </button>
                 )}
@@ -366,7 +367,7 @@ export default function ClientReservationsMaq({
                 {showSuivi && <button type="button" className="inline-flex items-center justify-center px-3.5 py-2 rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-primary-container font-label text-label-md hover:bg-light-surface-container-low transition-colors duration-state-change disabled:opacity-60" disabled={cancellingId === r.id} onClick={() => onCancel(r.id)}>{cancellingId === r.id ? 'Annulation…' : 'Annuler'}</button>}
                 {showCancel && !showSuivi && cancellable && <button type="button" className="inline-flex items-center justify-center px-3.5 py-2 rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-primary-container font-label text-label-md hover:bg-light-surface-container-low transition-colors duration-state-change disabled:opacity-60" disabled={cancellingId === r.id} onClick={() => onCancel(r.id)}>{cancellingId === r.id ? 'Annulation…' : 'Annuler la réservation'}</button>}
               </div>
-              {showPay && <button type="button" className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-lg hover:opacity-95 transition-colors duration-state-change disabled:opacity-60" disabled={payingId === r.id} onClick={() => onPay?.(r)}><span className="material-symbols-outlined text-title-sm" aria-hidden="true">credit_card</span>{payingId === r.id ? 'Paiement…' : 'Payer maintenant'}</button>}
+              {showPay && <button type="button" className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-lg hover:opacity-95 transition-colors duration-state-change disabled:opacity-60" disabled={payingId === r.id} onClick={() => onPay?.(r)}><ClientIcon name="credit_card" className="text-title-sm" />{payingId === r.id ? 'Paiement…' : 'Payer maintenant'}</button>}
             </div>
           </div>
         </div>
@@ -381,11 +382,11 @@ export default function ClientReservationsMaq({
         <div className="max-w-7xl mx-auto px-4 sm:px-gutter-lg h-16 flex items-center justify-between gap-gutter-md">
           <div className="flex items-center gap-3">
             <button type="button" aria-label="Ouvrir le menu" onClick={() => setMenuOpen(true)} className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-full border border-light-surface-variant text-light-primary-container hover:bg-light-surface-container-low">
-              <span className="material-symbols-outlined text-title-lg" aria-hidden="true">menu</span>
+              <ClientIcon name="menu" className="text-title-lg" />
             </button>
             <Link to={`${base}/compte`} className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-md bg-light-primary-container text-light-on-primary flex items-center justify-center relative">
-                <span className="material-symbols-outlined text-title-lg" aria-hidden="true">apartment</span>
+                <ClientIcon name="apartment" className="text-title-lg" />
                 <span className="w-2.5 h-2.5 rounded-full bg-secondary-60 absolute -top-0.5 -right-0.5 border-2 border-light-surface-container-lowest" />
               </div>
               <div className="flex flex-col">
@@ -397,7 +398,7 @@ export default function ClientReservationsMaq({
           <nav aria-label="Navigation principale" className="hidden lg:flex items-center gap-1 bg-light-surface-container-low p-1 rounded-full">
             {nav.map((item) => (
               <Link key={item.label} to={item.href} aria-current={item.active ? 'page' : undefined} className={item.active ? 'inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-light-primary-container text-light-on-primary font-label text-label-md transition-colors duration-state-change' : 'inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-light-on-surface-variant hover:text-light-primary-container font-label text-label-md transition-colors duration-state-change'}>
-                <span className="material-symbols-outlined text-title-sm" style={item.active ? { fontVariationSettings: "'FILL' 1" } : undefined} aria-hidden="true">{item.icon}</span>
+                <ClientIcon name={item.icon} className="text-title-sm" filled={item.active} />
                 <span>{item.label}</span>
                 {item.dot ? <span className="w-2 h-2 rounded-full bg-secondary-60" aria-hidden="true" /> : null}
               </Link>
@@ -406,7 +407,7 @@ export default function ClientReservationsMaq({
           <div className="flex items-center gap-2.5">
             <div ref={notifRef} className="relative">
               <button id="notif-btn" type="button" aria-label="Notifications" aria-expanded={notifOpen} aria-controls="notifications-panel" onClick={(e) => { e.stopPropagation(); setNotifOpen((v) => !v); }} className="relative inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface border border-light-surface-variant text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change">
-                <span className="material-symbols-outlined text-title-lg" aria-hidden="true">notifications</span>
+                <ClientIcon name="notifications" className="text-title-lg" />
                 {((unreadMessages > 0) || unreadServerCount > 0) && <span className="absolute top-2 right-2.5 w-2 h-2 rounded-full bg-secondary-60" />}
               </button>
               {notifOpen && (
@@ -431,7 +432,7 @@ export default function ClientReservationsMaq({
                         }}
                         className={`w-full text-left flex items-start gap-3 px-4 py-3 hover:bg-light-surface-container-low transition-colors duration-state-change ${n.unread ? 'bg-light-secondary-container/25' : ''}`}>
                         <span className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${n.iconClass}`}>
-                          <span className="material-symbols-outlined text-title-md" aria-hidden="true">{n.icon}</span>
+                          <ClientIcon name={n.icon} className="text-title-md" />
                         </span>
                         <span className="flex-1 min-w-0 flex flex-col gap-0.5">
                           <span className="flex items-center justify-between gap-2">
@@ -448,7 +449,7 @@ export default function ClientReservationsMaq({
                       const body = typeof c.last_message === 'string' ? c.last_message : c.last_message?.body;
                       return (
                         <Link key={c.id} to={`${base}/messages`} onClick={() => setNotifOpen(false)} className="w-full text-left flex items-start gap-3 px-4 py-3 hover:bg-light-surface-container-low transition-colors duration-state-change">
-                          <span className="w-9 h-9 rounded-full bg-primary-95 text-light-primary-container flex items-center justify-center shrink-0"><span className="material-symbols-outlined text-title-md" aria-hidden="true">chat_bubble</span></span>
+                          <span className="w-9 h-9 rounded-full bg-primary-95 text-light-primary-container flex items-center justify-center shrink-0"><ClientIcon name="chat_bubble" className="text-title-md" /></span>
                           <span className="flex-1 min-w-0 flex flex-col gap-0.5">
                             <span className="font-label text-label-md text-light-on-surface truncate">{c.room?.title || 'Nouveau message'}</span>
                             <span className="text-body-sm text-light-on-surface-variant text-pretty truncate">{body || 'Ouvrir la conversation'}</span>
@@ -471,7 +472,7 @@ export default function ClientReservationsMaq({
               >
                 <span className="w-8 h-8 rounded-full bg-light-secondary text-light-on-secondary font-headline text-title-sm flex items-center justify-center overflow-hidden">{avatarUrl ? <img src={avatarUrl} alt="" className="w-8 h-8 rounded-full object-cover" /> : initialsOf(fullName)}</span>
                 <span className="hidden sm:inline font-label text-label-md text-light-on-surface">{fullName.split(' ')[0]}</span>
-                <span className="material-symbols-outlined text-title-sm text-light-on-surface-variant" aria-hidden="true">expand_more</span>
+                <ClientIcon name="expand_more" className="text-title-sm text-light-on-surface-variant" />
               </button>
               {profileOpen && (
                 <div role="menu" className="absolute right-0 top-full mt-2 w-56 rounded-lg bg-light-surface-container-lowest border border-light-surface-variant shadow-xl z-50 overflow-hidden">
@@ -508,12 +509,12 @@ export default function ClientReservationsMaq({
             <div className="flex flex-col gap-5">
               <div className="flex items-center justify-between">
                 <span className="font-headline text-title-lg text-light-primary-container">Menu Linkehoo</span>
-                <button type="button" aria-label="Fermer le menu" onClick={() => setMenuOpen(false)} className="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low"><span className="material-symbols-outlined text-title-md" aria-hidden="true">close</span></button>
+                <button type="button" aria-label="Fermer le menu" onClick={() => setMenuOpen(false)} className="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low"><ClientIcon name="close" className="text-title-md" /></button>
               </div>
               <nav className="flex flex-col gap-1.5" aria-label="Navigation mobile">
                 {nav.map((item) => (
                   <Link key={item.label} to={item.href} onClick={() => setMenuOpen(false)} className={item.active ? 'flex items-center gap-3 px-3.5 py-2.5 rounded-md bg-light-secondary-container text-light-on-secondary-container font-label text-label-lg' : 'flex items-center gap-3 px-3.5 py-2.5 rounded-md text-light-on-surface-variant font-label text-label-lg'}>
-                    <span className={`material-symbols-outlined text-title-lg ${item.active ? 'text-light-secondary' : ''}`} style={item.active ? { fontVariationSettings: "'FILL' 1" } : undefined} aria-hidden="true">{item.icon}</span>
+                    <ClientIcon name={item.icon} className={`text-title-lg ${item.active ? 'text-light-secondary' : ''}`} filled={item.active} />
                     <span>{item.label}</span>
                   </Link>
                 ))}
@@ -533,13 +534,13 @@ export default function ClientReservationsMaq({
         <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
           <div className="flex flex-col gap-1">
             <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-lg bg-light-primary-container text-light-on-primary flex items-center justify-center shrink-0"><span className="material-symbols-outlined text-title-lg" aria-hidden="true">luggage</span></div>
+              <div className="w-10 h-10 rounded-lg bg-light-primary-container text-light-on-primary flex items-center justify-center shrink-0"><ClientIcon name="luggage" className="text-title-lg" /></div>
               <h1 className="font-headline text-display-lg-mobile sm:text-headline-lg text-light-on-surface">Mes réservations</h1>
             </div>
             <p className="text-body-md text-light-on-surface-variant text-pretty">Retrouvez toutes vos réservations et gérez vos séjours en toute simplicité.</p>
           </div>
           <Link to={`${base}/contact`} className="self-start sm:self-auto inline-flex items-center gap-2 px-4 py-2 rounded-full bg-light-surface-container-lowest border border-light-surface-variant text-light-primary-container font-label text-label-md hover:bg-light-surface-container-low transition-colors duration-state-change">
-            <span className="material-symbols-outlined text-title-sm text-light-secondary" aria-hidden="true">help</span>
+            <ClientIcon name="help" className="text-title-sm text-light-secondary" />
             <span>Besoin d'aide ?</span>
           </Link>
         </section>
@@ -562,7 +563,7 @@ export default function ClientReservationsMaq({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 flex-1">
                 <label className="flex items-center gap-2 px-3 py-2 rounded-md bg-light-surface-container-lowest border border-light-surface-variant">
-                  <span className="material-symbols-outlined text-title-sm text-light-primary-container shrink-0" aria-hidden="true">calendar_today</span>
+                  <ClientIcon name="calendar_today" className="text-title-sm text-light-primary-container shrink-0" />
                   <select aria-label="Filtrer par date" value={periode} onChange={(e) => setPeriode(e.target.value)} className="border-0 p-0 pr-6 text-body-sm text-light-on-surface focus:ring-0 bg-transparent w-full">
                     <option value="toutes">Toutes les dates</option>
                     <option value="avenir">Ce mois-ci</option>
@@ -570,14 +571,14 @@ export default function ClientReservationsMaq({
                   </select>
                 </label>
                 <label className="flex items-center gap-2 px-3 py-2 rounded-md bg-light-surface-container-lowest border border-light-surface-variant">
-                  <span className="material-symbols-outlined text-title-sm text-light-secondary shrink-0" aria-hidden="true">location_on</span>
+                  <ClientIcon name="location_on" className="text-title-sm text-light-secondary shrink-0" />
                   <select aria-label="Filtrer par ville" value={ville} onChange={(e) => setVille(e.target.value)} className="border-0 p-0 pr-6 text-body-sm text-light-on-surface focus:ring-0 bg-transparent w-full">
                     <option value="">Toutes les villes</option>
                     {towns.map((t) => <option key={t} value={t}>{t}</option>)}
                   </select>
                 </label>
                 <label className="flex items-center gap-2 px-3 py-2 rounded-md bg-light-surface-container-lowest border border-light-surface-variant">
-                  <span className="material-symbols-outlined text-title-sm text-light-primary-container shrink-0" aria-hidden="true">filter_list</span>
+                  <ClientIcon name="filter_list" className="text-title-sm text-light-primary-container shrink-0" />
                   <select aria-label="Filtrer par statut" value={statutFilter} onChange={(e) => setStatutFilter(e.target.value)} className="border-0 p-0 pr-6 text-body-sm text-light-on-surface focus:ring-0 bg-transparent w-full">
                     <option value="">Tous les statuts</option>
                     <option value="confirmee">Confirmée</option>
@@ -587,15 +588,15 @@ export default function ClientReservationsMaq({
               </div>
               <div className="flex items-center justify-between sm:justify-end gap-2">
                 <button type="button" onClick={resetFilters} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-body-sm text-light-on-surface-variant hover:bg-light-surface-container-low transition-colors duration-state-change">
-                  <span className="material-symbols-outlined text-title-sm" aria-hidden="true">refresh</span>
+                  <ClientIcon name="refresh" className="text-title-sm" />
                   <span>Réinitialiser</span>
                 </button>
                 <div className="inline-flex items-center p-1 rounded-md bg-light-surface-container-low">
                   <button type="button" aria-pressed={viewMode === 'list'} onClick={() => setViewMode('list')} className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-sm font-label text-label-md transition-colors duration-state-change ${viewMode === 'list' ? 'bg-light-secondary text-light-on-secondary' : 'text-light-on-surface-variant hover:text-light-primary-container'}`}>
-                    <span className="material-symbols-outlined text-title-sm" aria-hidden="true">view_list</span><span>Liste</span>
+                    <ClientIcon name="view_list" className="text-title-sm" /><span>Liste</span>
                   </button>
                   <button type="button" aria-pressed={viewMode === 'calendar'} onClick={() => setViewMode('calendar')} className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-sm font-label text-label-md transition-colors duration-state-change ${viewMode === 'calendar' ? 'bg-light-secondary text-light-on-secondary' : 'text-light-on-surface-variant hover:text-light-primary-container'}`}>
-                    <span className="material-symbols-outlined text-title-sm" aria-hidden="true">calendar_month</span><span>Calendrier</span>
+                    <ClientIcon name="calendar_month" className="text-title-sm" /><span>Calendrier</span>
                   </button>
                 </div>
               </div>
@@ -607,7 +608,7 @@ export default function ClientReservationsMaq({
                   <div className="rounded-lg bg-light-surface-container-lowest shadow-sm p-8 text-center text-body-sm text-light-on-surface-variant">Chargement de vos réservations…</div>
                 ) : reservations.length === 0 ? (
                   <div className="rounded-lg bg-light-surface-container-lowest shadow-sm p-8 text-center">
-                    <span className="material-symbols-outlined text-[40px] text-light-secondary">luggage</span>
+                    <ClientIcon name="luggage" className="text-[40px] text-light-secondary" />
                     <p className="font-headline text-title-md text-light-on-surface mt-2">Aucune réservation pour le moment</p>
                     <p className="text-body-sm text-light-on-surface-variant mt-1">Dès que vous réserverez un séjour, il apparaîtra ici.</p>
                     <Link to={homePath} className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-md">Parcourir les appartements</Link>
@@ -627,7 +628,7 @@ export default function ClientReservationsMaq({
             {!reviewsError && reviewable.length > 0 && !reviewForm && (
               <div className="rounded-lg bg-light-surface-container-low border border-light-surface-variant px-4 py-3 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <span className="material-symbols-outlined text-title-md text-secondary-60" style={{ fontVariationSettings: "'FILL' 1" }} aria-hidden="true">star</span>
+                  <ClientIcon name="star" className="text-title-md text-secondary-60" filled={true} />
                   <p className="text-body-sm text-light-on-surface">Vous avez {reviewable.length} séjour(s) confirmé(s) que vous pouvez noter après votre départ.</p>
                 </div>
               </div>
@@ -639,7 +640,7 @@ export default function ClientReservationsMaq({
             <section className="rounded-lg bg-light-primary-container text-light-on-primary p-gutter-md flex flex-col gap-3 shadow-md">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-title-md text-secondary-60" aria-hidden="true">event_upcoming</span>
+                  <ClientIcon name="event_upcoming" className="text-title-md text-secondary-60" />
                   <h2 className="font-headline text-title-md text-light-on-primary">Vos prochaines réservations</h2>
                 </div>
               </div>
@@ -652,7 +653,7 @@ export default function ClientReservationsMaq({
                     <span className="text-body-sm text-primary-90 tabular-nums">{stayDatesLabel(nextStay)}</span>
                     <span className="font-label text-label-md text-secondary-90 tabular-nums">{nextStay.montant != null ? `${formatPrice(nextStay.montant)} FCFA / nuit` : 'Prix communiqué par le gérant'}</span>
                   </div>
-                  <span className="material-symbols-outlined text-title-md text-primary-90 shrink-0" aria-hidden="true">chevron_right</span>
+                  <ClientIcon name="chevron_right" className="text-title-md text-primary-90 shrink-0" />
                 </Link>
               ) : (
                 <p className="text-body-sm text-primary-90">{loading ? 'Chargement…' : 'Aucune réservation à venir pour le moment.'}</p>
@@ -661,7 +662,7 @@ export default function ClientReservationsMaq({
 
             <section className="rounded-lg bg-light-surface-container-lowest p-gutter-md shadow-sm flex flex-col gap-3">
               <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-title-md text-light-primary-container" aria-hidden="true">analytics</span>
+                <ClientIcon name="analytics" className="text-title-md text-light-primary-container" />
                 <h2 className="font-headline text-title-md text-light-on-surface">Récapitulatif</h2>
               </div>
               <dl className="flex flex-col gap-2.5 text-body-sm">
@@ -682,7 +683,7 @@ export default function ClientReservationsMaq({
 
             <section className="rounded-lg bg-light-surface-container-lowest p-gutter-md shadow-sm flex flex-col gap-3">
               <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-title-md text-light-secondary" aria-hidden="true">bolt</span>
+                <ClientIcon name="bolt" className="text-title-md text-light-secondary" />
                 <h2 className="font-headline text-title-md text-light-on-surface">Actions rapides</h2>
               </div>
               {upcoming.slice(0, 2).map((r) => {
@@ -703,7 +704,7 @@ export default function ClientReservationsMaq({
 
             <section className="rounded-lg bg-light-secondary-container p-gutter-md flex flex-col gap-2.5">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-full bg-light-secondary text-light-on-secondary flex items-center justify-center shrink-0"><span className="material-symbols-outlined text-title-md" aria-hidden="true">support_agent</span></div>
+                <div className="w-9 h-9 rounded-full bg-light-secondary text-light-on-secondary flex items-center justify-center shrink-0"><ClientIcon name="support_agent" className="text-title-md" /></div>
                 <h2 className="font-headline text-title-sm text-light-on-secondary-container text-balance">Une question sur votre réservation ?</h2>
               </div>
               <p className="text-body-sm text-light-on-secondary-container text-pretty">Notre équipe est là pour vous aider en cas de besoin.</p>
@@ -716,7 +717,7 @@ export default function ClientReservationsMaq({
       <nav aria-label="Navigation inférieure" className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest border-t border-light-surface-variant px-2 py-2 grid grid-cols-5 items-center">
         {nav.map((item) => (
           <Link key={item.label} to={item.href} aria-current={item.active ? 'page' : undefined} className={`flex flex-col items-center gap-0.5 ${item.active ? 'text-light-secondary' : 'text-light-on-surface-variant'}`}>
-            <span className="material-symbols-outlined text-title-lg" style={item.active ? { fontVariationSettings: "'FILL' 1" } : undefined} aria-hidden="true">{item.icon}</span>
+            <ClientIcon name={item.icon} className="text-title-lg" filled={item.active} />
             <span className="font-label text-label-md">{item.short}</span>
           </Link>
         ))}

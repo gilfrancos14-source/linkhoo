@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import type { ClientNotification } from '../../lib/notifications';
 import { clientNotifItems } from './clientNotifItems';
 import { useMarket } from '../../contexts/MarketContext';
+import ClientIcon from '../../components/client/ClientIcon';
 
 /**
  * Cloche de notifications de l'espace client, réutilisée par toutes les pages
@@ -68,7 +69,7 @@ export default function ClientNotifBell({
         onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}
         className="relative inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface border border-light-surface-variant text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change"
       >
-        <span className="material-symbols-outlined text-title-lg" aria-hidden="true">notifications</span>
+        <ClientIcon name="notifications" className="text-title-lg" />
         {badge > 0 && <span className="absolute top-2 right-2.5 w-2 h-2 rounded-full bg-secondary-60" />}
       </button>
       {open && (
@@ -102,7 +103,7 @@ export default function ClientNotifBell({
                 className={`w-full text-left flex items-start gap-3 px-4 py-3 hover:bg-light-surface-container-low transition-colors duration-state-change ${n.unread ? 'bg-light-secondary-container/25' : ''}`}
               >
                 <span className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${n.iconClass}`}>
-                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">{n.icon}</span>
+                  <ClientIcon name={n.icon} className="text-title-md" />
                 </span>
                 <span className="flex-1 min-w-0 flex flex-col gap-0.5">
                   <span className="flex items-center justify-between gap-2">

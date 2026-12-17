@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@clerk/clerk-react';
 import { setAuthTokenGetter } from '../lib/api';
 import { getClientNotifications, markClientNotificationAsRead, type ClientNotification } from '../lib/notifications';
+import { CircleCheck, CircleX, MessageCircle } from 'lucide-react';
 
 const clerkKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 const clerkConfigured = Boolean(clerkKey && clerkKey.startsWith('pk_'));
@@ -29,14 +30,9 @@ function tone(type: ClientNotification['type']): 'success' | 'error' | 'info' {
 }
 
 function BannerIcon({ type }: { type: ClientNotification['type'] }) {
-  const stroke = { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
-  if (tone(type) === 'success') {
-    return <svg width="20" height="20" viewBox="0 0 24 24" {...stroke}><circle cx="12" cy="12" r="10" /><path d="M8 12l3 3 5-5" /></svg>;
-  }
-  if (tone(type) === 'error') {
-    return <svg width="20" height="20" viewBox="0 0 24 24" {...stroke}><circle cx="12" cy="12" r="10" /><path d="M15 9l-6 6M9 9l6 6" /></svg>;
-  }
-  return <svg width="20" height="20" viewBox="0 0 24 24" {...stroke}><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>;
+  if (tone(type) === 'success') return <CircleCheck size={20} strokeWidth={2} aria-hidden="true" />;
+  if (tone(type) === 'error') return <CircleX size={20} strokeWidth={2} aria-hidden="true" />;
+  return <MessageCircle size={20} strokeWidth={2} aria-hidden="true" />;
 }
 
 export default function ClientNotificationBanner() {

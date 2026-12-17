@@ -4,6 +4,7 @@ import '../../styles/client-sidebar.css';
 import { useHomePath } from '../../hooks/useHomePath';
 import { useClientUnread } from '../../hooks/useClientUnread';
 import { useClientSidebar, clientSidebarStore } from '../../lib/clientSidebarStore';
+import ClientIcon from './ClientIcon';
 
 /**
  * Sidebar unifiée pour toutes les pages client.
@@ -11,32 +12,13 @@ import { useClientSidebar, clientSidebarStore } from '../../lib/clientSidebarSto
  * Le balisage et les styles reprennent exactement la sidebar de la page
  * « Mes messages » (docs/maquettes/habici-mes-messages.html). Le sprite SVG
  * est embarqué dans le composant pour que les icônes s'affichent de la même
- * façon sur toutes les pages, quelle que soit la page visitée.
+ * façon sur toutes les pages, quelle que soit la page visitée. Les pictogrammes
+ * sont des composants lucide-react (table partagée `ClientIcon`).
  */
 
+/** Icônes de la sidebar : composants lucide-react via la table partagée. */
 function SidebarIcon({ id, className = '' }: { id: string; className?: string }) {
-  return (
-    <svg className={`ic ${className}`.trim()} aria-hidden="true">
-      <use href={`#cs-${id}`} />
-    </svg>
-  );
-}
-
-/* Sprite local à la sidebar : identifiants `cs-*` pour ne pas entrer en
-   collision avec les sprites `cm-*`, `cd-*` ou `cr-*` des pages. */
-function SidebarSprite() {
-  return (
-    <svg className="hidden" aria-hidden="true">
-      <symbol id="cs-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" /></symbol>
-      <symbol id="cs-cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18M9 16l2 2 4-4" /></symbol>
-      <symbol id="cs-msg" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-5.4A8 8 0 1 1 21 12z" /></symbol>
-      <symbol id="cs-heart" viewBox="0 0 24 24"><path d="M12 21s-8-5.3-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.7-8 11-8 11z" /></symbol>
-      <symbol id="cs-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></symbol>
-      <symbol id="cs-help" viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2" /><rect x="2.5" y="14" width="4" height="6" rx="1.5" /><rect x="17.5" y="14" width="4" height="6" rx="1.5" /></symbol>
-      <symbol id="cs-building" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2" /><path d="M9 22v-4h6v4M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01" /></symbol>
-      <symbol id="cs-building2" viewBox="0 0 24 24"><path d="M6 22V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M2 22h20M10 8h4M10 12h4M10 16h4" /></symbol>
-    </svg>
-  );
+  return <ClientIcon name={id} className={className} />;
 }
 
 export default function ClientSidebar() {
@@ -72,8 +54,6 @@ export default function ClientSidebar() {
 
   return (
     <>
-      <SidebarSprite />
-
       {open && (
         <div
           className="client-sidebar-backdrop"

@@ -9,6 +9,7 @@ import { apiMessages, type ClientMineReservationData, type Conversation, type Fa
 import type { ClientNotification } from '../../lib/notifications';
 import { clientNotifItems } from './clientNotifItems';
 import { formatPrice, priceWithCurrency } from '../../lib/roomDisplay';
+import ClientIcon from '../../components/client/ClientIcon';
 import { clearSessionCaches } from '../../lib/pwaCleanup';
 
 const MARKET_CAPITALS: Record<MarketCode, string> = {
@@ -293,11 +294,11 @@ export default function ClientDashboardMaq({
           {/* Brand + Mobile Menu Trigger */}
           <div className="flex items-center gap-3">
             <button id="open-menu-btn" type="button" aria-label="Ouvrir le menu" onClick={() => setMenuOpen(true)} className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-full border border-light-surface-variant text-light-primary-container hover:bg-light-surface-container-low">
-              <span className="material-symbols-outlined text-title-lg" aria-hidden="true">menu</span>
+              <ClientIcon name="menu" className="text-title-lg" />
             </button>
             <Link to={`${base}/compte`} className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-md bg-light-primary-container text-light-on-primary flex items-center justify-center relative">
-                <span className="material-symbols-outlined text-title-lg" aria-hidden="true">apartment</span>
+                <ClientIcon name="apartment" className="text-title-lg" />
                 <span className="w-2.5 h-2.5 rounded-full bg-secondary-60 absolute -top-0.5 -right-0.5 border-2 border-light-surface-container-lowest" />
               </div>
               <div className="flex flex-col">
@@ -314,7 +315,7 @@ export default function ClientDashboardMaq({
                 className={item.active
                   ? 'inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-light-primary-container text-light-on-primary font-label text-label-md transition-colors duration-state-change'
                   : 'inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-light-on-surface-variant hover:text-light-primary-container font-label text-label-md transition-colors duration-state-change'}>
-                <span className="material-symbols-outlined text-title-sm" style={item.active ? { fontVariationSettings: "'FILL' 1" } : undefined} aria-hidden="true">{item.icon}</span>
+                <ClientIcon name={item.icon} className="text-title-sm" filled={item.active} />
                 <span>{item.label}</span>
                 {item.dot ? <span className="w-2 h-2 rounded-full bg-secondary-60" aria-hidden="true" /> : null}
               </Link>
@@ -327,7 +328,7 @@ export default function ClientDashboardMaq({
               <button id="notif-btn" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Notifications" aria-expanded={notifOpen} aria-controls="notifications-panel"
                 onClick={(e) => { e.stopPropagation(); setNotifOpen((v) => !v); }}
                 className="relative inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface border border-light-surface-variant text-light-on-surface hover:bg-light-surface-container-low transition-colors duration-state-change">
-                <span className="material-symbols-outlined text-title-lg" aria-hidden="true">notifications</span>
+                <ClientIcon name="notifications" className="text-title-lg" />
                 {unreadNotifCount > 0 && <span id="notif-bell-dot" className="absolute top-2 right-2.5 w-2 h-2 rounded-full bg-secondary-60" />}
               </button>
 
@@ -360,7 +361,7 @@ export default function ClientDashboardMaq({
                           }}
                           className={`w-full text-left flex items-start gap-3 px-4 py-3 hover:bg-light-surface-container-low transition-colors duration-state-change ${isUnread ? 'bg-light-secondary-container/25' : ''}`}>
                           <span className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${n.iconClass}`}>
-                            <span className="material-symbols-outlined text-title-md" aria-hidden="true">{n.icon}</span>
+                            <ClientIcon name={n.icon} className="text-title-md" />
                           </span>
                           <span className="flex-1 min-w-0 flex flex-col gap-0.5">
                             <span className="flex items-center justify-between gap-2">
@@ -391,7 +392,7 @@ export default function ClientDashboardMaq({
                   {avatarUrl ? <img src={avatarUrl} alt="" className="w-8 h-8 rounded-full object-cover" /> : initialsOf(displayName)}
                 </span>
                 <span className="hidden sm:inline font-label text-label-md text-light-on-surface">{displayName.split(' ')[0] || displayName}</span>
-                <span className="material-symbols-outlined text-title-sm text-light-on-surface-variant" aria-hidden="true">expand_more</span>
+                <ClientIcon name="expand_more" className="text-title-sm text-light-on-surface-variant" />
               </button>
               {profileOpen && (
                 <div role="menu" className="absolute right-0 top-full mt-2 w-56 rounded-lg bg-light-surface-container-lowest border border-light-surface-variant shadow-xl z-50 overflow-hidden">
@@ -430,13 +431,13 @@ export default function ClientDashboardMaq({
               <div className="flex items-center justify-between">
                 <span className="font-headline text-title-lg text-light-primary-container">Menu Linkehoo</span>
                 <button id="close-menu-btn" type="button" aria-label="Fermer le menu" onClick={() => setMenuOpen(false)} className="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low">
-                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+                  <ClientIcon name="close" className="text-title-md" />
                 </button>
               </div>
               <nav aria-label="Navigation mobile" className="flex flex-col gap-1.5">
                 {nav.map((item) => (
                   <Link key={item.label} to={item.href} onClick={() => setMenuOpen(false)} className={item.active ? 'flex items-center gap-3 px-3.5 py-2.5 rounded-md bg-light-secondary-container text-light-on-secondary-container font-label text-label-lg' : 'flex items-center gap-3 px-3.5 py-2.5 rounded-md text-light-on-surface-variant font-label text-label-lg'}>
-                    <span className={`material-symbols-outlined text-title-lg ${item.active ? 'text-light-secondary' : ''}`} style={item.active ? { fontVariationSettings: "'FILL' 1" } : undefined} aria-hidden="true">{item.icon}</span>
+                    <ClientIcon name={item.icon} className={`text-title-lg ${item.active ? 'text-light-secondary' : ''}`} filled={item.active} />
                     <span>{item.label}</span>
                   </Link>
                 ))}
@@ -464,7 +465,7 @@ export default function ClientDashboardMaq({
                 <p className="text-body-lg text-primary-90 text-pretty max-w-xl">Découvrez des chambres confortables, sécurisées et au meilleur prix partout en Afrique.</p>
               </div>
               <div className="self-start md:self-end inline-flex items-center gap-2.5 px-4 py-2.5 rounded-lg bg-light-primary/80 border border-primary-20 text-light-on-primary shrink-0">
-                <span className="material-symbols-outlined text-title-lg text-secondary-60" aria-hidden="true">verified_user</span>
+                <ClientIcon name="verified_user" className="text-title-lg text-secondary-60" />
                 <div className="flex flex-col">
                   <span className="font-label text-label-md text-light-on-primary">Réservation sécurisée</span>
                   <span className="text-body-sm text-primary-90">Paiement et remboursement protégés</span>
@@ -475,28 +476,28 @@ export default function ClientDashboardMaq({
             {/* Single-Line Floating Search Dock (Desktop) / Stacked (Mobile) */}
             <form onSubmit={onSearch} className="rounded-lg lg:rounded-full bg-light-surface-container-lowest p-2.5 lg:p-2 shadow-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr_auto] gap-2 items-center">
               <label className="flex items-center gap-3 px-4 py-2.5 rounded-md lg:rounded-full hover:bg-light-surface-container-low cursor-text">
-                <span className="material-symbols-outlined text-title-lg text-light-secondary shrink-0" aria-hidden="true">location_on</span>
+                <ClientIcon name="location_on" className="text-title-lg text-light-secondary shrink-0" />
                 <div className="flex flex-col min-w-0 flex-1">
                   <span className="font-label text-label-md text-light-on-surface">Destination</span>
                   <input value={heroDestination} onChange={(e) => setHeroDestination(e.target.value)} type="text" placeholder="Où souhaitez-vous séjourner ?" className="border-0 p-0 text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:ring-0 bg-transparent w-full" />
                 </div>
               </label>
               <label className="flex items-center gap-2.5 px-4 py-2.5 rounded-md lg:rounded-none border-t sm:border-t-0 lg:border-l border-light-surface-variant hover:bg-light-surface-container-low cursor-pointer">
-                <span className="material-symbols-outlined text-title-md text-light-primary-container shrink-0" aria-hidden="true">calendar_today</span>
+                <ClientIcon name="calendar_today" className="text-title-md text-light-primary-container shrink-0" />
                 <div className="flex flex-col min-w-0 flex-1">
                   <span className="font-label text-label-md text-light-on-surface">Arrivée</span>
                   <input value={heroArrivee} onChange={(e) => setHeroArrivee(e.target.value)} type="date" placeholder="Choisir une date" className="border-0 p-0 text-body-sm text-light-on-surface-variant placeholder:text-light-on-surface-variant focus:ring-0 bg-transparent w-full" />
                 </div>
               </label>
               <label className="flex items-center gap-2.5 px-4 py-2.5 rounded-md lg:rounded-none border-t sm:border-t-0 lg:border-l border-light-surface-variant hover:bg-light-surface-container-low cursor-pointer">
-                <span className="material-symbols-outlined text-title-md text-light-primary-container shrink-0" aria-hidden="true">calendar_today</span>
+                <ClientIcon name="calendar_today" className="text-title-md text-light-primary-container shrink-0" />
                 <div className="flex flex-col min-w-0 flex-1">
                   <span className="font-label text-label-md text-light-on-surface">Départ</span>
                   <input value={heroDepart} onChange={(e) => setHeroDepart(e.target.value)} type="date" placeholder="Choisir une date" className="border-0 p-0 text-body-sm text-light-on-surface-variant placeholder:text-light-on-surface-variant focus:ring-0 bg-transparent w-full" />
                 </div>
               </label>
               <label className="flex items-center gap-2.5 px-4 py-2.5 rounded-md lg:rounded-none border-t sm:border-t-0 lg:border-l border-light-surface-variant hover:bg-light-surface-container-low cursor-pointer">
-                <span className="material-symbols-outlined text-title-md text-light-primary-container shrink-0" aria-hidden="true">hotel</span>
+                <ClientIcon name="hotel" className="text-title-md text-light-primary-container shrink-0" />
                 <div className="flex flex-col min-w-0 flex-1">
                   <span className="font-label text-label-md text-light-on-surface">Catégorie</span>
                   <select value={heroCategory} onChange={(e) => setHeroCategory(e.target.value)} className="border-0 p-0 pr-5 text-body-sm text-light-on-surface-variant focus:ring-0 bg-transparent w-full">
@@ -507,7 +508,7 @@ export default function ClientDashboardMaq({
               </label>
               <div className="sm:col-span-2 lg:col-span-1">
                 <button type="submit" className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-md lg:rounded-full bg-light-secondary text-light-on-secondary font-label text-label-lg hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary-container transition-colors duration-state-change">
-                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">search</span>
+                  <ClientIcon name="search" className="text-title-md" />
                   <span>Rechercher</span>
                 </button>
               </div>
@@ -537,7 +538,7 @@ export default function ClientDashboardMaq({
                 </div>
               </div>
               <div className={`w-11 h-11 rounded-lg flex items-center justify-center shrink-0 ${card.iconClass}`}>
-                <span className="material-symbols-outlined text-title-lg" aria-hidden="true">{card.icon}</span>
+                <ClientIcon name={card.icon} className="text-title-lg" />
               </div>
             </article>
           ))}
@@ -553,7 +554,7 @@ export default function ClientDashboardMaq({
                 <h2 id="heading-upcoming" className="font-headline text-headline-sm text-light-on-surface">Vos prochaines réservations</h2>
                 <Link to={`${base}/compte?view=stays`} className="inline-flex items-center gap-1 font-label text-label-md text-light-secondary hover:underline">
                   <span>Voir toutes mes réservations</span>
-                  <span className="material-symbols-outlined text-title-sm" aria-hidden="true">arrow_forward</span>
+                  <ClientIcon name="arrow_forward" className="text-title-sm" />
                 </Link>
               </div>
 
@@ -571,11 +572,11 @@ export default function ClientDashboardMaq({
                       </div>
                       <div className="flex flex-wrap items-center gap-4 text-body-sm text-light-on-surface-variant">
                         <span className="inline-flex items-center gap-1.5">
-                          <span className="material-symbols-outlined text-title-sm text-light-secondary" aria-hidden="true">location_on</span>
+                          <ClientIcon name="location_on" className="text-title-sm text-light-secondary" />
                           <span>{locationOf(nextStay, marketCapital)}</span>
                         </span>
                         <span className="inline-flex items-center gap-1.5 tabular-nums">
-                          <span className="material-symbols-outlined text-title-sm text-light-primary-container" aria-hidden="true">calendar_today</span>
+                          <ClientIcon name="calendar_today" className="text-title-sm text-light-primary-container" />
                           <span>{stayDates(nextStay)}</span>
                         </span>
                       </div>
@@ -593,14 +594,14 @@ export default function ClientDashboardMaq({
                       </div>
                       <Link to={`${base}/chambre/${nextStay.room_id}`} className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-light-primary-container text-light-on-primary font-label text-label-lg hover:bg-primary-20 transition-colors duration-state-change">
                         <span>Voir le détail</span>
-                        <span className="material-symbols-outlined text-title-sm" aria-hidden="true">arrow_forward</span>
+                        <ClientIcon name="arrow_forward" className="text-title-sm" />
                       </Link>
                     </div>
                   </div>
                 </article>
               ) : (
                 <div className="rounded-lg bg-light-surface-container-lowest shadow-sm p-8 text-center text-light-on-surface-variant">
-                  <span className="material-symbols-outlined text-[40px] mb-2 block">luggage</span>
+                  <ClientIcon name="luggage" className="text-[40px] mb-2 block" />
                   <p className="font-semibold">Aucun séjour à venir</p>
                   <p className="text-body-sm mt-1">Lancez une recherche pour réserver votre prochaine chambre.</p>
                 </div>
@@ -613,7 +614,7 @@ export default function ClientDashboardMaq({
                 <h2 id="heading-rooms" className="font-headline text-headline-sm text-light-on-surface">Chambres récemment consultées</h2>
                 <Link to={`${base}/chambres`} className="inline-flex items-center gap-1 font-label text-label-md text-light-secondary hover:underline">
                   <span>Voir toutes les chambres</span>
-                  <span className="material-symbols-outlined text-title-sm" aria-hidden="true">arrow_forward</span>
+                  <ClientIcon name="arrow_forward" className="text-title-sm" />
                 </Link>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md items-stretch">
@@ -624,7 +625,7 @@ export default function ClientDashboardMaq({
                       <RoomHeartButton
                         roomId={room.id}
                         title={room.title}
-                        variant="material"
+                        variant="lucide"
                         className="absolute top-3 right-3 w-9 h-9 rounded-full bg-light-surface-container-lowest/90 text-light-on-surface hover:text-light-secondary transition-colors duration-state-change"
                       />
                     </div>
@@ -632,7 +633,7 @@ export default function ClientDashboardMaq({
                       <div className="flex items-center justify-between gap-2">
                         <h3 className="font-headline text-title-md text-light-on-surface">{room.title}</h3>
                         <span className="inline-flex items-center gap-1 text-label-md text-light-on-surface tabular-nums">
-                          <span className="material-symbols-outlined text-title-sm text-secondary-60" style={{ fontVariationSettings: "'FILL' 1" }} aria-hidden="true">star</span>
+                          <ClientIcon name="star" className="text-title-sm text-secondary-60" filled={true} />
                           <span>{roomRating(room.id)}</span>
                         </span>
                       </div>
@@ -669,11 +670,11 @@ export default function ClientDashboardMaq({
 
               <div className="flex flex-col gap-1.5 text-body-sm text-primary-90 pt-2 border-t border-primary-20">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="material-symbols-outlined text-title-sm text-secondary-60 shrink-0" aria-hidden="true">mail</span>
+                  <ClientIcon name="mail" className="text-title-sm text-secondary-60 shrink-0" />
                   <span className="truncate">{email}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="material-symbols-outlined text-title-sm text-secondary-60 shrink-0" aria-hidden="true">verified_user</span>
+                  <ClientIcon name="verified_user" className="text-title-sm text-secondary-60 shrink-0" />
                   <span>Protection annulation activée</span>
                 </div>
               </div>
@@ -689,7 +690,7 @@ export default function ClientDashboardMaq({
                 <h2 id="heading-messages" className="font-headline text-title-md text-light-on-surface">Messages récents</h2>
                 <Link to={`${base}/messages`} className="inline-flex items-center gap-1 font-label text-label-md text-light-secondary hover:underline">
                   <span>Voir tout</span>
-                  <span className="material-symbols-outlined text-title-sm" aria-hidden="true">arrow_forward</span>
+                  <ClientIcon name="arrow_forward" className="text-title-sm" />
                 </Link>
               </div>
               {recentMessages.length === 0 ? (
@@ -715,7 +716,7 @@ export default function ClientDashboardMaq({
             <section className="rounded-lg bg-light-surface-container-low p-gutter-md flex flex-col gap-3">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-light-secondary-container text-light-secondary flex items-center justify-center shrink-0">
-                  <span className="material-symbols-outlined text-title-lg" aria-hidden="true">support_agent</span>
+                  <ClientIcon name="support_agent" className="text-title-lg" />
                 </div>
                 <div>
                   <h2 className="font-headline text-title-sm text-light-on-surface">Votre satisfaction est notre priorité</h2>
@@ -734,7 +735,7 @@ export default function ClientDashboardMaq({
       <nav aria-label="Navigation inférieure" className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest border-t border-light-surface-variant px-2 py-2 grid grid-cols-5 items-center">
         {nav.map((item) => (
           <Link key={item.label} to={item.href} aria-current={item.active ? 'page' : undefined} className={`flex flex-col items-center gap-0.5 ${item.active ? 'text-light-secondary' : 'text-light-on-surface-variant'}`}>
-            <span className="material-symbols-outlined text-title-lg" style={item.active ? { fontVariationSettings: "'FILL' 1" } : undefined} aria-hidden="true">{item.icon}</span>
+            <ClientIcon name={item.icon} className="text-title-lg" filled={item.active} />
             <span className="font-label text-label-md">{item.short}</span>
           </Link>
         ))}

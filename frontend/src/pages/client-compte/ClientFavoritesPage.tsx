@@ -11,6 +11,7 @@ import { clearSessionCaches } from '../../lib/pwaCleanup';
 import { useFavorites } from '../../contexts/FavoritesContext';
 import type { ClientNotification } from '../../lib/notifications';
 import ClientNotifBell from './ClientNotifBell';
+import ClientIcon from '../../components/client/ClientIcon';
 
 const MARKET_CAPITALS: Record<MarketCode, string> = {
   CI: 'Abidjan', BJ: 'Cotonou', SN: 'Dakar', TG: 'Lomé', CM: 'Yaoundé',
@@ -92,7 +93,7 @@ export default function ClientFavoritesPage({
     <Link key={item.label} to={item.href} aria-current={item.active ? 'page' : undefined} onClick={() => setMenuOpen(false)} className={mobile
       ? (item.active ? 'flex items-center gap-3 px-3.5 py-2.5 rounded-md bg-light-secondary-container text-light-on-secondary-container font-label text-label-lg' : 'flex items-center gap-3 px-3.5 py-2.5 rounded-md text-light-on-surface-variant font-label text-label-lg')
       : (item.active ? 'inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-light-primary-container text-light-on-primary font-label text-label-md transition-colors duration-state-change' : 'inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-light-on-surface-variant hover:text-light-primary-container font-label text-label-md transition-colors duration-state-change')}>
-      <span className={`material-symbols-outlined ${mobile ? 'text-title-lg' : 'text-title-sm'} ${item.active ? 'text-light-secondary' : ''}`} style={item.active ? { fontVariationSettings: "'FILL' 1" } : undefined} aria-hidden="true">{item.icon}</span>
+      <ClientIcon name={item.icon} className={`${mobile ? 'text-title-lg' : 'text-title-sm'} ${item.active ? 'text-light-secondary' : ''}`} filled={item.active} />
       <span>{mobile ? item.short : item.label}</span>
       {item.dot ? <span className="w-2 h-2 rounded-full bg-secondary-60" aria-hidden="true" /> : null}
     </Link>
@@ -104,11 +105,11 @@ export default function ClientFavoritesPage({
         <div className="max-w-7xl mx-auto px-4 sm:px-gutter-lg h-16 flex items-center justify-between gap-gutter-md">
           <div className="flex items-center gap-3">
             <button type="button" aria-label="Ouvrir le menu" onClick={() => setMenuOpen(true)} className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-full border border-light-surface-variant text-light-primary-container hover:bg-light-surface-container-low">
-              <span className="material-symbols-outlined text-title-lg" aria-hidden="true">menu</span>
+              <ClientIcon name="menu" className="text-title-lg" />
             </button>
             <Link to={`${base}/compte`} className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-md bg-light-primary-container text-light-on-primary flex items-center justify-center relative">
-                <span className="material-symbols-outlined text-title-lg" aria-hidden="true">apartment</span>
+                <ClientIcon name="apartment" className="text-title-lg" />
                 <span className="w-2.5 h-2.5 rounded-full bg-secondary-60 absolute -top-0.5 -right-0.5 border-2 border-light-surface-container-lowest" />
               </div>
               <div className="flex flex-col">
@@ -124,7 +125,7 @@ export default function ClientFavoritesPage({
               <button type="button" aria-label={fullName} onClick={() => setProfileOpen((v) => !v)} className="flex items-center gap-2.5 pl-1 pr-3 py-1 rounded-full bg-light-surface border border-light-surface-variant hover:bg-light-surface-container-low transition-colors duration-state-change">
                 <span className="w-8 h-8 rounded-full bg-light-secondary text-light-on-secondary font-headline text-title-sm flex items-center justify-center overflow-hidden">{avatarUrl ? <img src={avatarUrl} alt="" className="w-8 h-8 rounded-full object-cover" /> : initialsOf(fullName)}</span>
                 <span className="hidden sm:inline font-label text-label-md text-light-on-surface">{fullName.split(' ')[0]}</span>
-                <span className="material-symbols-outlined text-title-sm text-light-on-surface-variant" aria-hidden="true">expand_more</span>
+                <ClientIcon name="expand_more" className="text-title-sm text-light-on-surface-variant" />
               </button>
               {profileOpen && (
                 <div role="menu" className="absolute right-0 top-full mt-2 w-56 rounded-lg bg-light-surface-container-lowest border border-light-surface-variant shadow-xl z-50 overflow-hidden">
@@ -145,7 +146,7 @@ export default function ClientFavoritesPage({
             <div className="flex flex-col gap-5">
               <div className="flex items-center justify-between">
                 <span className="font-headline text-title-lg text-light-primary-container">Menu Linkehoo</span>
-                <button type="button" aria-label="Fermer le menu" onClick={() => setMenuOpen(false)} className="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low"><span className="material-symbols-outlined text-title-md" aria-hidden="true">close</span></button>
+                <button type="button" aria-label="Fermer le menu" onClick={() => setMenuOpen(false)} className="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low"><ClientIcon name="close" className="text-title-md" /></button>
               </div>
               <nav className="flex flex-col gap-1.5" aria-label="Navigation mobile">{renderNav(true)}</nav>
             </div>
@@ -158,13 +159,13 @@ export default function ClientFavoritesPage({
         <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
           <div className="flex flex-col gap-1">
             <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-lg bg-light-primary-container text-light-on-primary flex items-center justify-center shrink-0"><span className="material-symbols-outlined text-title-lg text-secondary-60" style={{ fontVariationSettings: "'FILL' 1" }} aria-hidden="true">favorite</span></div>
+              <div className="w-10 h-10 rounded-lg bg-light-primary-container text-light-on-primary flex items-center justify-center shrink-0"><ClientIcon name="favorite" className="text-title-lg text-secondary-60" filled={true} /></div>
               <h1 className="font-headline text-display-lg-mobile sm:text-headline-lg text-light-on-surface">Mes favoris</h1>
             </div>
             <p className="text-body-md text-light-on-surface-variant text-pretty">Retrouvez vos chambres enregistrées et comparez-les pour votre prochain séjour.</p>
           </div>
           <Link to={`${base}/recherche`} className="self-start sm:self-auto inline-flex items-center gap-2 px-4 py-2 rounded-full bg-light-surface-container-lowest border border-light-surface-variant text-light-primary-container font-label text-label-md hover:bg-light-surface-container-low transition-colors duration-state-change">
-            <span className="material-symbols-outlined text-title-sm text-light-secondary" aria-hidden="true">explore</span>
+            <ClientIcon name="explore" className="text-title-sm text-light-secondary" />
             <span>Explorer les chambres</span>
           </Link>
         </section>
@@ -184,7 +185,7 @@ export default function ClientFavoritesPage({
             <p className="col-span-full py-10 text-center text-body-sm text-light-on-surface-variant">Chargement de vos favoris…</p>
           ) : visible.length === 0 ? (
             <div className="col-span-full rounded-lg bg-light-surface-container-lowest shadow-sm p-10 text-center">
-              <span className="material-symbols-outlined text-[40px] text-secondary-60" style={{ fontVariationSettings: "'FILL' 1" }} aria-hidden="true">favorite</span>
+              <ClientIcon name="favorite" className="text-[40px] text-secondary-60" filled={true} />
               <p className="font-headline text-title-md text-light-on-surface mt-2">Aucun favori pour le moment</p>
               <p className="text-body-sm text-light-on-surface-variant mt-1">Ajoutez des chambres à vos favoris pour les retrouver ici.</p>
               <Link to={`${base}/recherche`} className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-md">Explorer les chambres</Link>
@@ -198,16 +199,16 @@ export default function ClientFavoritesPage({
                     <img src={room.img || room.images?.[0] || FAV_IMG} alt={room.alt || room.title || 'Chambre'} className="w-full h-full object-cover" />
                     <span role="status" className={`absolute top-3 left-3 px-3 py-1 rounded-full font-label text-label-md ${isPopular ? 'bg-light-secondary text-light-on-secondary' : 'bg-light-success-container text-light-on-success-container'}`}>{isPopular ? 'Coup de cœur' : 'Disponible'}</span>
                     <button type="button" aria-label={`Retirer ${room.title || 'cette chambre'} des favoris`} onClick={() => { if (room.id) void remove(room.id).catch(() => {}); }} className="absolute top-3 right-3 w-9 h-9 rounded-full bg-light-surface-container-lowest/95 text-light-secondary flex items-center justify-center shadow-sm transition-colors duration-state-change hover:text-light-on-surface">
-                      <span className="material-symbols-outlined text-title-md" style={{ fontVariationSettings: "'FILL' 1" }} aria-hidden="true">favorite</span>
+                      <ClientIcon name="favorite" className="text-title-md" filled={true} />
                     </button>
                   </div>
                   <div className="p-gutter-md flex flex-col gap-2">
                     <div className="flex items-center justify-between gap-2">
                       <h2 className="font-headline text-title-md text-light-on-surface truncate">{room.title || 'Chambre'}</h2>
-                      <span className="material-symbols-outlined text-title-lg text-secondary-60" style={{ fontVariationSettings: "'FILL' 1" }} aria-hidden="true">favorite</span>
+                      <ClientIcon name="favorite" className="text-title-lg text-secondary-60" filled={true} />
                     </div>
                     <div className="flex items-center gap-1.5 text-body-sm text-light-on-surface-variant">
-                      <span className="material-symbols-outlined text-title-sm text-light-secondary" aria-hidden="true">location_on</span>
+                      <ClientIcon name="location_on" className="text-title-sm text-light-secondary" />
                       <span>{room.quartier || room.ville || MARKET_CAPITALS[market as MarketCode] || market}</span>
                     </div>
                     {room.description && <p className="text-body-sm text-light-on-surface-variant text-pretty line-clamp-2">{room.description}</p>}

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { MarketProvider } from '../contexts/MarketContext';
 import type { ClientMineReservationData, ReviewData } from '../lib/api';
@@ -692,12 +692,16 @@ describe('ClientComptePage — avis', () => {
     });
     fireEvent.submit(dialog.querySelector('form') as HTMLFormElement);
 
-    expect(mocks.createReview).toHaveBeenCalledWith({
-      reservation_id: 'res1',
-      note_appartement: 4,
-      note_gerant: 5,
-      commentaire: 'Séjour excellent',
-    });
+    // `handleReviewSubmit` attend le jeton Clerk avant l'appel API : on
+    // laisse la micro-tâche se terminer avant d'examiner les appels.
+    await waitFor(() =>
+      expect(mocks.createReview).toHaveBeenCalledWith({
+        reservation_id: 'res1',
+        note_appartement: 4,
+        note_gerant: 5,
+        commentaire: 'Séjour excellent',
+      }),
+    );
 
     // La modale reste ouverte sur la vue de confirmation (maquette) :
     // récapitulatif des notes + commentaire, puis « Terminer ».

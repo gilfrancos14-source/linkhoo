@@ -1,4 +1,5 @@
 import { useEffect, type FormEvent } from 'react';
+import ClientIcon from '../../components/client/ClientIcon';
 import type { ReviewFormState } from './types';
 
 /**
@@ -34,13 +35,7 @@ function StarRating({
             onClick={() => onChange(n)}
             className={`p-1 rounded-full transition-transform hover:scale-110 ${active ? 'text-light-secondary' : 'text-light-outline-variant'}`}
           >
-            <span
-              className="material-symbols-outlined text-headline-sm"
-              style={{ fontVariationSettings: active ? "'FILL' 1" : "'FILL' 0" }}
-              aria-hidden="true"
-            >
-              star
-            </span>
+            <ClientIcon name="star" className="text-headline-sm" filled={active} />
           </button>
         );
       })}
@@ -87,7 +82,7 @@ export default function ReviewForm({
         <div className="flex items-center justify-between px-gutter-md sm:px-gutter-lg py-4 border-b border-light-surface-variant bg-light-surface rounded-t-lg">
           <div className="flex items-center gap-3">
             <span className="w-10 h-10 rounded-full bg-light-secondary-container text-light-secondary flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-title-lg" style={{ fontVariationSettings: "'FILL' 1" }} aria-hidden="true">star</span>
+              <ClientIcon name="star" className="text-title-lg" filled={true} />
             </span>
             <div>
               <h2 id="review-form-title" className="font-headline text-title-lg text-light-primary-container">Évaluer votre séjour</h2>
@@ -100,7 +95,7 @@ export default function ReviewForm({
             onClick={onClose}
             className="w-9 h-9 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low transition-colors duration-state-change"
           >
-            <span className="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+            <ClientIcon name="close" className="text-title-md" />
           </button>
         </div>
 
@@ -108,7 +103,7 @@ export default function ReviewForm({
           /* ---------- Vue confirmation ---------- */
           <div className="p-gutter-md sm:p-gutter-lg flex flex-col items-center text-center gap-4">
             <span className="w-14 h-14 rounded-full bg-light-success-container text-light-on-success-container flex items-center justify-center">
-              <span className="material-symbols-outlined text-headline-md" aria-hidden="true">check_circle</span>
+              <ClientIcon name="check_circle" className="text-headline-md" />
             </span>
             <div className="flex flex-col gap-1">
               <h3 className="font-headline text-title-lg text-light-primary-container">Merci pour votre avis</h3>
@@ -193,7 +188,7 @@ export default function ReviewForm({
                 disabled={submitting}
                 className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-lg hover:opacity-95 transition-colors duration-state-change disabled:opacity-60"
               >
-                <span className="material-symbols-outlined text-title-sm" aria-hidden="true">send</span>
+                <ClientIcon name="send" className="text-title-sm" />
                 <span>{submitting ? 'Envoi…' : "Publier l'avis"}</span>
               </button>
             </div>

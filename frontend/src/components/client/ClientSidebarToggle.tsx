@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Menu } from 'lucide-react';
 import { clientSidebarStore, useClientSidebar } from '../../lib/clientSidebarStore';
 
 /**
@@ -50,14 +51,7 @@ export default function ClientSidebarToggle({ className = '' }: { className?: st
       aria-expanded={isDrawer ? open : !collapsed}
       aria-pressed={isDrawer ? undefined : collapsed}
     >
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path
-          d="M3 6h18M3 12h18M3 18h18"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-        />
-      </svg>
+      <Menu size={20} strokeWidth={1.8} aria-hidden="true" />
     </button>
   );
 }

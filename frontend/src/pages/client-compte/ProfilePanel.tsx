@@ -7,6 +7,7 @@ import type { Conversation } from '../../lib/api';
 import { apiMessages } from '../../lib/api';
 import { clearSessionCaches } from '../../lib/pwaCleanup';
 import type { ClientNotification } from '../../lib/notifications';
+import ClientIcon from '../../components/client/ClientIcon';
 import ClientNotifBell from './ClientNotifBell';
 
 export interface ProfileFormState {
@@ -104,11 +105,11 @@ export default function ProfilePanel({
         <div className="max-w-7xl mx-auto px-4 sm:px-gutter-lg h-16 flex items-center justify-between gap-gutter-md">
           <div className="flex items-center gap-3">
             <button type="button" aria-label="Ouvrir le menu" onClick={() => setMenuOpen(true)} className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-full border border-light-surface-variant text-light-primary-container hover:bg-light-surface-container-low">
-              <span className="material-symbols-outlined text-title-lg" aria-hidden="true">menu</span>
+              <ClientIcon name="menu" className="text-title-lg" />
             </button>
             <Link to={`${base}/compte`} className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-md bg-light-primary-container text-light-on-primary flex items-center justify-center relative">
-                <span className="material-symbols-outlined text-title-lg" aria-hidden="true">apartment</span>
+                <ClientIcon name="apartment" className="text-title-lg" />
                 <span className="w-2.5 h-2.5 rounded-full bg-secondary-60 absolute -top-0.5 -right-0.5 border-2 border-light-surface-container-lowest" />
               </div>
               <div className="flex flex-col">
@@ -120,7 +121,7 @@ export default function ProfilePanel({
           <nav aria-label="Navigation principale" className="hidden lg:flex items-center gap-1 bg-light-surface-container-low p-1 rounded-full">
             {nav.map((item) => (
               <Link key={item.label} to={item.href} aria-current={item.active ? 'page' : undefined} className={item.active ? 'inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-light-primary-container text-light-on-primary font-label text-label-md transition-colors duration-state-change' : 'inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-light-on-surface-variant hover:text-light-primary-container font-label text-label-md transition-colors duration-state-change'}>
-                <span className="material-symbols-outlined text-title-sm" style={item.active ? { fontVariationSettings: "'FILL' 1" } : undefined} aria-hidden="true">{item.icon}</span>
+                <ClientIcon name={item.icon} className="text-title-sm" filled={item.active} />
                 <span>{item.label}</span>
                 {item.dot ? <span className="w-2 h-2 rounded-full bg-secondary-60" aria-hidden="true" /> : null}
               </Link>
@@ -136,7 +137,7 @@ export default function ProfilePanel({
               <button type="button" aria-label={fullName} onClick={() => setProfileOpen((v) => !v)} className="flex items-center gap-2.5 pl-1 pr-3 py-1 rounded-full bg-light-surface border border-light-surface-variant hover:bg-light-surface-container-low transition-colors duration-state-change">
                 <span className="w-8 h-8 rounded-full bg-light-secondary text-light-on-secondary font-headline text-title-sm flex items-center justify-center overflow-hidden">{avatarUrl ? <img src={avatarUrl} alt="" className="w-8 h-8 rounded-full object-cover" /> : initialsOf(profileForm.prenom, profileForm.nom)}</span>
                 <span className="hidden sm:inline font-label text-label-md text-light-on-surface">{profileForm.prenom || fullName.split(' ')[0]}</span>
-                <span className="material-symbols-outlined text-title-sm text-light-on-surface-variant" aria-hidden="true">expand_more</span>
+                <ClientIcon name="expand_more" className="text-title-sm text-light-on-surface-variant" />
               </button>
               {profileOpen && (
                 <div role="menu" className="absolute right-0 top-full mt-2 w-56 rounded-lg bg-light-surface-container-lowest border border-light-surface-variant shadow-xl z-50 overflow-hidden">
@@ -157,12 +158,12 @@ export default function ProfilePanel({
             <div className="flex flex-col gap-5">
               <div className="flex items-center justify-between">
                 <span className="font-headline text-title-lg text-light-primary-container">Menu Linkehoo</span>
-                <button type="button" aria-label="Fermer le menu" onClick={() => setMenuOpen(false)} className="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low"><span className="material-symbols-outlined text-title-md" aria-hidden="true">close</span></button>
+                <button type="button" aria-label="Fermer le menu" onClick={() => setMenuOpen(false)} className="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low"><ClientIcon name="close" className="text-title-md" /></button>
               </div>
               <nav className="flex flex-col gap-1.5" aria-label="Navigation mobile">
                 {nav.map((item) => (
                   <Link key={item.label} to={item.href} onClick={() => setMenuOpen(false)} className={item.active ? 'flex items-center gap-3 px-3.5 py-2.5 rounded-md bg-light-secondary-container text-light-on-secondary-container font-label text-label-lg' : 'flex items-center gap-3 px-3.5 py-2.5 rounded-md text-light-on-surface-variant font-label text-label-lg'}>
-                    <span className={`material-symbols-outlined text-title-lg ${item.active ? 'text-light-secondary' : ''}`} style={item.active ? { fontVariationSettings: "'FILL' 1" } : undefined} aria-hidden="true">{item.icon}</span>
+                    <ClientIcon name={item.icon} className={`text-title-lg ${item.active ? 'text-light-secondary' : ''}`} filled={item.active} />
                     <span>{item.label}</span>
                   </Link>
                 ))}
@@ -188,7 +189,7 @@ export default function ProfilePanel({
               </div>
               <p className="text-body-sm text-primary-90 truncate">{email}</p>
               <div className="flex items-center gap-1.5 text-body-sm text-primary-90 mt-0.5">
-                <span className="material-symbols-outlined text-title-sm text-secondary-60" aria-hidden="true">location_on</span>
+                <ClientIcon name="location_on" className="text-title-sm text-secondary-60" />
                 <span>{marketCapital}, {marketLabel} · Membre depuis {memberSince}</span>
               </div>
             </div>
@@ -211,10 +212,10 @@ export default function ProfilePanel({
             <section aria-labelledby="heading-info" className="rounded-lg bg-light-surface-container-lowest p-gutter-md sm:p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
-                  <span className="material-symbols-outlined text-title-lg text-light-primary-container" aria-hidden="true">badge</span>
+                  <ClientIcon name="badge" className="text-title-lg text-light-primary-container" />
                   <h2 id="heading-info" className="font-headline text-title-lg text-light-on-surface">Informations personnelles</h2>
                 </div>
-                {(showSaved || success) && <span role="status" className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-md"><span className="material-symbols-outlined text-title-sm" aria-hidden="true">check_circle</span><span>Enregistré</span></span>}
+                {(showSaved || success) && <span role="status" className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-md"><ClientIcon name="check_circle" className="text-title-sm" /><span>Enregistré</span></span>}
               </div>
               {error && <p className="rounded-md bg-light-error-container text-light-on-error-container px-3 py-2 text-body-sm" role="alert">{error}</p>}
               <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
@@ -251,7 +252,7 @@ export default function ProfilePanel({
             {/* Security Section */}
             <section aria-labelledby="heading-security" className="rounded-lg bg-light-surface-container-lowest p-gutter-md sm:p-gutter-lg shadow-sm flex flex-col gap-gutter-md">
               <div className="flex items-center gap-2.5">
-                <span className="material-symbols-outlined text-title-lg text-light-primary-container" aria-hidden="true">lock</span>
+                <ClientIcon name="lock" className="text-title-lg text-light-primary-container" />
                 <h2 id="heading-security" className="font-headline text-title-lg text-light-on-surface">Sécurité et connexion</h2>
               </div>
               <div className="flex flex-col divide-y divide-light-surface-variant">
@@ -276,7 +277,7 @@ export default function ProfilePanel({
           <aside aria-label="Préférences et compte" className="lg:col-span-4 flex flex-col gap-gutter-md">
             <section className="rounded-lg bg-light-surface-container-lowest p-gutter-md shadow-sm flex flex-col gap-gutter-md">
               <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-title-md text-light-secondary" aria-hidden="true">tune</span>
+                <ClientIcon name="tune" className="text-title-md text-light-secondary" />
                 <h2 className="font-headline text-title-md text-light-on-surface">Préférences</h2>
               </div>
               <div className="flex flex-col gap-3">
@@ -303,14 +304,14 @@ export default function ProfilePanel({
 
             <section className="rounded-lg bg-light-surface-container-low border border-light-surface-variant p-gutter-md flex flex-col gap-2">
               <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-title-md text-light-secondary" aria-hidden="true">verified_user</span>
+                <ClientIcon name="verified_user" className="text-title-md text-light-secondary" />
                 <h2 className="font-headline text-title-sm text-light-on-surface">Protection Linkehoo active</h2>
               </div>
               <p className="text-body-sm text-light-on-surface-variant text-pretty">Vos réservations payées sur la plateforme sont automatiquement protégées en cas d'annulation.</p>
             </section>
 
             <section className="rounded-lg bg-light-surface-container-lowest p-gutter-md shadow-sm flex flex-col gap-2.5">
-              <button type="button" onClick={handleSignOut} className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full border border-light-outline-variant text-light-primary-container font-label text-label-md hover:bg-light-surface-container-low transition-colors duration-state-change"><span className="material-symbols-outlined text-title-sm" aria-hidden="true">logout</span><span>Se déconnecter</span></button>
+              <button type="button" onClick={handleSignOut} className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full border border-light-outline-variant text-light-primary-container font-label text-label-md hover:bg-light-surface-container-low transition-colors duration-state-change"><ClientIcon name="logout" className="text-title-sm" /><span>Se déconnecter</span></button>
               <button type="button" className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full text-light-error font-label text-label-md hover:bg-light-error-container/40 transition-colors duration-state-change"><span>Supprimer mon compte</span></button>
             </section>
           </aside>
@@ -320,7 +321,7 @@ export default function ProfilePanel({
       <nav aria-label="Navigation inférieure" className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest border-t border-light-surface-variant px-2 py-2 grid grid-cols-5 items-center">
         {nav.map((item) => (
           <Link key={item.label} to={item.href} aria-current={item.active ? 'page' : undefined} className={`flex flex-col items-center gap-0.5 ${item.active ? 'text-light-secondary' : 'text-light-on-surface-variant'}`}>
-            <span className="material-symbols-outlined text-title-lg" style={item.active ? { fontVariationSettings: "'FILL' 1" } : undefined} aria-hidden="true">{item.icon}</span>
+            <ClientIcon name={item.icon} className="text-title-lg" filled={item.active} />
             <span className="font-label text-label-md">{item.short}</span>
           </Link>
         ))}

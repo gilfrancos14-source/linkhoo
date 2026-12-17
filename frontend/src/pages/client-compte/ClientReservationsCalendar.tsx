@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { ClientMineReservationData } from '../../lib/api';
 import { formatPrice } from '../../lib/roomDisplay';
+import ClientIcon from '../../components/client/ClientIcon';
 import RoomHeartButton from '../../components/RoomHeartButton';
 
 const DAY = 86_400_000;
@@ -90,10 +91,10 @@ export default function ClientReservationsCalendar({ reservations, todayIso, onD
           </div>
           <div className="inline-flex items-center gap-1">
             <button type="button" aria-label="Mois précédent" onClick={() => changeMonth(-1)} className="w-8 h-8 rounded-full border border-light-surface-variant flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low">
-              <span className="material-symbols-outlined text-title-sm" aria-hidden="true">chevron_left</span>
+              <ClientIcon name="chevron_left" className="text-title-sm" />
             </button>
             <button type="button" aria-label="Mois suivant" onClick={() => changeMonth(1)} className="w-8 h-8 rounded-full border border-light-surface-variant flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low">
-              <span className="material-symbols-outlined text-title-sm" aria-hidden="true">chevron_right</span>
+              <ClientIcon name="chevron_right" className="text-title-sm" />
             </button>
           </div>
         </div>

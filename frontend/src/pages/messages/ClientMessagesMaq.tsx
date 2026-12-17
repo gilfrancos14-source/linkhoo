@@ -9,6 +9,7 @@ import ClientSidebar from '../../components/client/ClientSidebar';
 import ClientSidebarToggle from '../../components/client/ClientSidebarToggle';
 import type { ClientNotification } from '../../lib/notifications';
 import ClientNotifBell from '../client-compte/ClientNotifBell';
+import ClientIcon from '../../components/client/ClientIcon';
 
 /**
  * Espace client — « Mes messages ».
@@ -20,14 +21,6 @@ import ClientNotifBell from '../client-compte/ClientNotifBell';
 const INBOX_POLL_MS = 30_000;
 const THREAD_POLL_MS = 12_000;
 const PAGE_SIZE = 50;
-
-function Icon({ id, className = '' }: { id: string; className?: string }) {
-  return (
-    <svg className={`ic ${className}`.trim()} aria-hidden="true">
-      <use href={`#cm-${id}`} />
-    </svg>
-  );
-}
 
 function timeAgo(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
@@ -429,11 +422,11 @@ export default function ClientMessagesMaq({
         <div className="max-w-7xl mx-auto px-4 sm:px-gutter-lg h-16 flex items-center justify-between gap-gutter-md">
           <div className="flex items-center gap-3">
             <button type="button" aria-label="Ouvrir le menu" onClick={() => setMenuOpen(true)} className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-full border border-light-surface-variant text-light-primary-container hover:bg-light-surface-container-low">
-              <span className="material-symbols-outlined text-title-lg" aria-hidden="true">menu</span>
+              <ClientIcon name="menu" className="text-title-lg" />
             </button>
             <Link to={`${homePath}/compte`} className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-md bg-light-primary-container text-light-on-primary flex items-center justify-center relative">
-                <span className="material-symbols-outlined text-title-lg" aria-hidden="true">apartment</span>
+                <ClientIcon name="apartment" className="text-title-lg" />
                 <span className="w-2.5 h-2.5 rounded-full bg-secondary-60 absolute -top-0.5 -right-0.5 border-2 border-light-surface-container-lowest" />
               </div>
               <div className="flex flex-col">
@@ -451,7 +444,7 @@ export default function ClientMessagesMaq({
               { label: 'Mon profil', icon: 'person', href: profilePath, active: false },
             ].map((item) => (
               <Link key={item.label} to={item.href} aria-current={item.active ? 'page' : undefined} className={item.active ? 'inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-light-primary-container text-light-on-primary font-label text-label-md transition-colors duration-state-change' : 'inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-light-on-surface-variant hover:text-light-primary-container font-label text-label-md transition-colors duration-state-change'}>
-                <span className="material-symbols-outlined text-title-sm" style={item.active ? { fontVariationSettings: "'FILL' 1" } : undefined} aria-hidden="true">{item.icon}</span>
+                <ClientIcon name={item.icon} className="text-title-sm" filled={item.active} />
                 <span>{item.label}</span>
                 {item.dot ? <span className="px-1.5 py-0.5 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-md tabular-nums">{unreadMessages}</span> : null}
               </Link>
@@ -470,7 +463,7 @@ export default function ClientMessagesMaq({
                 <span className="avatar w-8 h-8 rounded-full bg-light-secondary text-light-on-secondary font-headline text-title-sm flex items-center justify-center overflow-hidden">{avatarUrl ? <img src={avatarUrl} alt="" className="w-8 h-8 rounded-full object-cover" /> : initialsOf(fullName)}</span>
                 <span className="hidden sm:inline font-label text-label-md text-light-on-surface">{fullName.split(' ')[0]}</span>
                 <span className="sr-only">{fullName}</span>
-                <span className="material-symbols-outlined text-title-sm text-light-on-surface-variant" aria-hidden="true">expand_more</span>
+                <ClientIcon name="expand_more" className="text-title-sm text-light-on-surface-variant" />
               </button>
               {profileOpen && (
                 <div role="menu" className="absolute right-0 top-full mt-2 w-56 rounded-lg bg-light-surface-container-lowest border border-light-surface-variant shadow-xl z-50 overflow-hidden">
@@ -493,7 +486,7 @@ export default function ClientMessagesMaq({
             <div className="flex flex-col gap-5">
               <div className="flex items-center justify-between">
                 <span className="font-headline text-title-lg text-light-primary-container">Menu Linkehoo</span>
-                <button type="button" aria-label="Fermer le menu" onClick={() => setMenuOpen(false)} className="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low"><span className="material-symbols-outlined text-title-md" aria-hidden="true">close</span></button>
+                <button type="button" aria-label="Fermer le menu" onClick={() => setMenuOpen(false)} className="w-8 h-8 rounded-full flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low"><ClientIcon name="close" className="text-title-md" /></button>
               </div>
               <nav className="flex flex-col gap-1.5" aria-label="Navigation mobile">
                 {[
@@ -504,7 +497,7 @@ export default function ClientMessagesMaq({
                   { label: 'Mon profil', icon: 'person', href: profilePath, active: false },
                 ].map((item) => (
                   <Link key={item.label} to={item.href} onClick={() => setMenuOpen(false)} className={item.active ? 'flex items-center gap-3 px-3.5 py-2.5 rounded-md bg-light-secondary-container text-light-on-secondary-container font-label text-label-lg' : 'flex items-center gap-3 px-3.5 py-2.5 rounded-md text-light-on-surface-variant font-label text-label-lg'}>
-                    <span className={`material-symbols-outlined text-title-lg ${item.active ? 'text-light-secondary' : ''}`} style={item.active ? { fontVariationSettings: "'FILL' 1" } : undefined} aria-hidden="true">{item.icon}</span>
+                    <ClientIcon name={item.icon} className={`text-title-lg ${item.active ? 'text-light-secondary' : ''}`} filled={item.active} />
                     <span>{item.label}</span>
                   </Link>
                 ))}
@@ -520,13 +513,13 @@ export default function ClientMessagesMaq({
         <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
           <div className="flex flex-col gap-1">
             <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-lg bg-light-primary-container text-light-on-primary flex items-center justify-center shrink-0"><span className="material-symbols-outlined text-title-lg" aria-hidden="true">chat_bubble</span></div>
+              <div className="w-10 h-10 rounded-lg bg-light-primary-container text-light-on-primary flex items-center justify-center shrink-0"><ClientIcon name="chat_bubble" className="text-title-lg" /></div>
               <h1 className="font-headline text-display-lg-mobile sm:text-headline-lg text-light-on-surface">Messagerie</h1>
             </div>
             <p className="text-body-md text-light-on-surface-variant text-pretty">Échangez directement avec vos hôtes et l'assistance Linkehoo.</p>
           </div>
           <Link to={`${homePath}/contact`} className="self-start sm:self-auto inline-flex items-center gap-2 px-4 py-2 rounded-full bg-light-surface-container-lowest border border-light-surface-variant text-light-primary-container font-label text-label-md hover:bg-light-surface-container-low transition-colors duration-state-change">
-            <span className="material-symbols-outlined text-title-sm text-light-secondary" aria-hidden="true">support_agent</span>
+            <ClientIcon name="support_agent" className="text-title-sm text-light-secondary" />
             <span>Contacter le support</span>
           </Link>
         </section>
@@ -536,11 +529,11 @@ export default function ClientMessagesMaq({
           <aside className={`lg:col-span-4 border-b lg:border-b-0 lg:border-r border-light-surface-variant flex flex-col ${conversationId ? 'hidden lg:flex' : ''}`}>
             <div className="p-gutter-md border-b border-light-surface-variant flex flex-col gap-3">
               <label className="relative flex items-center w-full">
-                <span className="material-symbols-outlined absolute left-3 text-title-md text-light-on-surface-variant pointer-events-none" aria-hidden="true">search</span>
+                <ClientIcon name="search" className="absolute left-3 text-title-md text-light-on-surface-variant pointer-events-none" />
                 <input type="search" value={conversationQuery} onChange={(e) => setConversationQuery(e.target.value)} placeholder="Rechercher une conversation..." className="w-full rounded-full border border-light-surface-variant bg-light-surface pl-9 pr-4 py-2 text-body-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary-container focus:ring-2 focus:ring-primary-90 focus:outline-none" />
               </label>
               <button type="button" aria-label="Filtrer" onClick={() => loadInbox().catch(() => {})} className="w-10 h-10 rounded-full border border-light-surface-variant text-light-on-surface-variant hover:bg-light-surface-container-low flex items-center justify-center shrink-0">
-                <span className="material-symbols-outlined text-title-md" aria-hidden="true">filter_list</span>
+                <ClientIcon name="filter_list" className="text-title-md" />
               </button>
               <div className="flex items-center gap-1.5">
                 {tabs.map((entry) => (
@@ -587,7 +580,7 @@ export default function ClientMessagesMaq({
             {!conversationId ? (
               <div className="grid flex-1 place-items-center px-6 py-12 text-center">
                 <div>
-                  <span className="mx-auto w-14 h-14 rounded-full bg-light-surface-container text-light-primary-container flex items-center justify-center"><span className="material-symbols-outlined text-[28px]" aria-hidden="true">chat_bubble</span></span>
+                  <span className="mx-auto w-14 h-14 rounded-full bg-light-surface-container text-light-primary-container flex items-center justify-center"><ClientIcon name="chat_bubble" className="text-[28px]" /></span>
                   <p className="mt-4 font-headline text-title-md text-light-on-surface">Sélectionnez une conversation</p>
                   <p className="mt-1 text-body-sm text-light-on-surface-variant">Choisissez un échange dans la liste pour lire et répondre à vos messages.</p>
                 </div>
@@ -595,7 +588,7 @@ export default function ClientMessagesMaq({
             ) : threadError && !conversation ? (
               <div className="grid flex-1 place-items-center px-6 py-12 text-center">
                 <div>
-                  <Link to={basePath} className="mb-3 inline-flex items-center gap-1 font-label text-label-md text-light-secondary"><span className="material-symbols-outlined text-title-sm" aria-hidden="true">arrow_back</span>Retour aux messages</Link>
+                  <Link to={basePath} className="mb-3 inline-flex items-center gap-1 font-label text-label-md text-light-secondary"><ClientIcon name="arrow_back" className="text-title-sm" />Retour aux messages</Link>
                   <p className="text-body-sm text-light-error" role="alert">{threadError}</p>
                 </div>
               </div>
@@ -605,25 +598,25 @@ export default function ClientMessagesMaq({
               <>
                 <div className="p-gutter-md border-b border-light-surface-variant flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <Link to={basePath} className="lg:hidden w-9 h-9 rounded-full border border-light-surface-variant flex items-center justify-center text-light-on-surface-variant shrink-0" aria-label="Retour"><span className="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span></Link>
+                    <Link to={basePath} className="lg:hidden w-9 h-9 rounded-full border border-light-surface-variant flex items-center justify-center text-light-on-surface-variant shrink-0" aria-label="Retour"><ClientIcon name="arrow_back" className="text-title-md" /></Link>
                     <span className="w-10 h-10 rounded-full bg-light-secondary text-light-on-secondary font-headline text-title-sm flex items-center justify-center shrink-0">{initialsOf(activeRoom?.title || 'Chambre')}</span>
                     <div className="flex flex-col min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h2 className="font-headline text-title-md text-light-on-surface truncate">{activeRoom?.title || 'Discussion avec le gérant'}</h2>
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-md"><span className="material-symbols-outlined text-title-sm" aria-hidden="true">verified</span><span>Hôte vérifié</span></span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-md"><ClientIcon name="verified" className="text-title-sm" /><span>Hôte vérifié</span></span>
                       </div>
                       <p className="text-body-sm text-light-on-surface-variant truncate">{marketLabelOf(activeRoom?.market) || 'Échange avec le propriétaire'}</p>
                     </div>
                   </div>
                   <Link to={activeRoomPath} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-light-outline-variant text-light-primary-container font-label text-label-md hover:bg-light-surface-container-low shrink-0 transition-colors duration-state-change">
-                    <span className="material-symbols-outlined text-title-sm" aria-hidden="true">luggage</span>
+                    <ClientIcon name="luggage" className="text-title-sm" />
                     <span className="hidden sm:inline">Voir le séjour</span>
                   </Link>
                 </div>
 
                 <div className="bg-light-primary-container text-light-on-primary px-gutter-md py-2.5 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-body-sm text-primary-90">
-                    <span className="material-symbols-outlined text-title-sm text-secondary-60" aria-hidden="true">calendar_today</span>
+                    <ClientIcon name="calendar_today" className="text-title-sm text-secondary-60" />
                     <span className="tabular-nums">{roomPriceValue ? `${roomPriceValue} FCFA / ${roomPriceUnit}` : 'Échange avec le propriétaire'}</span>
                   </div>
                   <span className="font-label text-label-md text-secondary-90 tabular-nums">Messagerie sécurisée</span>
@@ -654,11 +647,11 @@ export default function ClientMessagesMaq({
 
                 {threadError && <p className="px-gutter-md text-body-sm text-light-error" role="alert">{threadError}</p>}
                 <form className="p-gutter-md border-t border-light-surface-variant bg-light-surface-container-lowest flex items-center gap-2.5" onSubmit={handleSend}>
-                  <button type="button" aria-label="Joindre un fichier" className="w-10 h-10 rounded-full border border-light-surface-variant text-light-on-surface-variant hover:bg-light-surface-container-low flex items-center justify-center shrink-0"><span className="material-symbols-outlined text-title-md" aria-hidden="true">attach_file</span></button>
+                  <button type="button" aria-label="Joindre un fichier" className="w-10 h-10 rounded-full border border-light-surface-variant text-light-on-surface-variant hover:bg-light-surface-container-low flex items-center justify-center shrink-0"><ClientIcon name="attach_file" className="text-title-md" /></button>
                   <input ref={messageInputRef} value={draft} onChange={(e) => setDraft(e.target.value)} type="text" maxLength={2000} placeholder={`Écrire un message à ${activeRoom?.title || 'l’hôte'}...`} className="flex-1 rounded-full border border-light-outline-variant bg-light-surface px-4 py-2.5 text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary-container focus:ring-2 focus:ring-primary-90 focus:outline-none" />
                   <button type="submit" aria-label="Envoyer le message" disabled={sending || !draft.trim()} className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-lg hover:opacity-95 transition-colors duration-state-change shrink-0 disabled:opacity-60">
                     <span className="hidden sm:inline">Envoyer</span>
-                    <span className="material-symbols-outlined text-title-md" aria-hidden="true">send</span>
+                    <ClientIcon name="send" className="text-title-md" />
                   </button>
                 </form>
               </>
@@ -676,7 +669,7 @@ export default function ClientMessagesMaq({
           { label: 'Profil', icon: 'person', href: profilePath, active: false },
         ].map((item) => (
           <Link key={item.label} to={item.href} aria-current={item.active ? 'page' : undefined} className={`flex flex-col items-center gap-0.5 ${item.active ? 'text-light-secondary' : 'text-light-on-surface-variant'}`}>
-            <span className="material-symbols-outlined text-title-lg" style={item.active ? { fontVariationSettings: "'FILL' 1" } : undefined} aria-hidden="true">{item.icon}</span>
+            <ClientIcon name={item.icon} className="text-title-lg" filled={item.active} />
             <span className="font-label text-label-md">{item.label}</span>
           </Link>
         ))}

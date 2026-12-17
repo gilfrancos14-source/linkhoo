@@ -1,8 +1,9 @@
-import type { CSSProperties, MouseEvent } from 'react';
+import type { MouseEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useFavorites } from '../contexts/FavoritesContext';
 import { marketSlugFromPath } from '../contexts/MarketContext';
 import HeartIcon from './landing/HeartIcon';
+import ClientIcon from './client/ClientIcon';
 import './RoomHeartButton.css';
 
 interface RoomHeartButtonProps {
@@ -10,8 +11,8 @@ interface RoomHeartButtonProps {
   title?: string | null;
   /** Classe de positionnement fournie par la page qui héberge le bouton. */
   className?: string;
-  /** Variante « material » : icône Material Symbols au lieu du SVG. */
-  variant?: 'svg' | 'material';
+  /** Variante « lucide » : icône du thème Material par composant Lucide. */
+  variant?: 'svg' | 'lucide';
 }
 
 /**
@@ -59,13 +60,7 @@ export default function RoomHeartButton({
       {variant === 'svg' ? (
         <HeartIcon width={18} height={18} filled={saved} />
       ) : (
-        <span
-          className="material-symbols-outlined text-title-md"
-          style={{ fontVariationSettings: saved ? "'FILL' 1" : "'FILL' 0" } as CSSProperties}
-          aria-hidden="true"
-        >
-          favorite
-        </span>
+        <ClientIcon name="favorite" className="text-title-md" filled={saved} />
       )}
     </button>
   );
