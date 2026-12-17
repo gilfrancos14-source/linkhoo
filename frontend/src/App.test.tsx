@@ -689,7 +689,7 @@ describe('App — lazy, chrome et résilience', () => {
     renderApp('/ci/messages');
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'Mes messages' }),
+      await screen.findByRole('heading', { level: 1, name: 'Messagerie' }),
     ).toBeInTheDocument();
     expect(screen.getByTestId('pathname')).toHaveTextContent('/ci/messages');
     // La page ne défile pas : seul le pied de page part, l'en-tête reste.

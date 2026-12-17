@@ -18,6 +18,11 @@ const mocks = vi.hoisted(() => ({
   request: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
   cachedGet: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
   unreadMessages: vi.fn<() => Promise<{ count: number }>>(),
+  inbox: vi.fn<() => Promise<{ items: unknown[] }>>(),
+  getClientMissions: vi.fn<() => Promise<unknown[]>>(),
+  fetchCategories: vi.fn<() => Promise<unknown[]>>(),
+  getClientNotifications: vi.fn<() => Promise<unknown[]>>(),
+  markClientNotificationAsRead: vi.fn<() => Promise<void>>(),
   clerk: {
     isLoaded: true,
     isSignedIn: true,
@@ -36,8 +41,31 @@ vi.mock('../lib/api', async (importOriginal) => {
     setAuthTokenGetter: mocks.setAuthTokenGetter,
     apiClients: { ...actual.apiClients, getMe: mocks.getMe, updateMe: mocks.updateMe },
     apiReviews: { ...actual.apiReviews, listMine: mocks.listMine, create: mocks.createReview },
-    apiMessages: { ...actual.apiMessages, unread: mocks.unreadMessages },
+    apiMessages: { ...actual.apiMessages, unread: mocks.unreadMessages, inbox: mocks.inbox },
   };
+});
+
+// La sonde de notifications de l'espace client (cloche + toast) : on verrouille
+// l'appel au niveau du module pour que `request` ne soit jamais touché.
+vi.mock('../lib/notifications', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/notifications')>();
+  return {
+    ...actual,
+    getClientNotifications: mocks.getClientNotifications,
+    markClientNotificationAsRead: mocks.markClientNotificationAsRead,
+  };
+});
+
+// Courses taxi liées aux séjours et catégories de la barre de recherche :
+// les deux transitent aussi par `request`/`cachedGet`.
+vi.mock('../services/taxi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/taxi')>();
+  return { ...actual, getClientMissions: mocks.getClientMissions };
+});
+
+vi.mock('../data/categories', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../data/categories')>();
+  return { ...actual, fetchCategoriesByMarket: mocks.fetchCategories };
 });
 
 // statutLabels / statutColors restent les valeurs réelles.
@@ -186,12 +214,17 @@ function mustFind<T extends Element>(selector: string): T {
   return el;
 }
 
+/** Navigation horizontale du haut (le bas et le tiroir portent les mêmes liens). */
+function mainNav(): HTMLElement {
+  return screen.getByRole('navigation', { name: 'Navigation principale' });
+}
+
 function cards(): HTMLElement[] {
-  return Array.from(document.querySelectorAll<HTMLElement>('.rs'));
+  return Array.from(document.querySelectorAll<HTMLElement>('article'));
 }
 
 function cardByTitle(title: string): HTMLElement {
-  const found = cards().find((c) => c.querySelector('h3')?.textContent === title);
+  const found = cards().find((c) => c.querySelector('h2')?.textContent === title);
   if (!found) throw new Error(`carte introuvable : ${title}`);
   return found;
 }
@@ -212,6 +245,13 @@ beforeEach(() => {
   mocks.request.mockRejectedValue(new Error('réseau interdit dans les tests'));
   mocks.cachedGet.mockRejectedValue(new Error('réseau interdit dans les tests'));
   mocks.unreadMessages.mockResolvedValue({ count: 0 });
+  mocks.inbox.mockResolvedValue({ items: [] });
+  mocks.getClientMissions.mockResolvedValue([]);
+  mocks.fetchCategories.mockResolvedValue([
+    { id: 'ci-appartements', title: 'Appartements', img: '/images/appartements.webp', alt: 'Appartements', market: 'CI' },
+  ]);
+  mocks.getClientNotifications.mockResolvedValue([]);
+  mocks.markClientNotificationAsRead.mockResolvedValue(undefined);
   mocks.getToken.mockResolvedValue('token-test');
   mocks.signOut.mockResolvedValue(undefined);
   mocks.getMyReservations.mockResolvedValue(RESERVATIONS);
@@ -234,7 +274,7 @@ describe('ClientComptePage — états de chargement', () => {
     renderPage('/ci/compte?view=stays');
 
     expect(screen.getByText('Chargement de vos réservations…')).toBeInTheDocument();
-    expect(document.querySelector('.rs')).toBeNull();
+    expect(document.querySelector('article')).toBeNull();
   });
 
   it("n'interroge rien tant que Clerk n'est pas chargé", () => {
@@ -276,14 +316,17 @@ describe('ClientComptePage — navigation du compte', () => {
   it("affiche l'avatar et le nom du compte Clerk dans le chrome de la page", async () => {
     await renderLoaded();
 
-    expect(mustFind('.avatar')).toHaveTextContent('AK');
-    expect(screen.getByText('Aya Kouassi')).toBeInTheDocument();
+    // L'en-tête porte les initiales dans le bouton du menu du compte, dont
+    // l'étiquette accessible est le nom complet du compte Clerk.
+    const accountBtn = screen.getByRole('button', { name: 'Aya Kouassi' });
+    expect(accountBtn).toHaveTextContent('AK');
+    expect(accountBtn).toHaveTextContent('Aya');
   });
 
   it("affiche l'email du compte sur la vue profil", async () => {
     await renderProfile();
 
-    expect(mustFind('.client-compte__profile-aside-email')).toHaveTextContent('aya@test.com');
+    expect(screen.getByText('aya@test.com')).toBeInTheDocument();
   });
 
   it("retombe sur « Client » et l'initiale C sans compte Clerk", async () => {
@@ -292,7 +335,7 @@ describe('ClientComptePage — navigation du compte', () => {
 
     await renderLoaded();
 
-    expect(mustFind('.avatar')).toHaveTextContent('C');
+    expect(screen.getByRole('button', { name: 'Client' })).toHaveTextContent('C');
     expect(screen.getAllByText('Client').length).toBeGreaterThan(0);
   });
 
@@ -302,24 +345,26 @@ describe('ClientComptePage — navigation du compte', () => {
     fireEvent.click(screen.getByRole('button', { name: /Aya Kouassi/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Déconnexion' }));
 
-    expect(await screen.findByTestId('home')).toBeInTheDocument();
+    // La déconnexion délègue la redirection au SDK Clerk (redirectUrl).
     expect(mocks.signOut).toHaveBeenCalledTimes(1);
+    expect(mocks.signOut).toHaveBeenCalledWith({ redirectUrl: '/ci' });
   });
 
   it("affiche l'accès Messages avec son badge de non lus", async () => {
     mocks.unreadMessages.mockResolvedValue({ count: 4 });
     await renderLoaded();
 
-    const link = screen.getByRole('link', { name: /Messages/ });
+    const link = within(mainNav()).getByRole('link', { name: /Messages/ });
     expect(link).toHaveAttribute('href', '/ci/messages');
-    expect(within(link).getByText('4')).toBeInTheDocument();
+    // La maquette n'affiche plus un compteur mais un point pastille.
+    expect(link.querySelector('.bg-secondary-60')).not.toBeNull();
   });
 
   it("n'affiche pas de pastille Messages quand tout est lu", async () => {
     await renderLoaded();
 
-    const link = screen.getByRole('link', { name: /Messages/ });
-    expect(link.querySelector('.bd')).toBeNull();
+    const link = within(mainNav()).getByRole('link', { name: /Messages/ });
+    expect(link.querySelector('.bg-secondary-60')).toBeNull();
   });
 });
 
@@ -330,15 +375,15 @@ describe('ClientComptePage — vues', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: /Votre prochain séjour/ }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Accueil' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('link', { name: /Mes séjours/ })).not.toHaveAttribute('aria-current');
+    expect(within(mainNav()).getByRole('link', { name: 'Accueil' })).toHaveAttribute('aria-current', 'page');
+    expect(within(mainNav()).getByRole('link', { name: /Mes séjours/ })).not.toHaveAttribute('aria-current');
   });
 
   it('affiche la vue « Mes réservations »', async () => {
     await renderLoaded();
 
     expect(screen.getByRole('heading', { level: 1, name: 'Mes réservations' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Mes séjours/ })).toHaveAttribute('aria-current', 'page');
+    expect(within(mainNav()).getByRole('link', { name: /Mes séjours/ })).toHaveAttribute('aria-current', 'page');
   });
 
   it('liste les séjours dans la vue « Mes réservations »', async () => {
@@ -350,11 +395,12 @@ describe('ClientComptePage — vues', () => {
   it("bascule sur la vue profil et change le titre", async () => {
     await renderLoaded();
 
-    fireEvent.click(screen.getByRole('link', { name: 'Mon profil' }));
+    fireEvent.click(within(mainNav()).getByRole('link', { name: 'Mon profil' }));
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Mes informations' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Mon profil' })).toHaveAttribute('aria-current', 'page');
-    expect(document.querySelector('.rs')).toBeNull();
+    // La vue profil affiche le nom complet en titre (bandeau d'identité).
+    expect(await screen.findByRole('heading', { level: 1, name: 'Aya Kouassi' })).toBeInTheDocument();
+    expect(within(mainNav()).getByRole('link', { name: 'Mon profil' })).toHaveAttribute('aria-current', 'page');
+    expect(document.querySelector('article')).toBeNull();
   });
 });
 
@@ -364,24 +410,35 @@ describe('ClientComptePage — formulaire de recherche du tableau de bord', () =
     await screen.findByRole('heading', { level: 1, name: /Votre prochain séjour/ });
   }
 
+  function heroForm(): HTMLFormElement {
+    return mustFind<HTMLFormElement>('.cdash-maq main form');
+  }
+
   function submitHeroSearch() {
-    const form = mustFind<HTMLFormElement>('.cdash-maq main form');
-    fireEvent.submit(form);
+    fireEvent.submit(heroForm());
+  }
+
+  /** Les deux champs de date n'ont pas d'étiquette accessible exploitable
+   *  (icône dans le label) : on les cible par ordre dans la barre de recherche. */
+  function dateInputs(): HTMLInputElement[] {
+    return Array.from(heroForm().querySelectorAll<HTMLInputElement>('input[type="date"]'));
   }
 
   it('transmet destination, dates et catégorie à la page de recherche', async () => {
     await renderDashboard();
     await screen.findByRole('option', { name: 'Appartements' });
 
-    fireEvent.change(screen.getByLabelText('Où souhaitez-vous séjourner ?'), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Destination' }), {
       target: { value: 'Cocody' },
     });
-    fireEvent.change(screen.getByLabelText('Date d’arrivée'), { target: { value: '2026-11-12' } });
-    fireEvent.change(screen.getByLabelText('Date de départ'), { target: { value: '2026-11-15' } });
-    fireEvent.change(screen.getByLabelText('Catégorie'), { target: { value: 'ci-appartements' } });
+    fireEvent.change(dateInputs()[0], { target: { value: '2026-11-12' } });
+    fireEvent.change(dateInputs()[1], { target: { value: '2026-11-15' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Catégorie' }), {
+      target: { value: 'ci-appartements' },
+    });
 
-    expect(screen.getByText('12 nov. 2026')).toBeInTheDocument();
-    expect(screen.getByText('15 nov. 2026')).toBeInTheDocument();
+    expect(dateInputs()[0]).toHaveValue('2026-11-12');
+    expect(dateInputs()[1]).toHaveValue('2026-11-15');
 
     submitHeroSearch();
 
@@ -393,7 +450,7 @@ describe('ClientComptePage — formulaire de recherche du tableau de bord', () =
   it('refuse une recherche avec une seule date', async () => {
     await renderDashboard();
 
-    fireEvent.change(screen.getByLabelText('Date d’arrivée'), { target: { value: '2026-11-12' } });
+    fireEvent.change(dateInputs()[0], { target: { value: '2026-11-12' } });
     submitHeroSearch();
 
     expect(screen.getByRole('alert')).toHaveTextContent(
@@ -405,8 +462,8 @@ describe('ClientComptePage — formulaire de recherche du tableau de bord', () =
   it('refuse un départ antérieur à l’arrivée', async () => {
     await renderDashboard();
 
-    fireEvent.change(screen.getByLabelText('Date d’arrivée'), { target: { value: '2026-11-12' } });
-    fireEvent.change(screen.getByLabelText('Date de départ'), { target: { value: '2026-11-10' } });
+    fireEvent.change(dateInputs()[0], { target: { value: '2026-11-12' } });
+    fireEvent.change(dateInputs()[1], { target: { value: '2026-11-10' } });
     submitHeroSearch();
 
     expect(screen.getByRole('alert')).toHaveTextContent(
@@ -456,18 +513,21 @@ describe('ClientComptePage — liste des réservations', () => {
     await renderLoaded();
 
     expect(within(cardByTitle('Suite vue mer')).getByRole('button', { name: 'Laisser un avis' })).toBeInTheDocument();
-    expect(screen.getByText('Vous avez 1 séjour(s) confirmé(s) que vous pouvez noter.')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Vous avez 1 séjour\(s\) confirmé\(s\) que vous pouvez noter/),
+    ).toBeInTheDocument();
   });
 
   it("propose de consulter l'avis déjà publié pour un séjour noté", async () => {
     await renderLoaded();
 
     const card = cardByTitle('Chambre vue');
-    expect(within(card).getByRole('button', { name: 'Voir les avis' })).toBeInTheDocument();
+    // Étiquette de la maquette : le séjour noté affiche « Avis envoyé ».
+    expect(within(card).getByRole('button', { name: 'Avis envoyé' })).toBeInTheDocument();
     expect(within(card).queryByRole('button', { name: 'Laisser un avis' })).not.toBeInTheDocument();
     // Le bandeau ne compte que les séjours confirmés NON encore notés :
     // « Chambre vue » est noté, il ne reste que « Suite vue mer » → 1 (et non 2).
-    expect(screen.getByText('Vous avez 1 séjour(s) confirmé(s) que vous pouvez noter.')).toBeInTheDocument();
+    expect(screen.getByText(/Vous avez 1 séjour\(s\) confirmé\(s\)/)).toBeInTheDocument();
     expect(screen.queryByText(/Vous avez 2 séjour\(s\)/)).not.toBeInTheDocument();
   });
 
@@ -566,24 +626,26 @@ describe('ClientComptePage — avis', () => {
 
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveAttribute('aria-modal', 'true');
-    expect(within(dialog).getByRole('heading', { name: 'Suite vue mer' })).toBeInTheDocument();
-    expect(within(dialog).getByRole('radiogroup', { name: "Note de l'appartement : 5 sur 5" })).toBeInTheDocument();
-    expect(within(dialog).getByRole('radiogroup', { name: 'Note du gérant : 5 sur 5' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('heading', { name: 'Évaluer votre séjour' })).toBeInTheDocument();
+    expect(within(dialog).getByText('Suite vue mer')).toBeInTheDocument();
+    expect(within(dialog).getByRole('radiogroup', { name: 'Note du gérant' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('radiogroup', { name: 'Note de la chambre' })).toBeInTheDocument();
   });
 
-  it('change la note de l’appartement avec les étoiles', async () => {
+  it('change la note de la chambre avec les étoiles', async () => {
     await renderLoaded();
     fireEvent.click(within(cardByTitle('Suite vue mer')).getByRole('button', { name: 'Laisser un avis' }));
 
     const dialog = screen.getByRole('dialog');
-    // Les deux groupes d'étoiles portent les mêmes libellés de boutons : on cible
-    // explicitement celui de l'appartement pour éviter l'ambiguïté.
-    const appartement = within(dialog).getByRole('radiogroup', { name: "Note de l'appartement : 5 sur 5" });
-    fireEvent.click(within(appartement).getByRole('button', { name: '3 étoiles' }));
+    // Les deux groupes d'étoiles portent les mêmes libellés : on cible
+    // explicitement celui de la chambre pour éviter l'ambiguïté.
+    const chambre = within(dialog).getByRole('radiogroup', { name: 'Note de la chambre' });
+    fireEvent.click(within(chambre).getByRole('radio', { name: '3 étoiles' }));
 
-    expect(within(dialog).getByRole('radiogroup', { name: "Note de l'appartement : 3 sur 5" })).toBeInTheDocument();
+    expect(within(chambre).getByRole('radio', { name: '3 étoiles' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(dialog).getByText('3 / 5')).toBeInTheDocument();
     // Le groupe du gérant n'est pas touché.
-    expect(within(dialog).getByRole('radiogroup', { name: 'Note du gérant : 5 sur 5' })).toBeInTheDocument();
+    expect(within(dialog).getByText('5 / 5')).toBeInTheDocument();
   });
 
   it('publie l’avis avec les notes et le commentaire saisis', async () => {
@@ -591,20 +653,28 @@ describe('ClientComptePage — avis', () => {
     fireEvent.click(within(cardByTitle('Suite vue mer')).getByRole('button', { name: 'Laisser un avis' }));
 
     const dialog = screen.getByRole('dialog');
-    const appartement = within(dialog).getByRole('radiogroup', { name: "Note de l'appartement : 5 sur 5" });
-    fireEvent.click(within(appartement).getByRole('button', { name: '4 étoiles' }));
-    fireEvent.change(within(dialog).getByPlaceholderText('Racontez votre séjour...'), {
+    const chambre = within(dialog).getByRole('radiogroup', { name: 'Note de la chambre' });
+    fireEvent.click(within(chambre).getByRole('radio', { name: '4 étoiles' }));
+    fireEvent.change(within(dialog).getByPlaceholderText('Partagez votre expérience avec le gérant et sur la chambre...'), {
       target: { value: 'Séjour excellent' },
     });
     fireEvent.submit(dialog.querySelector('form') as HTMLFormElement);
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Merci ! Votre avis a bien été publié.');
     expect(mocks.createReview).toHaveBeenCalledWith({
       reservation_id: 'res1',
       note_appartement: 4,
       note_gerant: 5,
       commentaire: 'Séjour excellent',
     });
+
+    // La modale reste ouverte sur la vue de confirmation (maquette) :
+    // récapitulatif des notes + commentaire, puis « Terminer ».
+    expect(await within(dialog).findByRole('heading', { name: 'Merci pour votre avis' })).toBeInTheDocument();
+    expect(within(dialog).getByText('4 / 5 ★')).toBeInTheDocument();
+    expect(within(dialog).getByText('5 / 5 ★')).toBeInTheDocument();
+    expect(within(dialog).getByText('Séjour excellent')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Terminer' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
@@ -632,7 +702,7 @@ describe('ClientComptePage — avis', () => {
     const dialog = screen.getByRole('dialog');
     fireEvent.submit(dialog.querySelector('form') as HTMLFormElement);
 
-    const pending = await within(dialog).findByRole('button', { name: 'Envoi...' });
+    const pending = await within(dialog).findByRole('button', { name: 'Envoi…' });
     expect(pending).toBeDisabled();
     // « Annuler » existe aussi sur les cartes de réservation : on vise celui du formulaire.
     expect(within(dialog).getByRole('button', { name: 'Annuler' })).toBeDisabled();
@@ -641,14 +711,14 @@ describe('ClientComptePage — avis', () => {
       resolveCreate({ id: 'rv1' });
     });
 
-    expect(await screen.findByRole('status')).toBeInTheDocument();
+    expect(await within(dialog).findByRole('heading', { name: 'Merci pour votre avis' })).toBeInTheDocument();
   });
 
   it('ferme le formulaire sans publier', async () => {
     await renderLoaded();
     fireEvent.click(within(cardByTitle('Suite vue mer')).getByRole('button', { name: 'Laisser un avis' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Fermer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fermer la fenêtre' }));
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mocks.createReview).not.toHaveBeenCalled();
@@ -656,6 +726,12 @@ describe('ClientComptePage — avis', () => {
 });
 
 describe('ClientComptePage — profil', () => {
+  /** La vue profil n'a qu'un seul formulaire (informations personnelles). */
+  function profileForm(): HTMLFormElement {
+    const btn = screen.getByRole('button', { name: 'Enregistrer les modifications' });
+    return btn.closest('form') as HTMLFormElement;
+  }
+
   it('pré-remplit le profil depuis l’API client', async () => {
     await renderProfile();
 
@@ -665,11 +741,14 @@ describe('ClientComptePage — profil', () => {
     expect(screen.getByLabelText('Téléphone')).toHaveValue('+2250707070707');
   });
 
-  it('désactive le champ email géré par le compte', async () => {
+  it('verrouille le champ email géré par le compte', async () => {
     await renderProfile();
 
-    expect(screen.getByLabelText(/^Email/)).toBeDisabled();
-    expect(screen.getByLabelText(/^Email/)).toHaveValue('aya@test.com');
+    // Lecture seule (et non désactivé) : le champ reste visible et focalisable,
+    // mais seul le compte Clerk peut modifier l'adresse.
+    const emailField = screen.getByLabelText('Adresse e-mail');
+    expect(emailField).toHaveAttribute('readonly');
+    expect(emailField).toHaveValue('aya@test.com');
   });
 
   it('retombe sur les informations Clerk si le profil est indisponible', async () => {
@@ -685,9 +764,10 @@ describe('ClientComptePage — profil', () => {
     await renderProfile();
 
     fireEvent.change(screen.getByLabelText('Téléphone'), { target: { value: '+2250505050505' } });
-    fireEvent.submit(mustFind<HTMLFormElement>('.client-compte__profile-form'));
+    fireEvent.submit(profileForm());
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Profil mis à jour avec succès.');
+    // Le bandeau « Enregistré » du bandeau d'identité porte role=status.
+    expect(await screen.findByRole('status')).toHaveTextContent('Enregistré');
     expect(mocks.updateMe).toHaveBeenCalledWith({
       nom: 'Kouassi',
       prenom: 'Aya',
@@ -699,7 +779,7 @@ describe('ClientComptePage — profil', () => {
     mocks.updateMe.mockRejectedValue(new Error('Profil verrouillé'));
     await renderProfile();
 
-    fireEvent.submit(mustFind<HTMLFormElement>('.client-compte__profile-form'));
+    fireEvent.submit(profileForm());
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Profil verrouillé');
   });
@@ -713,9 +793,11 @@ describe('ClientComptePage — profil', () => {
     );
     await renderProfile();
 
-    fireEvent.submit(mustFind<HTMLFormElement>('.client-compte__profile-form'));
+    fireEvent.submit(profileForm());
 
-    expect(await screen.findByRole('button', { name: 'Enregistrement…' })).toBeDisabled();
+    // Le libellé reste « Enregistrer les modifications » : seule l'activation bascule.
+    const pending = await screen.findByRole('button', { name: 'Enregistrer les modifications' });
+    expect(pending).toBeDisabled();
 
     await act(async () => {
       resolveUpdate({});

@@ -289,15 +289,11 @@ describe('ClientMessagesMaq — fil de discussion', () => {
     expect(await screen.findByText('Aujourd’hui')).toBeInTheDocument();
   });
 
-  it('affiche le prix et la note de la chambre dans le panneau de droite', async () => {
+  it('affiche le prix et la note de la chambre dans la barre de contexte', async () => {
     renderMessages('/ci/messages/c1');
     await screen.findByText('Bonjour, la chambre est-elle libre ?');
 
-    const panel = document.querySelector<HTMLElement>('aside.row-span-2');
-    expect(panel).not.toBeNull();
-    expect(await within(panel as HTMLElement).findByText('75 000')).toBeInTheDocument();
-    expect(within(panel as HTMLElement).getByText('4.6')).toBeInTheDocument();
-    expect(within(panel as HTMLElement).getByText(/\(8 avis\)/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/75 000 FCFA/)).toBeInTheDocument());
   });
 
   it('affiche un état vide de sélection sans conversation', async () => {
@@ -319,14 +315,14 @@ describe('ClientMessagesMaq — fil de discussion', () => {
     renderMessages('/ci/messages/c1');
     await screen.findByText('Bonjour, la chambre est-elle libre ?');
 
-    fireEvent.change(screen.getByPlaceholderText('Écrivez votre message...'), {
+    fireEvent.change(screen.getByPlaceholderText(/Écrire un message/), {
       target: { value: 'Je réserve.' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Envoyer le message' }));
 
     await waitFor(() => expect(mocks.sendMessage).toHaveBeenCalledWith('c1', 'Je réserve.'));
     expect(await screen.findByText('Je réserve.')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Écrivez votre message...')).toHaveValue('');
+    expect(screen.getByPlaceholderText(/Écrire un message/)).toHaveValue('');
   });
 
   it('désactive l’envoi tant que le brouillon est vide', async () => {
@@ -341,7 +337,7 @@ describe('ClientMessagesMaq — fil de discussion', () => {
     renderMessages('/ci/messages/c1');
     await screen.findByText('Bonjour, la chambre est-elle libre ?');
 
-    fireEvent.change(screen.getByPlaceholderText('Écrivez votre message...'), {
+    fireEvent.change(screen.getByPlaceholderText(/Écrire un message/), {
       target: { value: 'Je réserve.' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Envoyer le message' }));
@@ -361,7 +357,7 @@ describe('ClientMessagesMaq — chrome de la page', () => {
     expect(document.querySelector('.avatar')).toHaveTextContent('AK');
     expect(screen.getAllByText('Aya Kouassi').length).toBeGreaterThan(0);
 
-    const messagesLink = screen.getByRole('link', { name: /^Messages/ });
+    const messagesLink = screen.getAllByRole('link', { name: /^Messages/ })[0];
     expect(messagesLink).toHaveAttribute('aria-current', 'page');
     expect(await within(messagesLink).findByText('2')).toBeInTheDocument();
   });

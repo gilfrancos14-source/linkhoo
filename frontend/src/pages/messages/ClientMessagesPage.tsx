@@ -2,6 +2,7 @@ import { useParams } from 'react-router-dom';
 import { useUser } from '@clerk/clerk-react';
 import { useHomePath } from '../../hooks/useHomePath';
 import { useClientUnread } from '../../hooks/useClientUnread';
+import useClientNotifications from '../client-compte/useClientNotifications';
 import ClientMessagesMaq from './ClientMessagesMaq';
 
 /**
@@ -16,6 +17,8 @@ export default function ClientMessagesPage() {
   const basePath = `${homePath}/messages`;
   const unreadMessages = useClientUnread();
   const { user } = useUser();
+  // Cloche : notifications serveur (course acceptée, paiement…), poll 30 s.
+  const { items: clientNotifs, markRead } = useClientNotifications(30_000);
 
   return (
     <ClientMessagesMaq
@@ -27,6 +30,8 @@ export default function ClientMessagesPage() {
       profileLastName={user?.lastName || ''}
       avatarUrl={user?.imageUrl}
       unreadMessages={unreadMessages}
+      clientNotifs={clientNotifs}
+      onMarkNotifRead={markRead}
     />
   );
 }

@@ -167,6 +167,9 @@ interface ClientMissionRow {
   driver_id: string | null;
   driver_first_name: string | null;
   driver_last_name: string | null;
+  /** Téléphone saisi à la réservation (repli : profil client). */
+  client_phone_number: string | null;
+  profile_phone: string | null;
   brand: string | null;
   model: string | null;
   license_plate: string | null;
@@ -185,6 +188,7 @@ async function loadClientMissionForClerk(
             m.payment_reference, m.market, m.pickup_address, m.destination_address,
             m.approach_distance_m, m.trip_distance_m, m.total_distance_m,
             m.pricing_source, m.fare_breakdown, m.created_at, m.client_id, m.driver_id,
+            m.client_phone_number, c.telephone AS profile_phone,
             d.first_name AS driver_first_name, d.last_name AS driver_last_name,
             v.brand, v.model, v.license_plate
      FROM missions m
@@ -509,13 +513,15 @@ router.post('/create-mission',
           pickup_location, destination_location, price, pickup_time,
           client_phone_number, airport, flight_number, arrival_time, status,
           pickup_lat, pickup_lng, destination_lat, destination_lng, market,
-          approach_distance_m, trip_distance_m, total_distance_m, pricing_source, fare_breakdown
+          approach_distance_m, trip_distance_m, total_distance_m, pricing_source, fare_breakdown,
+          reservation_id, vehicle_id
         ) VALUES (
           $1, $2, $3, $4,
           $5, $6, $7, $8,
           $9, $10, $11, $12, 'pending',
           $13, $14, $15, $16, $17,
-          $18, $19, $20, $21, $22::jsonb
+          $18, $19, $20, $21, $22::jsonb,
+          $23, $24
         ) RETURNING id`,
         [
           clientId,
@@ -540,6 +546,8 @@ router.post('/create-mission',
           fare.totalDistanceMeters,
           fare.pricingSource,
           JSON.stringify(fare),
+          reservationId || null,
+          vehicle.id,
         ]
       );
       
@@ -584,23 +592,31 @@ router.post('/create-mission',
 router.get('/client-missions',
   [
     query('clientId').notEmpty().withMessage('Client ID is required'),
+    query('reservationId').optional({ nullable: true }).isString(),
     validateRequest
   ],
   async (req: Request, res: Response) => {
     try {
       const clientId = req.query.clientId as string;
-      
+      const reservationId =
+        typeof req.query.reservationId === 'string' && req.query.reservationId.trim()
+          ? req.query.reservationId.trim()
+          : null;
+
       const result = await pool.query(
         `SELECT m.id, m.status, m.pickup_address, m.destination_address, m.price, 
                m.is_paid, m.price_finalized_at, m.created_at, m.completed_at,
+               m.pickup_time, m.reservation_id, m.client_phone_number,
+               COALESCE(m.vehicle_id, (SELECT v2.id FROM vehicles v2 WHERE v2.driver_id = m.driver_id LIMIT 1)) as vehicle_id,
                d.first_name as driver_first_name, d.last_name as driver_last_name,
                v.brand, v.model, v.license_plate
         FROM missions m
         JOIN drivers d ON m.driver_id = d.id
         JOIN vehicles v ON m.driver_id = v.driver_id
         WHERE m.client_id = $1
+          AND ($2::text IS NULL OR m.reservation_id = $2::text)
         ORDER BY m.created_at DESC`,
-        [clientId]
+        [clientId, reservationId]
       );
       
       res.json({
@@ -646,6 +662,8 @@ router.get('/missions/:missionId/summary', requireClerkAuth, async (req: Request
       canPay: priceFinalized && !mission.is_paid && mission.status !== 'cancelled',
       pickupAddress: mission.pickup_address,
       destinationAddress: mission.destination_address,
+      // Téléphone saisi à la réservation (repli sur le profil client).
+      clientPhoneNumber: mission.client_phone_number || mission.profile_phone || null,
       approachDistanceMeters: mission.approach_distance_m,
       tripDistanceMeters: mission.trip_distance_m,
       totalDistanceMeters: mission.total_distance_m,

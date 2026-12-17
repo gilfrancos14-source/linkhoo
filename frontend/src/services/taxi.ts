@@ -116,6 +116,8 @@ export interface TaxiMissionSummary {
   canPay: boolean;
   pickupAddress: string;
   destinationAddress: string;
+  /** Téléphone du client saisi à la réservation (repli : profil client). */
+  clientPhoneNumber?: string | null;
   approachDistanceMeters: number | null;
   tripDistanceMeters: number | null;
   totalDistanceMeters: number | null;
@@ -225,6 +227,41 @@ export async function getTaxiMissionSummary(missionId: string): Promise<TaxiMiss
   return request<TaxiMissionSummary>(
     `/taxi-bookings/missions/${encodeURIComponent(missionId)}/summary`,
   );
+}
+
+/** Course liée à une réservation de séjour (bandeau "Taxi réservé"). */
+export interface ClientMissionRow {
+  id: string;
+  status: TaxiMissionStatus;
+  pickup_address: string;
+  destination_address: string;
+  price: string | number;
+  is_paid: boolean;
+  price_finalized_at: string | null;
+  created_at: string;
+  completed_at: string | null;
+  pickup_time: string | null;
+  reservation_id: string | null;
+  vehicle_id: string | null;
+  client_phone_number: string | null;
+  driver_first_name: string | null;
+  driver_last_name: string | null;
+  brand: string | null;
+  model: string | null;
+  license_plate: string | null;
+}
+
+/** Missions d'un client, filtrables par réservation de séjour. */
+export async function getClientMissions(
+  clientId: string,
+  reservationId?: string | null,
+): Promise<ClientMissionRow[]> {
+  const qs = new URLSearchParams({ clientId });
+  if (reservationId) qs.set('reservationId', reservationId);
+  const res = await request<{ missions?: ClientMissionRow[] }>(
+    `/taxi-bookings/client-missions?${qs.toString()}`,
+  );
+  return res.missions ?? [];
 }
 
 /**

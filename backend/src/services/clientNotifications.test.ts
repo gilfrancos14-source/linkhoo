@@ -26,7 +26,7 @@ vi.mock('./mailer', () => ({
   sendClientNotificationEmail: mocks.sendEmail,
 }));
 
-import { notifyClient, notifyClientNewMessage } from './clientNotifications';
+import { notifyClient, notifyClientNewMessage, notifyClientTaxiAccepted } from './clientNotifications';
 
 describe('notifications client', () => {
   beforeEach(() => {
@@ -93,5 +93,39 @@ describe('notifications client', () => {
       expect.anything(),
     );
     expect(mocks.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('notifie l’acceptation d’une course avec un identifiant déterministe', async () => {
+    const created = await notifyClientTaxiAccepted({
+      missionId: 'mission-42',
+      clientEmail: 'client@exemple.ci',
+      price: 47374,
+      market: 'BJ',
+      roomId: 'room-7',
+      roomTitle: 'Villa Fidjrossè',
+    });
+
+    expect(created).toBe(true);
+    expect(mocks.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'taxi-accepted-mission-42',
+        type: 'taxi_accepted',
+        client_email: 'client@exemple.ci',
+        room_id: 'room-7',
+        room_title: 'Villa Fidjrossè',
+        message: expect.stringContaining(`${(47374).toLocaleString('fr-FR')} FCFA`),
+      }),
+      { onConflict: 'id', ignoreDuplicates: true },
+    );
+    expect(mocks.publish).toHaveBeenCalledWith('client');
+    // Pas d'e-mail : on ne spamme pas le client pour une acceptation.
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('ignore l’acceptation sans e-mail client', async () => {
+    expect(
+      await notifyClientTaxiAccepted({ missionId: 'mission-43', clientEmail: null, price: 1000 }),
+    ).toBe(false);
+    expect(mocks.upsert).not.toHaveBeenCalled();
   });
 });

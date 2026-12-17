@@ -28,7 +28,8 @@ export type ClientNotificationType =
   | 'payment_succeeded'
   | 'payment_failed'
   | 'payment_refunded'
-  | 'new_message';
+  | 'new_message'
+  | 'taxi_accepted';
 
 const EMAIL_SUBJECTS: Partial<Record<ClientNotificationType, string>> = {
   reservation_confirmed: 'Votre réservation est confirmée',
@@ -255,5 +256,31 @@ export function notifyClientNewMessage(input: {
     type: 'new_message',
     roomId: input.roomId,
     message: `Nouveau message de votre hôte : « ${excerpt}${input.body.length > 160 ? '…' : ''} »`,
+  });
+}
+
+/**
+ * Un chauffeur a accepté la course : le prix devient définitif et le client
+ * doit régler la course. Identifiant déterministe → rejouer l'acceptation ne
+ * duplique pas la notification.
+ */
+export function notifyClientTaxiAccepted(input: {
+  readonly missionId: string;
+  readonly clientEmail: string | null | undefined;
+  readonly price: number;
+  readonly market?: string | null;
+  readonly roomId?: string | null;
+  readonly roomTitle?: string | null;
+}): Promise<boolean> {
+  const market = String(input.market ?? 'CI').toLowerCase();
+  const price = Math.round(Number(input.price) || 0).toLocaleString('fr-FR');
+  return notifyClient({
+    id: `taxi-accepted-${input.missionId}`,
+    clientEmail: input.clientEmail,
+    type: 'taxi_accepted',
+    roomId: input.roomId,
+    roomTitle: input.roomTitle,
+    message: `Votre chauffeur a accepté votre course taxi : prix définitif ${price} FCFA. Réglez la course depuis votre espace client.`,
+    actionPath: `/${market}/compte?view=stays`,
   });
 }

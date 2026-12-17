@@ -63,7 +63,8 @@ export interface ClientNotification {
     | 'payment_succeeded'
     | 'payment_failed'
     | 'payment_refunded'
-    | 'new_message';
+    | 'new_message'
+    | 'taxi_accepted';
   roomTitle: string;
   roomId: string;
   clientEmail: string;

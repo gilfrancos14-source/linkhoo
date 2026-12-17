@@ -18,6 +18,8 @@ import ClientDashboardMaq from './client-compte/ClientDashboardMaq';
 import ClientReservationsMaq from './client-compte/ClientReservationsMaq';
 import ClientFavoritesPage from './client-compte/ClientFavoritesPage';
 import ProfilePanel, { type ProfileFormState } from './client-compte/ProfilePanel';
+import useClientNotifications from './client-compte/useClientNotifications';
+import ClientTaxiNotificationToast from './client-compte/ClientTaxiNotificationToast';
 
 export default function ClientComptePage() {
     const homePath = useHomePath();
@@ -42,6 +44,9 @@ export default function ClientComptePage() {
     const [reviewSubmitting, setReviewSubmitting] = useState(false);
     const [reviewError, setReviewError] = useState('');
     const [reviewSuccess, setReviewSuccess] = useState('');
+    // Vrai après un envoi réussi : la modale reste ouverte sur la vue
+    // « Merci pour votre avis » jusqu'au clic sur « Terminer ».
+    const [reviewSubmitted, setReviewSubmitted] = useState(false);
     const { rooms: favorites, loading: favoritesLoading } = useFavorites();
 
     const [profileSaving, setProfileSaving] = useState(false);
@@ -192,6 +197,7 @@ export default function ClientComptePage() {
   const openReviewForm = (reservation: ClientMineReservationData) => {
     setReviewError('');
     setReviewSuccess('');
+    setReviewSubmitted(false);
     setReviewForm({
       reservationId: reservation.id || '',
       roomTitle: reservation.room_title || '',
@@ -213,8 +219,7 @@ export default function ClientComptePage() {
         note_gerant: reviewForm.noteGerant,
         commentaire: reviewForm.commentaire,
       });
-      setReviewForm(null);
-      setReviewSuccess('Merci ! Votre avis a bien été publié.');
+      setReviewSubmitted(true);
       await loadData();
     } catch (err) {
       setReviewError(err instanceof Error ? err.message : 'Impossible de publier l\'avis.');
@@ -246,10 +251,16 @@ export default function ClientComptePage() {
     setProfileForm((prev) => ({ ...prev, ...patch }));
   };
 
+  // Cloche + toast « course acceptée » : une seule sonde partagée par toutes
+  // les vues du compte (15 s), sous le limiteur serveur.
+  const { items: clientNotifs, markRead } = useClientNotifications(15_000);
+  const taxiToast = <ClientTaxiNotificationToast notifs={clientNotifs} />;
+
   // La vue d'ensemble reprend intégralement la maquette du tableau de bord
   // (sidebar, topbar et colonnes incluses) : elle porte donc son propre chrome.
   if (view === 'overview') {
     return (
+      <>
       <ClientDashboardMaq
         displayName={firstName || profileForm.prenom || 'Client'}
         email={email}
@@ -264,7 +275,11 @@ export default function ClientComptePage() {
         loading={loading}
         error={error || ''}
         homePath={homePath}
+        clientNotifs={clientNotifs}
+        onMarkNotifRead={markRead}
       />
+      {taxiToast}
+      </>
     );
   }
 
@@ -272,6 +287,7 @@ export default function ClientComptePage() {
   // habici-mes-reservations.html avec son propre chrome et ses filtres.
   if (view === 'stays') {
     return (
+      <>
       <ClientReservationsMaq
         displayName={firstName || profileForm.prenom || 'Client'}
         profileFirstName={profileForm.prenom || ''}
@@ -287,6 +303,7 @@ export default function ClientComptePage() {
         reviewable={Array.isArray(reviewable) ? reviewable : []}
         reviewedIds={reviewedReservationIds}
         reviewSuccess={reviewSuccess || ''}
+        reviewSubmitted={reviewSubmitted}
         cancelNotice={cancelNotice || ''}
         reviewForm={reviewForm}
         reviewError={reviewError || ''}
@@ -296,10 +313,14 @@ export default function ClientComptePage() {
         onCancel={handleCancel}
         onOpenReviewForm={openReviewForm}
         onChangeReview={handleChangeReview}
-        onCloseReview={() => setReviewForm(null)}
+        onCloseReview={() => { setReviewForm(null); setReviewSubmitted(false); }}
         onSubmitReview={handleReviewSubmit}
         onPay={handlePay}
+        clientNotifs={clientNotifs}
+        onMarkNotifRead={markRead}
       />
+      {taxiToast}
+      </>
     );
   }
 
@@ -322,7 +343,10 @@ export default function ClientComptePage() {
           loading={favoritesLoading}
           error={error || ''}
           homePath={homePath}
+          clientNotifs={clientNotifs}
+          onMarkNotifRead={markRead}
         />
+        {taxiToast}
       </motion.div>
     );
   }
@@ -338,27 +362,24 @@ export default function ClientComptePage() {
       initial="hidden"
       animate="visible"
     >
-      <ClientAccountLayout>
-        <motion.div 
-          className="admin-content"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.1 }}
-        >
-          <ProfilePanel
-            profileForm={profileForm}
-            email={email}
-            marketLabel={marketLabel}
-            memberSince={memberSince}
-            avatarUrl={user?.imageUrl || undefined}
-            saving={profileSaving}
-            error={profileError}
-            success={profileSuccess}
-            onChange={handleProfileChange}
-            onSubmit={handleProfileSubmit}
-          />
-        </motion.div>
-      </ClientAccountLayout>
+      <ProfilePanel
+        profileForm={profileForm}
+        email={email}
+        marketLabel={marketLabel}
+        memberSince={memberSince}
+        avatarUrl={user?.imageUrl || undefined}
+        saving={profileSaving}
+        error={profileError}
+        success={profileSuccess}
+        unreadMessages={unreadMessages}
+        stayCount={reservations.filter((r) => r.statut !== 'annulee').length}
+        favoriteCount={Array.isArray(favorites) ? favorites.length : 0}
+        onChange={handleProfileChange}
+        onSubmit={handleProfileSubmit}
+        clientNotifs={clientNotifs}
+        onMarkNotifRead={markRead}
+      />
+      {taxiToast}
     </motion.div>
   );
 }

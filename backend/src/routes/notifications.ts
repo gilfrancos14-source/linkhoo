@@ -12,7 +12,9 @@ import { hideClientPhone } from '../utils/clientIdentity';
 import { CLIENT_NOTIFICATION_COLUMNS, NOTIFICATION_COLUMNS } from '../utils/selects';
 
 const router = Router();
-const notificationsLimiter = createClientLimiter({ prefix: 'notifications' });
+// Cloche + bannière + toast : ces endpoints sont pollés en continu
+// (bannière 30 s, cloche 15–30 s), d'où un quota large.
+const notificationsLimiter = createClientLimiter({ prefix: 'notifications', limit: 300 });
 
 type NotificationRow = Record<string, any> & { id: string; date: string | null };
 

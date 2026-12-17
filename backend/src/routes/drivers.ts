@@ -20,6 +20,7 @@ import {
   type TaxiFareQuote,
 } from '../services/taxiPricing';
 import { createTaxiMissionPayment } from '../services/taxiPayment';
+import { notifyClientTaxiAccepted } from '../services/clientNotifications';
 import type { MarketCode } from '../config/markets';
 
 const router = Router();
@@ -556,7 +557,7 @@ router.get('/missions', requireDriverAuth, async (req: Request, res: Response) =
              m.is_paid, m.price_finalized_at, m.created_at, m.completed_at, m.actions,
              m.pickup_lat, m.pickup_lng, m.destination_lat, m.destination_lng,
              c.prenom as client_first_name, c.nom as client_last_name,
-             c.telephone as client_phone_number
+             COALESCE(NULLIF(m.client_phone_number, ''), c.telephone) as client_phone_number
       FROM missions m
       JOIN clients c ON m.client_id = c.id
       WHERE m.driver_id = $1
@@ -616,7 +617,7 @@ router.patch('/missions/:missionId/accept', requireDriverAuth,
     // Mission assignée à ce chauffeur (pending ou déjà acceptée).
     const missionResult = await pool.query(
       `SELECT id, client_id, status, price, price_finalized_at, market,
-              pickup_address, destination_address,
+              pickup_address, destination_address, reservation_id,
               pickup_lat, pickup_lng, destination_lat, destination_lng,
               trip_distance_m, pricing_source
        FROM missions
@@ -806,7 +807,7 @@ router.patch('/missions/:missionId/accept', requireDriverAuth,
     
     // Send notification to client (final price, then payment)
     const clientResult = await pool.query(
-      'SELECT id, device_token FROM clients WHERE id = (SELECT client_id FROM missions WHERE id = $1)',
+      'SELECT id, device_token, email FROM clients WHERE id = (SELECT client_id FROM missions WHERE id = $1)',
       [missionId]
     );
     
@@ -816,6 +817,30 @@ router.patch('/missions/:missionId/accept', requireDriverAuth,
         'Course acceptée',
         `Votre chauffeur a accepté la course. Prix définitif : ${finalPrice} XOF. Ouvrez l'application pour payer.`
       );
+    }
+
+    // Cloche + bannière de l'espace client : la notification persiste même si
+    // le client n'est pas connecté au moment de l'acceptation.
+    if (clientResult.rows.length > 0) {
+      let roomId: string | null = null;
+      let roomTitle: string | null = null;
+      const reservationId = missionResult.rows[0].reservation_id as string | null;
+      if (reservationId) {
+        const resa = await pool.query(
+          'SELECT room_id, room_title FROM reservations WHERE id = $1',
+          [reservationId],
+        );
+        roomId = resa.rows[0]?.room_id ?? null;
+        roomTitle = resa.rows[0]?.room_title ?? null;
+      }
+      void notifyClientTaxiAccepted({
+        missionId,
+        clientEmail: clientResult.rows[0].email,
+        price: finalPrice,
+        market: missionMarket,
+        roomId,
+        roomTitle,
+      });
     }
     
     // Cycle de vie temps réel : abonnement tracking + événement mission_accepted

@@ -1,46 +1,20 @@
 import { useMemo, useState } from 'react';
 import type { ClientMineReservationData } from '../../lib/api';
-
-// Icône inline (lucide) fidèle à la maquette.
-function Ic({ d, className = '' }: { d: string; className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={d} />
-    </svg>
-  );
-}
+import { formatPrice } from '../../lib/roomDisplay';
 
 const DAY = 86_400_000;
+const ROOM_IMG = 'https://lh3.googleusercontent.com/aida/ALJJyrApVp3dIx09p4eekp02lhwFOSB1gkwuB4_-WdEmi3MWPc4XHylC04FgWyP63QmwO7Y6NzMumvoVUwEJHCMgy7wP9eV7nIYY6j6vyOQEXuIJ1ZwIxzvT2Ad89LHxe09ksIKx3cVjdZWRKvffHl5_vBCpKjZidZr3b5tozVm5mu-J_HBPo6Vf4HIEmKxVtmoIR6K2V0RIIJFHqgcbn9TQ0i89g2aAYWOxs8zjtTiijWQHNmmqdbgl3Zpi';
 
 function pad(value: number): string {
   return String(value).padStart(2, '0');
 }
-
 function isoOf(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
-
 function utcToIso(ts: number): string {
-  const date = new Date(ts);
-  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
+  const d = new Date(ts);
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 }
-
-const STATUT_COLORS: Record<string, string> = {
-  confirmee: 'bg-emerald-100 text-emerald-700 border-emerald-200',
-  en_cours: 'bg-orange-100 text-orange-700 border-orange-200',
-  terminee: 'bg-slate-100 text-slate-600 border-slate-200',
-  en_attente: 'bg-amber-100 text-amber-700 border-amber-200',
-  annulee: 'bg-red-100 text-red-600 border-red-200',
-};
-
-const STATUT_LABELS: Record<string, string> = {
-  confirmee: 'Confirmée',
-  en_cours: 'En cours',
-  terminee: 'Terminée',
-  en_attente: 'En attente',
-  annulee: 'Annulée',
-};
-
 function statutOf(r: ClientMineReservationData): string {
   const s = (r.statut || '').toLowerCase();
   if (s.includes('annul')) return 'annulee';
@@ -49,23 +23,28 @@ function statutOf(r: ClientMineReservationData): string {
   if (s.includes('termin') || s.includes('done') || s.includes('complete')) return 'terminee';
   return 'en_attente';
 }
+function totalOf(r: ClientMineReservationData): number | null {
+  if (!r.montant) return null;
+  const a = new Date(r.date_debut);
+  const b = new Date(r.date_fin);
+  const nights = Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())
+    ? 1
+    : Math.max(1, Math.round((b.getTime() - a.getTime()) / DAY));
+  return r.montant * nights;
+}
 
 interface Props {
   reservations: ClientMineReservationData[];
   todayIso: string;
+  onDetail?: (reservation: ClientMineReservationData) => void;
+  onPay?: (reservation: ClientMineReservationData) => void;
 }
 
-
-export default function ClientReservationsCalendar({
-  reservations,
-  todayIso,
-}: Props) {
+export default function ClientReservationsCalendar({ reservations, todayIso, onDetail, onPay }: Props) {
   const today = new Date();
-  const todayIsoLocal = isoOf(today);
-  const effectiveTodayIso = todayIso || todayIsoLocal;
-
+  const effectiveTodayIso = todayIso || isoOf(today);
   const [viewDate, setViewDate] = useState(() => new Date(Date.UTC(today.getFullYear(), today.getMonth(), 1)));
-  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const year = viewDate.getUTCFullYear();
   const month = viewDate.getUTCMonth();
@@ -75,120 +54,95 @@ export default function ClientReservationsCalendar({
   const monthEndIso = utcToIso(monthNextTs - DAY);
   const monthLabel = new Date(monthStartTs)
     .toLocaleDateString('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-    .replace(/^./, (letter) => letter.toUpperCase());
+    .replace(/^./, (c) => c.toUpperCase());
 
   const firstWeekday = (new Date(monthStartTs).getUTCDay() + 6) % 7;
   const gridStartTs = monthStartTs - firstWeekday * DAY;
 
-  const weeks = useMemo(() => {
-    return Array.from({ length: 6 }, (_, weekIndex) => {
-      const startTs = gridStartTs + weekIndex * 7 * DAY;
-      const startIso = utcToIso(startTs);
-      const endIso = utcToIso(startTs + 6 * DAY);
-      const days = Array.from({ length: 7 }, (_, dayIndex) => {
-        const ts = startTs + dayIndex * DAY;
-        const date = new Date(ts);
-        const iso = utcToIso(ts);
-        const dayNumber = date.getUTCDate();
-        const inMonth = iso >= monthStartIso && iso <= monthEndIso;
-        const isToday = iso === effectiveTodayIso;
-        const dayReservations = reservations.filter(
-          (r) => {
-            const s = r.date_debut;
-            const e = r.date_fin;
-            return s && e && s <= iso && iso < e && statutOf(r) !== 'annulee';
-          }
-        );
-        return { iso, dayNumber, inMonth, isToday, reservations: dayReservations };
-      });
-      return { startIso, endIso, days };
+  const weeks = useMemo(() => Array.from({ length: 6 }, (_, wi) => {
+    const startTs = gridStartTs + wi * 7 * DAY;
+    return Array.from({ length: 7 }, (_, di) => {
+      const ts = startTs + di * DAY;
+      const iso = utcToIso(ts);
+      const inMonth = iso >= monthStartIso && iso <= monthEndIso;
+      const dayReservations = reservations.filter((r) => r.date_debut && r.date_fin && r.date_debut <= iso && iso < r.date_fin && statutOf(r) !== 'annulee');
+      return { key: `${wi}-${di}`, iso, dayNumber: new Date(ts).getUTCDate(), inMonth, isToday: iso === effectiveTodayIso, reservations: dayReservations };
     });
-  }, [gridStartTs, monthStartIso, monthEndIso, effectiveTodayIso, reservations]);
+  }), [gridStartTs, monthStartIso, monthEndIso, effectiveTodayIso, reservations]);
 
-  function changeMonth(offset: number) {
-    setViewDate(new Date(Date.UTC(year, month + offset, 1)));
-  }
+  const monthStays = reservations.filter((r) => r.date_debut >= monthStartIso && r.date_debut <= monthEndIso && statutOf(r) !== 'annulee');
+  const selected = monthStays.find((r) => r.id === selectedId) ?? monthStays[0] ?? null;
+
+  const changeMonth = (offset: number) => setViewDate(new Date(Date.UTC(year, month + offset, 1)));
 
   return (
-    <div className="rounded-2xl border border-slate-100 bg-white p-4 sm:p-6 shadow-sm">
-      {/* Navigation */}
-      <div className="flex items-center justify-between mb-4">
-        <button
-          type="button"
-          onClick={() => changeMonth(-1)}
-          className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
-          aria-label="Mois précédent"
-        >
-          <Ic d="m15 18-6-6 6-6" className="w-4 h-4" />
-        </button>
-        <h3 className="text-lg font-bold text-slate-900">{monthLabel}</h3>
-        <button
-          type="button"
-          onClick={() => changeMonth(1)}
-          className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
-          aria-label="Mois suivant"
-        >
-          <Ic d="m9 18 6-6-6-6" className="w-4 h-4" />
-        </button>
-      </div>
-
-      {/* Légende */}
-      <div className="flex flex-wrap gap-3 mb-4 text-xs">
-        {Object.entries(STATUT_LABELS).map(([key, label]) => (
-          <span key={key} className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 ${STATUT_COLORS[key]}`}>
-            <span className="h-2 w-2 rounded-full bg-current opacity-60" />
-            {label}
-          </span>
-        ))}
-      </div>
-
-      {/* En-tête des jours */}
-      <div className="grid grid-cols-7 gap-1 mb-1">
-        {['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map((day) => (
-          <div key={day} className="text-center text-xs font-semibold text-slate-500 py-2">
-            {day}
+    <section aria-label="Calendrier des réservations" className="rounded-lg bg-light-surface-container-lowest shadow-sm p-gutter-md sm:p-gutter-lg flex flex-col gap-gutter-md">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <h2 className="font-headline text-title-lg text-light-on-surface">{monthLabel}</h2>
+          <span className="px-2.5 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-md tabular-nums">{monthStays.length} séjour{monthStays.length > 1 ? 's' : ''}</span>
+        </div>
+        <div className="flex items-center gap-3">
+          <div className="inline-flex items-center gap-1.5 text-body-sm text-light-on-surface-variant">
+            <span className="w-2.5 h-2.5 rounded-full bg-light-secondary" />
+            <span>Séjour confirmé</span>
           </div>
+          <div className="inline-flex items-center gap-1">
+            <button type="button" aria-label="Mois précédent" onClick={() => changeMonth(-1)} className="w-8 h-8 rounded-full border border-light-surface-variant flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low">
+              <span className="material-symbols-outlined text-title-sm" aria-hidden="true">chevron_left</span>
+            </button>
+            <button type="button" aria-label="Mois suivant" onClick={() => changeMonth(1)} className="w-8 h-8 rounded-full border border-light-surface-variant flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low">
+              <span className="material-symbols-outlined text-title-sm" aria-hidden="true">chevron_right</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-7 gap-1 sm:gap-1.5 text-center">
+        {['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map((d) => (
+          <div key={d} className="py-2 font-label text-label-md text-light-on-surface-variant">{d}</div>
         ))}
-      </div>
-
-      {/* Grille du calendrier */}
-      <div className="grid grid-cols-7 gap-1">
-        {weeks.map((week, wi) =>
-          week.days.map((day, di) => (
-            <div
-              key={`${wi}-${di}`}
-              onClick={() => day.inMonth && setSelectedDay(day.iso)}
-              className={`relative min-h-[70px] overflow-hidden rounded-lg border cursor-pointer ${
-                day.inMonth ? 'bg-white border-slate-100' : 'bg-slate-50 border-transparent text-slate-300'
-              } ${day.isToday ? 'ring-2 ring-[#FF6A13]' : ''} ${selectedDay === day.iso ? 'ring-2 ring-blue-500' : ''}`}
-            >
-              {/* Image de fond si une réservation occupe ce jour */}
-              {day.reservations.length > 0 && day.reservations[0].room?.img && (
-                <img
-                  src={day.reservations[0].room.img}
-                  alt={day.reservations[0].room.alt || day.reservations[0].room_title}
-                  className="absolute inset-0 h-full w-full object-cover"
-                  loading="lazy"
-                />
-              )}
-              {/* Overlay gradient pour lisibilité */}
-              {day.reservations.length > 0 && day.reservations[0].room?.img && (
-                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
-              )}
-              {/* Numéro du jour */}
-              <div className={`relative z-10 p-1.5 text-xs font-medium ${
-                day.reservations.length > 0 && day.reservations[0].room?.img
-                  ? 'text-white drop-shadow'
-                  : day.isToday ? 'text-[#FF6A13]' : 'text-slate-700'
-              }`}>
-                {day.dayNumber}
-              </div>
-
+        {weeks.flat().map((day) => {
+          const r = day.reservations[0];
+          if (r) {
+            const isFirst = day.iso === r.date_debut;
+            const isLast = day.iso === r.date_fin;
+            return (
+              <button key={day.key} type="button" onClick={() => setSelectedId(r.id)} className={`h-14 sm:h-20 p-1.5 ${isFirst ? 'rounded-l-md' : ''} ${isLast ? 'rounded-r-md' : ''} ${isLast ? 'bg-light-primary-container text-light-on-primary' : 'bg-light-secondary text-light-on-secondary'} text-left flex flex-col justify-between hover:opacity-95 transition-opacity`}>
+                <span className="font-label text-label-md tabular-nums">{day.dayNumber}</span>
+                <span className="hidden sm:block font-label text-label-md truncate">{isFirst ? 'Arrivée' : isLast ? 'Départ' : r.room_title.split(' - ')[0]}</span>
+                <span className="sm:hidden w-2 h-2 rounded-full bg-light-on-secondary" />
+              </button>
+            );
+          }
+          return (
+            <div key={day.key} className={`h-14 sm:h-20 p-1.5 rounded-md ${day.inMonth ? 'bg-light-surface text-light-on-surface' : 'bg-light-surface text-light-on-surface-variant/50'} text-left text-body-sm tabular-nums ${day.isToday ? 'border border-light-primary-container text-light-primary-container font-semibold flex flex-col justify-between' : ''}`}>
+              <span>{day.dayNumber}</span>
+              {day.isToday && <span className="hidden sm:inline font-label text-label-md text-light-primary-container">Auj.</span>}
             </div>
-          ))
-        )}
+          );
+        })}
       </div>
 
-    </div>
+      {selected && (
+        <div className="rounded-md bg-light-surface-container-low border border-light-surface-variant p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <img src={selected.room?.img || ROOM_IMG} alt={selected.room?.alt || selected.room_title} className="w-14 h-14 rounded-md object-cover shrink-0" />
+            <div className="flex flex-col gap-0.5">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="font-headline text-title-sm text-light-on-surface">{selected.room_title}</h3>
+                <span className="px-2 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-md">{statutOf(selected) === 'confirmee' ? 'Confirmée' : 'En cours'}</span>
+              </div>
+              <p className="text-body-sm text-light-on-surface-variant tabular-nums">{selected.date_debut} – {selected.date_fin}</p>
+              <p className="font-headline text-title-sm text-light-primary-container tabular-nums">{totalOf(selected) != null ? `${formatPrice(totalOf(selected)!)} FCFA total` : 'Prix communiqué par le gérant'}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button type="button" onClick={() => onDetail?.(selected)} className="px-4 py-2 rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-primary-container font-label text-label-md hover:bg-light-surface-container-low">Voir le détail</button>
+            <button type="button" onClick={() => onPay?.(selected)} className="px-4 py-2 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-md hover:opacity-95">Payer maintenant</button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
