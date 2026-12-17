@@ -18,6 +18,9 @@ deploy/backup/*
 !deploy/backup/backup.sh
 !deploy/backup/restore.sh
 
+# Données OSRM (extraits OpenStreetMap + index générés, plusieurs Go)
+deploy/osrm/data/
+
 # Originaux des images avant compression (npm run optimize:images)
 frontend/.image-originals/
 

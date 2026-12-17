@@ -213,6 +213,11 @@ export default function ClientComptePage() {
     setReviewSubmitting(true);
     setReviewError('');
     try {
+      setAuthTokenGetter(() => getToken());
+      const token = await getToken();
+      if (!token) {
+        throw new Error("Session expirée. Veuillez vous reconnecter.");
+      }
       await apiReviews.create({
         reservation_id: reviewForm.reservationId,
         note_appartement: reviewForm.noteAppartement,

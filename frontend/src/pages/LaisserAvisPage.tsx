@@ -328,6 +328,11 @@ export default function LaisserAvisPage() {
 
     setSending(true);
     try {
+      setAuthTokenGetter(() => getToken());
+      const token = await getToken();
+      if (!token) {
+        throw new Error("Session expirée. Veuillez vous reconnecter.");
+      }
       const ratedScores = Object.fromEntries(
         REVIEW_CRITERIA.map(({ key }) => [key, scores[key] || null]),
       ) as Partial<ReviewScores>;

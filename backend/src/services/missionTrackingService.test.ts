@@ -40,6 +40,8 @@ describe('OsrmRoutingProvider', () => {
   });
   afterEach(() => {
     globalThis.fetch = originalFetch;
+    delete process.env.OSRM_BASE_URL_BJ;
+    delete process.env.OSRM_BASE_URL_CI;
   });
 
   it('parses OSRM route response', async () => {
@@ -81,6 +83,40 @@ describe('OsrmRoutingProvider', () => {
     }) as any;
     const provider = new OsrmRoutingProvider({ baseUrl: 'http://osrm.test', timeoutMs: 1000 });
     await expect(provider.route({ lat: 0, lng: 0 }, { lat: 1, lng: 1 })).rejects.toThrow(/NoRoute/);
+  });
+
+  it('utilise l’URL propre au marché quand elle existe', async () => {
+    process.env.OSRM_BASE_URL_BJ = 'http://osrm-bj.test';
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ code: 'Ok', routes: [{ distance: 10, duration: 2, geometry: 'x', legs: [] }] }),
+    });
+    globalThis.fetch = fetchSpy as any;
+
+    const provider = new OsrmRoutingProvider({ market: 'BJ', timeoutMs: 1000 });
+    await provider.route({ lat: 6.36, lng: 2.42 }, { lat: 6.49, lng: 2.6 });
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.stringContaining('http://osrm-bj.test/route/v1/driving/2.42,6.36;2.6,6.49'),
+      expect.anything(),
+    );
+  });
+
+  it('retombe sur OSRM_BASE_URL si le marché n’a pas d’URL dédiée', async () => {
+    process.env.OSRM_BASE_URL_CI = '';
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ code: 'Ok', routes: [{ distance: 10, duration: 2, geometry: 'x', legs: [] }] }),
+    });
+    globalThis.fetch = fetchSpy as any;
+
+    const provider = new OsrmRoutingProvider({ market: 'CI', timeoutMs: 1000 });
+    await provider.route({ lat: 5.35, lng: -4.01 }, { lat: 5.36, lng: -4.02 });
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.stringContaining('http://osrm.test/route/v1/driving/-4.01,5.35;-4.02,5.36'),
+      expect.anything(),
+    );
   });
 });
 
