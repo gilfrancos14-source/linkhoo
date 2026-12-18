@@ -136,7 +136,7 @@ export default function ClientReservationsMaq({
   const [profileOpen, setProfileOpen] = useState(false);
   const notifRef = useRef<HTMLDivElement | null>(null);
   const profileRef = useRef<HTMLDivElement | null>(null);
-  const [_query, setQuery] = useState('');
+  const [_query, _setQuery] = useState(''); void _query; void _setQuery;
   const [tab, setTab] = useState<TabId>('toutes');
   const [periode, setPeriode] = useState('toutes');
   const [ville, setVille] = useState('');
@@ -195,11 +195,6 @@ export default function ClientReservationsMaq({
   const todayIso = new Date().toISOString().slice(0, 10);
 
   const handleSignOut = async () => { clearSessionCaches(); await signOut({ redirectUrl: base }); };
-  const handleSearch = (e: FormEvent) => {
-    e.preventDefault();
-    const q = query.trim();
-    navigate(`${base}/recherche${q ? `?q=${encodeURIComponent(q)}` : ''}`);
-  };
 
   const towns = useMemo(() => {
     const seen = new Set<string>();

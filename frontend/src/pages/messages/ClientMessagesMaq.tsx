@@ -98,7 +98,7 @@ export default function ClientMessagesMaq({
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [_query, setQuery] = useState('');
+  const [_query, _setQuery] = useState(''); void _query; void _setQuery;
   const [tab, setTab] = useState<BoxTab>('tous');
   const [conversationQuery, setConversationQuery] = useState('');
 
@@ -145,11 +145,6 @@ export default function ClientMessagesMaq({
     navigate(homePath);
   };
 
-  const handleSearch = (event: FormEvent) => {
-    event.preventDefault();
-    const trimmed = query.trim();
-    navigate(trimmed ? `${searchPath}?q=${encodeURIComponent(trimmed)}` : searchPath);
-  };
 
   /* ── Liste des conversations (poll 30 s) ── */
   const loadInbox = useCallback(async () => {
@@ -357,7 +352,6 @@ export default function ClientMessagesMaq({
     const roomId = activeConversation?.room?.id;
     if (!roomId) {
       setRoomDetails(null);
-      setRoomRating(null);
       return;
     }
     let cancelled = false;
@@ -372,10 +366,8 @@ export default function ClientMessagesMaq({
     apiReviews
       .listByRoom(roomId)
       .then((response) => {
-        if (!cancelled) setRoomRating({ avg: response.room_avg, count: response.room_count });
       })
       .catch(() => {
-        if (!cancelled) setRoomRating(null);
       });
     return () => {
       cancelled = true;

@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useClerk } from '@clerk/clerk-react';
 import { useMarket } from '../../contexts/MarketContext';
 import type { MarketCode } from '../../config/markets';
-import { fetchCategoriesByMarket, type Category } from '../../data/categories';
+import { fetchCategoriesByMarket } from '../../data/categories';
 import type { FavoriteRoomData, Conversation } from '../../lib/api';
 import { apiMessages } from '../../lib/api';
 import { priceWithCurrency } from '../../lib/roomDisplay';
@@ -58,7 +58,7 @@ export default function ClientFavoritesPage({
 
   useEffect(() => {
     let alive = true;
-    fetchCategoriesByMarket(market).then((d) => { if (alive) setCategories(d); }).catch(() => { if (alive) setCategories([]); });
+    fetchCategoriesByMarket(market).catch(() => undefined);
     apiMessages.inbox().then((p) => { if (alive) setConversations(p.items); }).catch(() => { if (alive) setConversations([]); });
     return () => { alive = false; };
   }, [market]);

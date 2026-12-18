@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@clerk/clerk-react';
@@ -1007,17 +1007,6 @@ function ShieldIcon() {
   );
 }
 
-type ScoreIconName = 'broom' | 'check' | 'key' | 'chat' | 'map' | 'tag';
-
-
-type CalendarMonthProps = {
-  month: Date;
-  locale: string;
-  arrivee: string;
-  depart: string;
-  todayISO: string;
-  onPick: (iso: string) => void;
-};
 
 function CalendarMonth({ month, locale, arrivee, depart, todayISO, onPick }: CalendarMonthProps) {
   const year = month.getFullYear();
