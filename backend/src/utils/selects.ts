@@ -4,7 +4,7 @@
 // automatiquement celles ajoutées par une migration future. Ces constantes
 // figent le contrat public de chaque lecture.
 //
-// Ce sont des littéraux (pas de `.join()`) : supabase-js infère les types de
+// Ce sont des littéraux (pas de `.join()`) : db-js infère les types de
 // ligne à partir du type littéral de la chaîne. Les colonnes suivent les
 // migrations d'installation (0001, 0002, 0004, 0016, 0017).
 

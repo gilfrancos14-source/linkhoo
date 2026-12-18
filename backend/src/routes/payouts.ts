@@ -24,6 +24,8 @@ import { PAWAPAY_MARKETS } from '../payments/pawapay/config';
 import { payoutSettingsSchema, payoutWithdrawalSchema } from '../validations/payments';
 
 const router = Router();
+/** Surface gérant (`/api/gerant/payouts`) : acteur déjà résolu par la surface. */
+export const gerantRouter = Router();
 
 function settingsResponse(settings: PayoutSettings) {
   // pawaPay ne demande pas de validation administrateur : une destination
@@ -67,7 +69,7 @@ function payoutResponse(payout: PayoutRow) {
 }
 
 function requireUserId(req: Request, res: Response): string | null {
-  const userId = req.auth?.userId;
+  const userId = req.actor?.clerkUserId ?? req.auth?.userId;
   if (!userId) {
     res.status(401).json({ error: 'Non autorisé' });
     return null;
@@ -83,7 +85,7 @@ function handleError(error: unknown, res: Response, next: NextFunction): void {
   next(error);
 }
 
-router.get('/settings', async (req: Request, res: Response, next: NextFunction) => {
+const getSettings = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = requireUserId(req, res);
     if (!userId) return;
@@ -96,9 +98,9 @@ router.get('/settings', async (req: Request, res: Response, next: NextFunction) 
   } catch (error) {
     handleError(error, res, next);
   }
-});
+};
 
-router.put('/settings', async (req: Request, res: Response, next: NextFunction) => {
+const putSettings = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = requireUserId(req, res);
     if (!userId) return;
@@ -116,9 +118,9 @@ router.put('/settings', async (req: Request, res: Response, next: NextFunction) 
   } catch (error) {
     handleError(error, res, next);
   }
-});
+};
 
-router.get('/mine', async (req: Request, res: Response, next: NextFunction) => {
+const listMine = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = requireUserId(req, res);
     if (!userId) return;
@@ -128,13 +130,13 @@ router.get('/mine', async (req: Request, res: Response, next: NextFunction) => {
   } catch (error) {
     handleError(error, res, next);
   }
-});
+};
 
 /**
  * Solde du portefeuille : ce que les séjours terminés ont rapporté, ce qui est
  * déjà en cours de versement et ce qui reste retirable.
  */
-router.get('/balance', async (req: Request, res: Response, next: NextFunction) => {
+const getBalance = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = requireUserId(req, res);
     if (!userId) return;
@@ -144,13 +146,13 @@ router.get('/balance', async (req: Request, res: Response, next: NextFunction) =
   } catch (error) {
     handleError(error, res, next);
   }
-});
+};
 
 /**
  * Demande de retrait. Sans `amount`, tout le solde disponible est demandé.
  * Le service revérifie le solde : le front ne fait qu'afficher un montant.
  */
-router.post('/withdrawals', async (req: Request, res: Response, next: NextFunction) => {
+const postWithdrawal = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = requireUserId(req, res);
     if (!userId) return;
@@ -171,6 +173,18 @@ router.post('/withdrawals', async (req: Request, res: Response, next: NextFuncti
   } catch (error) {
     handleError(error, res, next);
   }
-});
+};
+
+router.get('/settings', getSettings);
+router.put('/settings', putSettings);
+router.get('/mine', listMine);
+router.get('/balance', getBalance);
+router.post('/withdrawals', postWithdrawal);
+
+gerantRouter.get('/settings', getSettings);
+gerantRouter.put('/settings', putSettings);
+gerantRouter.get('/mine', listMine);
+gerantRouter.get('/balance', getBalance);
+gerantRouter.post('/withdrawals', postWithdrawal);
 
 export default router;

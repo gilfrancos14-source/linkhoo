@@ -3,7 +3,7 @@ import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 /**
- * Stockage de fichiers local (remplace Supabase Storage).
+ * Stockage de fichiers local.
  *
  * MinIO n'est plus distribuable (images Docker Hub retirées, binaires
  * officiels en 410 Gone), et un service S3 de plus sur un VPS 4 vCPU / 8 Go

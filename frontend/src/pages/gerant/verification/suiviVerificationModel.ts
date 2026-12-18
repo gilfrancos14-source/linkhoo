@@ -60,7 +60,7 @@ const KNOWN_STATUSES: readonly VerificationStatusValue[] = [
 ];
 
 /**
- * Le backend renvoie `verification_status` en `string` (colonne Supabase) :
+ * Le backend renvoie `verification_status` en `string` (colonne DB) :
  * on normalise ici pour que le reste du code manipule une union stricte et
  * qu'une valeur inattendue retombe sur « dossier non soumis ».
  */

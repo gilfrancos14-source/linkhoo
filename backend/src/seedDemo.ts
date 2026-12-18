@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { supabaseAdmin } from './config/supabase';
+import { dbAdmin } from './config/db';
 
 /**
  * Seed de démonstration du parcours CLIENT (réservations → avis).
@@ -44,7 +44,7 @@ type Room = { id: string; title: string; price_num: number | null };
 const REV_ME_ID = '00000000-0000-4000-8000-000000000001';
 
 async function loadRooms(): Promise<Room[]> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('rooms')
     .select('id, title, price_num')
     .in('id', ROOM_IDS);
@@ -55,7 +55,7 @@ async function loadRooms(): Promise<Room[]> {
 async function pickClient(): Promise<{ id: string; email: string; name: string } | null> {
   const wanted = (process.env.SEED_CLIENT_EMAIL || '').trim().toLowerCase();
 
-  let query = supabaseAdmin
+  let query = dbAdmin
     .from('clients')
     .select('id, email, nom, prenom, created_at');
   if (wanted) query = query.eq('email', wanted);
@@ -78,7 +78,7 @@ async function insertMissing<T extends { id: string }>(
   rows: T[],
   label: string,
 ): Promise<void> {
-  const { data: existing, error: checkError } = await supabaseAdmin
+  const { data: existing, error: checkError } = await dbAdmin
     .from(table)
     .select('id')
     .in('id', rows.map((r) => r.id));
@@ -92,7 +92,7 @@ async function insertMissing<T extends { id: string }>(
     return;
   }
 
-  const { error } = await supabaseAdmin.from(table).insert(toInsert);
+  const { error } = await dbAdmin.from(table).insert(toInsert);
   if (error) throw error;
   console.log(`  ${toInsert.length} ${label} créés (${rows.length - toInsert.length} existants conservés)`);
 }
@@ -269,13 +269,13 @@ async function seed() {
     .filter((r) => r.id.startsWith('demo-res-') && !r.id.startsWith('demo-res-fake-'))
     .map((r) => r.id);
 
-  const { error: reattachRes } = await supabaseAdmin
+  const { error: reattachRes } = await dbAdmin
     .from('reservations')
     .update({ client_email: client.email, client_name: client.name })
     .in('id', demoOwnedIds);
   if (reattachRes) throw reattachRes;
 
-  const { error: reattachRev } = await supabaseAdmin
+  const { error: reattachRev } = await dbAdmin
     .from('reviews')
     .update({ client_id: client.id, client_name: client.name })
     .eq('id', REV_ME_ID);

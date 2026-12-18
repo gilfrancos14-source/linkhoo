@@ -1,12 +1,12 @@
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import translationsRouter from './translations';
-import { supabaseAdmin } from '../config/supabase';
-import { buildTestApp, fakeChain, useSupabaseTables } from '../testHelpers/supertestApp';
+import { dbAdmin } from '../config/db';
+import { buildTestApp, fakeChain, useDbTables } from '../testHelpers/supertestApp';
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 const app = buildTestApp('/api/translations', translationsRouter);
@@ -21,7 +21,7 @@ const validReport = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useSupabaseTables(supabaseAdmin.from, {
+  useDbTables(dbAdmin.from, {
     translations: fakeChain({ data: null, error: null }),
   });
 });
@@ -30,7 +30,7 @@ describe('POST /api/translations/report', () => {
   it('204 : enregistre la correction', async () => {
     const res = await request(app).post('/api/translations/report').send(validReport);
     expect(res.status).toBe(204);
-    expect(supabaseAdmin.from).toHaveBeenCalledWith('translations');
+    expect(dbAdmin.from).toHaveBeenCalledWith('translations');
   });
 
   it('400 sur un signalement invalide', async () => {

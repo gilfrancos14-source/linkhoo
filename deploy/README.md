@@ -277,9 +277,9 @@ curl -s https://linkehoo.com/api/admin/stats -b /tmp/admin.cookie
 - **Pas de MinIO** : MinIO n'est plus distribuable (images Docker Hub retirées,
   binaires `dl.min.io` en 410). Le stockage disque est plus simple, plus rapide
   et se sauvegarde par une simple copie de dossier.
-- **Pas de Supabase Realtime** : le frontend interroge les listes toutes les
+- **Pas de PostgreSQL/la plateforme pr�c�dente Realtime** : le frontend interroge les listes toutes les
   30 s ; `utils/realtime.ts` est devenu un no-op.
 - **RLS désactivée côté base** : l'autorisation est assurée par l'API (Clerk +
   vérifications métier). Le rôle de connexion est propriétaire du schéma.
-- **Pilote réversible** : `DB_DRIVER=supabase` permet de revenir au client
-  Supabase sans toucher au code (filet de sécurité pendant la bascule).
+- **Pilote réversible** : `DB_DRIVER=postgres` permet de revenir au client
+  PostgreSQL/la plateforme pr�c�dente sans toucher au code (filet de sécurité pendant la bascule).

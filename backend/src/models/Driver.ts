@@ -18,7 +18,7 @@ export enum DriverStep {
 
 /**
  * Forme d'un chauffeur telle qu'elle est lue depuis PostgreSQL.
- * Les décorateurs TypeORM ont été retirés : le projet utilise `pg`/Supabase,
+ * Les décorateurs TypeORM ont été retirés : le projet utilise `pg`/la base,
  * pas TypeORM. Ces types restent disponibles pour le code qui manipule les
  * chauffeurs sans dépendance d'exécution supplémentaire.
  */

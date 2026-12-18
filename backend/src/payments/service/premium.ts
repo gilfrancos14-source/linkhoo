@@ -2,7 +2,7 @@
  * Flux Premium pawaPay.
  */
 
-import { supabaseAdmin } from '../../config/supabase';
+import { dbAdmin } from '../../config/db';
 import type { MarketCode } from '../../config/markets';
 import type { PawapayCurrency } from '../pawapay/types';
 import { PaymentServiceError } from '../errors';
@@ -76,7 +76,7 @@ export async function createPremiumCheckout(input: {
 }
 
 async function fetchPayment(reference: string): Promise<PaymentRow | null> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('payments')
     .select(
       'id, reference, purpose, status, amount, currency, amount_xof, gerant_clerk_user_id, provider_payment_link_id, pawapay_checkout_id, fulfilled_at, metadata',
@@ -88,7 +88,7 @@ async function fetchPayment(reference: string): Promise<PaymentRow | null> {
 }
 
 async function fetchGerant(clerkUserId: string): Promise<Record<string, unknown> | null> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('gerants')
     .select(GERANT_COLUMNS)
     .eq('clerk_user_id', clerkUserId)
@@ -144,7 +144,7 @@ async function claimPremium(
   amount: number = payment.amount,
   currency: string = payment.currency,
 ): Promise<RpcClaimRow> {
-  const { data, error } = await supabaseAdmin.rpc('payment_claim_premium', {
+  const { data, error } = await dbAdmin.rpc('payment_claim_premium', {
     p_reference: payment.reference,
     p_provider_payment_id: providerPaymentId,
     p_amount: amount,

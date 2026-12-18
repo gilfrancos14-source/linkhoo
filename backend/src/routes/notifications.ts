@@ -1,6 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { randomUUID } from 'crypto';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { publishNotificationChanged } from '../utils/realtime';
 import { requireClerkAuth } from '../middleware/clerkAuth';
 import { idParamsSchema } from '../validations/common';
@@ -12,21 +12,25 @@ import { hideClientPhone } from '../utils/clientIdentity';
 import { CLIENT_NOTIFICATION_COLUMNS, NOTIFICATION_COLUMNS } from '../utils/selects';
 
 const router = Router();
+/** Surface client (`/api/client/notifications`) : acteur déjà résolu par la surface. */
+export const clientRouter = Router();
+/** Surface g�rant (`/api/gerant/notifications`) : acteur d�j� r�solu par la surface. */
+export const gerantRouter = Router();
 // Cloche + bannière + toast : ces endpoints sont pollés en continu
 // (bannière 30 s, cloche 15–30 s), d'où un quota large.
 const notificationsLimiter = createClientLimiter({ prefix: 'notifications', limit: 300 });
 
 type NotificationRow = Record<string, any> & { id: string; date: string | null };
 
-router.get('/', requireClerkAuth, async (req: Request, res: Response, next: NextFunction) => {
+const listGerantNotifications = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const authUserId = req.auth?.userId;
+    const authUserId = req.actor?.clerkUserId ?? req.auth?.userId;
     if (!authUserId) {
       return res.status(401).json({ error: 'Non autorisé' });
     }
 
     const roomIds = await fetchAllRows<{ id: string }>((from, to) =>
-      supabaseAdmin
+      dbAdmin
         .from('rooms')
         .select('id')
         .eq('gerant_id', authUserId)
@@ -42,7 +46,7 @@ router.get('/', requireClerkAuth, async (req: Request, res: Response, next: Next
     // alors que le frontend les sait déjà afficher.
     const sources: Promise<NotificationRow[]>[] = [
       fetchAllRows<NotificationRow>((from, to) =>
-        supabaseAdmin
+        dbAdmin
           .from('notifications')
           .select(NOTIFICATION_COLUMNS)
           .eq('gerant_id', authUserId)
@@ -53,7 +57,7 @@ router.get('/', requireClerkAuth, async (req: Request, res: Response, next: Next
     if (ids.length > 0) {
       sources.push(
         fetchAllRows<NotificationRow>((from, to) =>
-          supabaseAdmin
+          dbAdmin
             .from('notifications')
             .select(NOTIFICATION_COLUMNS)
             .in('room_id', ids)
@@ -86,25 +90,19 @@ router.get('/', requireClerkAuth, async (req: Request, res: Response, next: Next
   } catch (err) {
     next(err);
   }
-});
+};
 
-// POST /  supprimé : aucun appelant frontend (seul GET /admin est utilisé) et
-// aucune vérification de propriété — tout compte connecté aurait pu injecter
-// une notification dans le fil d'un gérant en fournissant un roomId.
-// Les notifications de réservation sont créées côté serveur
-// (reservations.ts, gerants.ts) et celles de vérification par admin.ts.
-
-router.patch('/:id/read', requireClerkAuth, async (req: Request, res: Response, next: NextFunction) => {
+const markGerantNotificationRead = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedParams = idParamsSchema.safeParse(req.params);
     if (!parsedParams.success) {
       return res.status(400).json({ error: 'Identifiant invalide' });
     }
 
-    const authUserId = req.auth?.userId;
+    const authUserId = req.actor?.clerkUserId ?? req.auth?.userId;
     if (!authUserId) return res.status(401).json({ error: 'Non autorisé' });
 
-    const { data: notif, error: fetchError } = await supabaseAdmin
+    const { data: notif, error: fetchError } = await dbAdmin
       .from('notifications')
       .select('id, gerant_id, room_id')
       .eq('id', parsedParams.data.id)
@@ -116,7 +114,7 @@ router.patch('/:id/read', requireClerkAuth, async (req: Request, res: Response, 
     // traitées comme inexistantes (404), au même titre qu'un id inconnu.
     let isOwner = notif.gerant_id === authUserId;
     if (!isOwner && notif.room_id) {
-      const { data: room } = await supabaseAdmin
+      const { data: room } = await dbAdmin
         .from('rooms')
         .select('id')
         .eq('id', notif.room_id)
@@ -128,7 +126,7 @@ router.patch('/:id/read', requireClerkAuth, async (req: Request, res: Response, 
       return res.status(404).json({ error: 'Notification introuvable' });
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('notifications')
       .update({ read: true })
       .eq('id', parsedParams.data.id)
@@ -142,14 +140,19 @@ router.patch('/:id/read', requireClerkAuth, async (req: Request, res: Response, 
   } catch (err) {
     next(err);
   }
-});
+};
 
-router.get('/client', requireClerkAuth, notificationsLimiter, async (req: Request, res: Response, next: NextFunction) => {
+router.get('/', requireClerkAuth, listGerantNotifications);
+gerantRouter.get('/', listGerantNotifications);
+router.patch('/:id/read', requireClerkAuth, markGerantNotificationRead);
+gerantRouter.patch('/:id/read', markGerantNotificationRead);
+
+const listClientNotifications = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const authUserId = req.auth?.userId;
+    const authUserId = req.actor?.clerkUserId ?? req.auth?.userId;
     if (!authUserId) return res.status(401).json({ error: 'Non autorisé' });
 
-    const { data: client } = await supabaseAdmin
+    const { data: client } = await dbAdmin
       .from('clients')
       .select('email')
       .eq('clerk_user_id', authUserId)
@@ -168,7 +171,7 @@ router.get('/client', requireClerkAuth, notificationsLimiter, async (req: Reques
     }
 
     const data = await fetchAllRows<any>((from, to) =>
-      supabaseAdmin
+      dbAdmin
         .from('client_notifications')
         .select(CLIENT_NOTIFICATION_COLUMNS)
         .eq('client_email', client.email)
@@ -179,9 +182,12 @@ router.get('/client', requireClerkAuth, notificationsLimiter, async (req: Reques
   } catch (err) {
     next(err);
   }
-});
+};
 
-router.post('/client', requireClerkAuth, async (req: Request, res: Response, next: NextFunction) => {
+router.get('/client', requireClerkAuth, notificationsLimiter, listClientNotifications);
+clientRouter.get('/', notificationsLimiter, listClientNotifications);
+
+const createClientNotificationHandler = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedBody = clientNotificationCreateSchema.safeParse(req.body);
     if (!parsedBody.success) {
@@ -195,7 +201,7 @@ router.post('/client', requireClerkAuth, async (req: Request, res: Response, nex
     //    compte connecté pourrait injecter une fausse « réservation
     //    confirmée » dans le fil d'un client choisi au hasard (GET /client
     //    filtre sur le client_email, donc la victime verrait le message).
-    const { data: room, error: roomError } = await supabaseAdmin
+    const { data: room, error: roomError } = await dbAdmin
       .from('rooms')
       .select('id')
       .eq('id', parsedBody.data.roomId)
@@ -207,7 +213,7 @@ router.post('/client', requireClerkAuth, async (req: Request, res: Response, nex
     // 2. Ce client doit avoir une réservation sur CETTE chambre : on ne
     //    notifie que ses propres clients. L'email vient d'une réservation
     //    existante côté frontend, donc l'égalité stricte est correcte.
-    const { data: reservation, error: resaError } = await supabaseAdmin
+    const { data: reservation, error: resaError } = await dbAdmin
       .from('reservations')
       .select('id')
       .eq('room_id', parsedBody.data.roomId)
@@ -228,7 +234,7 @@ router.post('/client', requireClerkAuth, async (req: Request, res: Response, nex
       message: parsedBody.data.message,
     };
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('client_notifications')
       .insert(notification)
       .select(CLIENT_NOTIFICATION_COLUMNS)
@@ -239,11 +245,13 @@ router.post('/client', requireClerkAuth, async (req: Request, res: Response, nex
   } catch (err) {
     next(err);
   }
-});
+};
+router.post('/client', requireClerkAuth, createClientNotificationHandler);
+gerantRouter.post('/client', requireClerkAuth, createClientNotificationHandler);
 
-router.patch('/client/:id/read', requireClerkAuth, notificationsLimiter, async (req: Request, res: Response, next: NextFunction) => {
+const markClientNotificationRead = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const authUserId = req.auth?.userId;
+    const authUserId = req.actor?.clerkUserId ?? req.auth?.userId;
     if (!authUserId) return res.status(401).json({ error: 'Non autorisé' });
 
     const parsedParams = idParamsSchema.safeParse(req.params);
@@ -251,14 +259,14 @@ router.patch('/client/:id/read', requireClerkAuth, notificationsLimiter, async (
       return res.status(400).json({ error: 'Identifiant invalide' });
     }
 
-    const { data: client } = await supabaseAdmin
+    const { data: client } = await dbAdmin
       .from('clients')
       .select('email')
       .eq('clerk_user_id', authUserId)
       .maybeSingle();
     if (!client) return res.status(404).json({ error: 'Profil client introuvable' });
 
-    const { data: notif } = await supabaseAdmin
+    const { data: notif } = await dbAdmin
       .from('client_notifications')
       .select('id, client_email')
       .eq('id', parsedParams.data.id)
@@ -269,7 +277,7 @@ router.patch('/client/:id/read', requireClerkAuth, notificationsLimiter, async (
       return res.status(404).json({ error: 'Notification introuvable' });
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('client_notifications')
       .update({ read: true })
       .eq('id', parsedParams.data.id)
@@ -277,10 +285,15 @@ router.patch('/client/:id/read', requireClerkAuth, notificationsLimiter, async (
       .maybeSingle();
     if (error) throw error;
     if (!data) return res.status(404).json({ error: 'Notification introuvable' });
+router.post('/client', requireClerkAuth, createClientNotificationHandler);
+gerantRouter.post('/client', requireClerkAuth, createClientNotificationHandler);
     res.json(data);
   } catch (err) {
     next(err);
   }
-});
+};
+
+router.patch('/client/:id/read', requireClerkAuth, notificationsLimiter, markClientNotificationRead);
+clientRouter.patch('/:id/read', notificationsLimiter, markClientNotificationRead);
 
 export default router;

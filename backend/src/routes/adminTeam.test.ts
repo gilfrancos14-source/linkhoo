@@ -2,12 +2,12 @@ import request from 'supertest';
 import bcrypt from 'bcrypt';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import adminRouter from './admin';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import {
   adminToken,
   buildTestApp,
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
   type FakeChain,
 } from '../testHelpers/supertestApp';
 
@@ -20,9 +20,9 @@ vi.hoisted(() => {
 // échouer des tests au simple titre de la contention CPU.
 vi.setConfig({ testTimeout: 20_000 });
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 const app = buildTestApp('/api/admin', adminRouter);
@@ -38,7 +38,7 @@ const PUBLIC_COLUMNS =
   'id, email, nom, prenom, is_superadmin, permissions, created_at, updated_at';
 
 function stubSuperadmin(): void {
-  useSupabaseTables(supabaseAdmin.from, { admins: fakeChain({ data: SUPER_ROW, error: null }) });
+  useDbTables(dbAdmin.from, { admins: fakeChain({ data: SUPER_ROW, error: null }) });
 }
 
 function superLookup(): FakeChain {
@@ -50,11 +50,11 @@ function superLookup(): FakeChain {
  * on empile cette lecture avant les chaînes propres au scénario du test.
  */
 function stubAdmins(...chains: FakeChain[]): void {
-  useSupabaseTables(supabaseAdmin.from, { admins: [superLookup(), ...chains] });
+  useDbTables(dbAdmin.from, { admins: [superLookup(), ...chains] });
 }
 
 function stubLimitedAdmin(permissions: string[] = []): void {
-  useSupabaseTables(supabaseAdmin.from, {
+  useDbTables(dbAdmin.from, {
     admins: fakeChain({
       data: { id: 'admin-2', email: 'limite@test.ci', is_superadmin: false, permissions },
       error: null,
@@ -75,10 +75,11 @@ describe('GET /api/admin/admins/permissions', () => {
     const res = await request(app).get('/api/admin/admins/permissions').set(LIMIT_AUTH);
 
     expect(res.status).toBe(200);
-    expect(res.body).toHaveLength(9);
+    expect(res.body).toHaveLength(10);
     expect(res.body.map((p: { key: string }) => p.key)).toEqual([
       'gerants',
       'reservations',
+      'categories',
       'bannieres',
       'evenements',
       'destinations',
@@ -416,7 +417,7 @@ describe('GET /api/admin/me expose le périmètre', () => {
       },
       error: null,
     });
-    useSupabaseTables(supabaseAdmin.from, { admins: me });
+    useDbTables(dbAdmin.from, { admins: me });
 
     const res = await request(app).get('/api/admin/me').set(LIMIT_AUTH);
 

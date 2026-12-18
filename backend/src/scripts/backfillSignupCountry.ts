@@ -13,7 +13,7 @@
  * gratuits (~45 req/min) même si le fournisseur change.
  */
 import 'dotenv/config';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { fetchAllRows } from '../utils/fetchAll';
 import { countryOfIp } from '../utils/geoIp';
 
@@ -28,7 +28,7 @@ interface GerantGeoRow {
 
 async function main(): Promise<void> {
   const rows = await fetchAllRows<GerantGeoRow>((from, to) =>
-    supabaseAdmin
+    dbAdmin
       .from('gerants')
       .select('id, signup_ip, signup_country')
       .order('id', { ascending: true })
@@ -49,7 +49,7 @@ async function main(): Promise<void> {
       continue;
     }
 
-    const { error } = await supabaseAdmin
+    const { error } = await dbAdmin
       .from('gerants')
       .update({
         signup_country: geo.countryCode,

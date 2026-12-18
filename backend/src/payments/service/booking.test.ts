@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { supabaseAdmin } from '../../config/supabase';
-import { fakeChain, useSupabaseTables } from '../../testHelpers/supertestApp';
+import { dbAdmin } from '../../config/db';
+import { fakeChain, useDbTables } from '../../testHelpers/supertestApp';
 import { startBookingPayment, confirmBookingPayment } from './booking';
 import { createCheckout } from './checkout';
 import { lookupProviderPayment } from './providerStatus';
 import { createBookingReturnToken } from '../returnToken';
 
-vi.mock('../../config/supabase', async () => {
+vi.mock('../../config/db', async () => {
   const helper = await import('../../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('./checkout', () => ({ createCheckout: vi.fn() }));
@@ -43,7 +43,7 @@ const SESSION = {
 };
 
 function stubTables(tables: Record<string, unknown>): void {
-  useSupabaseTables(supabaseAdmin.from, tables as never);
+  useDbTables(dbAdmin.from, tables as never);
 }
 
 function policyChain(enabled = true) {
@@ -255,7 +255,7 @@ describe('confirmBookingPayment', () => {
       paidAt: CONFIRMED.paid_at,
     });
     expect(lookupProviderPayment).not.toHaveBeenCalled();
-    expect(supabaseAdmin.rpc).not.toHaveBeenCalled();
+    expect(dbAdmin.rpc).not.toHaveBeenCalled();
   });
 
   it('refuse tant que pawaPay n’a pas confirmé', async () => {
@@ -270,7 +270,7 @@ describe('confirmBookingPayment', () => {
       status: 400,
       details: { status: 'pending' },
     });
-    expect(supabaseAdmin.rpc).not.toHaveBeenCalled();
+    expect(dbAdmin.rpc).not.toHaveBeenCalled();
   });
 
   it('marque la réservation payée via la RPC atomique', async () => {
@@ -282,14 +282,14 @@ describe('confirmBookingPayment', () => {
       payment: { id: 'dep_pawapay', amount: 150_000, currency: 'XOF' },
       latestStatus: 'succeeded',
     });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: [{ payment_id: 'pay-1', reservation_id: '11111111-1111-4111-8111-111111111111', already_claimed: false }],
       error: null,
     } as never);
 
     const result = await confirmBookingPayment('PAY-2026-ABC123');
 
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('payment_claim_booking', {
+    expect(dbAdmin.rpc).toHaveBeenCalledWith('payment_claim_booking', {
       p_reference: 'PAY-2026-ABC123',
       p_provider_payment_id: 'dep_pawapay',
       p_amount: 150_000,
@@ -304,7 +304,7 @@ describe('confirmBookingPayment', () => {
       payment: { id: 'dep_pawapay', amount: 100, currency: 'XOF' },
       latestStatus: 'succeeded',
     });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: null,
       error: { message: 'PAYMENT_AMOUNT_MISMATCH' },
     } as never);
@@ -321,7 +321,7 @@ describe('confirmBookingPayment', () => {
       payment: { id: 'dep_pawapay', amount: 150_000, currency: 'XOF' },
       latestStatus: 'succeeded',
     });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: null,
       error: { message: 'PAYMENT_NOT_BOOKING' },
     } as never);

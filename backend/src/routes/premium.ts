@@ -1,5 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { requireClerkAuth } from '../middleware/clerkAuth';
 import { premiumInitiateSchema, premiumConfirmSchema } from '../validations/premium';
 import { isValidEmail } from '../utils/email';
@@ -10,6 +10,8 @@ import { PawapayConfigError } from '../payments/pawapay/config';
 import { confirmPremiumPayment, createPremiumCheckout } from '../payments/service/premium';
 
 const router = Router();
+/** Surface gérant (`/api/gerant/premium`) : acteur déjà résolu par la surface. */
+export const gerantRouter = Router();
 
 function sendPaymentError(res: Response, err: unknown): boolean {
   if (err instanceof PaymentServiceError) {
@@ -40,7 +42,7 @@ async function hasActivePremiumOnOtherMarket(
   clerkUserId: string,
   currentMarket: string,
 ): Promise<boolean> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('gerants')
     .select('market, is_premium, premium_expires_at')
     .eq('clerk_user_id', clerkUserId)
@@ -51,14 +53,14 @@ async function hasActivePremiumOnOtherMarket(
   return isPremiumActive(data);
 }
 
-router.post('/initiate', requireClerkAuth, async (req: Request, res: Response, next: NextFunction) => {
+const initiatePremium = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedBody = premiumInitiateSchema.safeParse(req.body);
     if (!parsedBody.success) {
       return res.status(400).json({ error: 'Données invalides', details: parsedBody.error.flatten() });
     }
 
-    const authUserId = req.auth?.userId;
+    const authUserId = req.actor?.clerkUserId ?? req.auth?.userId;
     if (!authUserId) {
       return res.status(401).json({ error: 'Non autorisé' });
     }
@@ -66,7 +68,7 @@ router.post('/initiate', requireClerkAuth, async (req: Request, res: Response, n
     const { market, plan } = parsedBody.data;
     const clerk_user_id = authUserId;
 
-    const { data: gerant, error: fetchError } = await supabaseAdmin
+    const { data: gerant, error: fetchError } = await dbAdmin
       .from('gerants')
       .select('id, email, market, is_premium, premium_expires_at')
       .eq('clerk_user_id', clerk_user_id)
@@ -119,16 +121,16 @@ router.post('/initiate', requireClerkAuth, async (req: Request, res: Response, n
     console.error('[premium] initiate error:', err instanceof Error ? err.message : err);
     next(err);
   }
-});
+};
 
-router.post('/confirm', requireClerkAuth, async (req: Request, res: Response, next: NextFunction) => {
+const confirmPremium = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedBody = premiumConfirmSchema.safeParse(req.body);
     if (!parsedBody.success) {
       return res.status(400).json({ error: 'Données invalides', details: parsedBody.error.flatten() });
     }
 
-    const authUserId = req.auth?.userId;
+    const authUserId = req.actor?.clerkUserId ?? req.auth?.userId;
     if (!authUserId) {
       return res.status(401).json({ error: 'Non autorisé' });
     }
@@ -147,16 +149,16 @@ router.post('/confirm', requireClerkAuth, async (req: Request, res: Response, ne
     console.error('[premium] confirm error:', err instanceof Error ? err.message : err);
     next(err);
   }
-});
+};
 
-router.get('/status', requireClerkAuth, async (req: Request, res: Response, next: NextFunction) => {
+const getStatus = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const authUserId = req.auth?.userId;
+    const authUserId = req.actor?.clerkUserId ?? req.auth?.userId;
     if (!authUserId) {
       return res.status(401).json({ error: 'Non autorisé' });
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('gerants')
       .select('is_premium, premium_expires_at')
       .eq('clerk_user_id', authUserId)
@@ -168,7 +170,7 @@ router.get('/status', requireClerkAuth, async (req: Request, res: Response, next
     const isExpired = isPremiumExpired(data, now);
 
     if (isExpired) {
-      await supabaseAdmin
+      await dbAdmin
         .from('gerants')
         .update({ is_premium: false, updated_at: now.toISOString() })
         .eq('clerk_user_id', authUserId);
@@ -176,7 +178,7 @@ router.get('/status', requireClerkAuth, async (req: Request, res: Response, next
 
     const isActive = isPremiumActive(data, now);
 
-    const { data: pendingTx } = await supabaseAdmin
+    const { data: pendingTx } = await dbAdmin
       .from('payments')
       .select('reference, created_at')
       .eq('purpose', 'premium')
@@ -198,6 +200,14 @@ router.get('/status', requireClerkAuth, async (req: Request, res: Response, next
   } catch (err) {
     next(err);
   }
-});
+};
+
+router.post('/initiate', requireClerkAuth, initiatePremium);
+router.post('/confirm', requireClerkAuth, confirmPremium);
+router.get('/status', requireClerkAuth, getStatus);
+
+gerantRouter.post('/initiate', initiatePremium);
+gerantRouter.post('/confirm', confirmPremium);
+gerantRouter.get('/status', getStatus);
 
 export default router;

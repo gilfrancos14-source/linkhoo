@@ -72,11 +72,11 @@ describe('roomCreateSchema', () => {
     expect(parsed.success).toBe(false);
   });
 
-  it('refuse une URL Supabase historique à la création (nouvelle annonce)', () => {
+  it("refuse une URL hebergee historique a la creation (nouvelle annonce)", () => {
     const parsed = roomCreateSchema.safeParse({
       ...validRoom,
-      img: 'https://ilehya.supabase.co/storage/v1/object/public/images/studio.webp',
-      images: ['https://ilehya.supabase.co/storage/v1/object/public/images/studio.webp'],
+      img: 'https://project.supabase.co/storage/v1/object/public/images/studio.webp',
+      images: ['https://project.supabase.co/storage/v1/object/public/images/studio.webp'],
     });
     expect(parsed.success).toBe(false);
   });
@@ -91,13 +91,13 @@ describe('roomCreateSchema', () => {
     expect(
       roomCreateSchema.safeParse({
         ...validRoom,
-        img: 'https://attacker.supabase.co/storage/v1/object/public/images/x.webp',
+        img: 'https://attacker.example.com/storage/v1/object/public/images/x.webp',
       }).success,
     ).toBe(false);
     expect(
       roomCreateSchema.safeParse({
         ...validRoom,
-        img: 'https://ilehya.supabase.co/storage/v1/object/public/verification-docs/x.webp',
+        img: 'https://legacy.example.com/storage/v1/object/public/verification-docs/x.webp',
       }).success,
     ).toBe(false);
     expect(roomCreateSchema.safeParse({ ...validRoom, img: 'data:image/png;base64,AAAA' }).success).toBe(false);
@@ -241,7 +241,7 @@ describe('roomUpdateSchema', () => {
     expect(roomUpdateSchema.safeParse({ images: ['/images/pexels-123.jpg'] }).success).toBe(true);
     expect(
       roomUpdateSchema.safeParse({
-        images: ['https://ilehya.supabase.co/storage/v1/object/public/images/studio.webp'],
+        images: ['https://project.supabase.co/storage/v1/object/public/images/studio.webp'],
       }).success,
     ).toBe(true);
   });

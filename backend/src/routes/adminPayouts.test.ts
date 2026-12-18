@@ -1,11 +1,11 @@
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import {
   adminToken,
   buildTestApp,
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
 } from '../testHelpers/supertestApp';
 import adminRouter from './admin';
 
@@ -18,9 +18,9 @@ vi.hoisted(() => {
   process.env.ADMIN_JWT_SECRET = 'secret-de-test';
 });
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('../utils/realtime', () => ({
@@ -60,7 +60,7 @@ function payoutRow(overrides: Record<string, unknown> = {}) {
 
 describe('admin — reversements aux gérants', () => {
   it('liste les reversements avec leurs compteurs', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_payouts: [
         fakeChain({ data: [{ status: 'failed', failure_code: 'provider_error' }], error: null }),
         fakeChain({ data: [payoutRow()], error: null }),
@@ -92,7 +92,7 @@ describe('admin — reversements aux gérants', () => {
       data: payoutRow({ status: 'scheduled', failure_code: null }),
       error: null,
     });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_payouts: [fakeChain({ data: payoutRow(), error: null }), update],
     });
 
@@ -110,7 +110,7 @@ describe('admin — reversements aux gérants', () => {
   });
 
   it('refuse de relancer un reversement déjà versé', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_payouts: fakeChain({ data: payoutRow({ status: 'paid' }), error: null }),
     });
 

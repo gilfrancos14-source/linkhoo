@@ -2,19 +2,19 @@ import request from 'supertest';
 import { verifyToken } from '@clerk/backend';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import payoutsRouter from './payouts';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { requireClerkAuth } from '../middleware/clerkAuth';
 import {
   buildTestApp,
   clerkBearer,
   defaultVerifyToken,
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
 } from '../testHelpers/supertestApp';
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('@clerk/backend', () => ({
@@ -51,7 +51,7 @@ describe('GET /api/payouts/settings', () => {
   });
 
   it('404 quand le profil gérant est absent', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       gerants: fakeChain({ data: null, error: null }),
     });
 
@@ -63,7 +63,7 @@ describe('GET /api/payouts/settings', () => {
   });
 
   it('renvoie la destination et son état de vérification', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       gerants: fakeChain({ data: SETTINGS, error: null }),
     });
 
@@ -111,7 +111,7 @@ describe('PUT /api/payouts/settings', () => {
 
   it('enregistre les coordonnées et invalide la vérification', async () => {
     const update = fakeChain({ data: { ...SETTINGS, payout_verified_at: null }, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       gerants: [fakeChain({ data: SETTINGS, error: null }), update],
     });
 
@@ -147,7 +147,7 @@ describe('GET /api/payouts/balance', () => {
   });
 
   it('renvoie le portefeuille du gérant connecté', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       gerants: fakeChain({ data: SETTINGS, error: null }),
       // Aucune chambre : le calcul s'arrête avant les réservations/paiements.
       rooms: fakeChain({ data: [], error: null }),
@@ -181,7 +181,7 @@ describe('GET /api/payouts/balance', () => {
 
 describe('GET /api/payouts/mine', () => {
   it('renvoie les reversements du gérant sans identifiant prestataire', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_payouts: fakeChain({
         data: [
           {

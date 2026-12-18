@@ -4,7 +4,7 @@
 // automatiquement après toute migration). Ces constantes figent le contrat
 // public des profils gérants et des documents de vérification.
 //
-// Ce sont des littéraux (pas des `.join()`) : supabase-js infère les types de
+// Ce sont des littéraux (pas des `.join()`) : db-js infère les types de
 // ligne à partir du type littéral de la chaîne.
 
 export const GERANT_COLUMNS =

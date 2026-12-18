@@ -23,7 +23,7 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { supabaseAdmin } from '../../config/supabase';
+import { dbAdmin } from '../../config/db';
 import type { MarketCode } from '../../config/markets';
 import { getPawapayConfig, PawapayConfigError, PAWAPAY_MARKETS } from '../pawapay/config';
 import { PawapayApiError } from '../pawapay/client';
@@ -244,7 +244,7 @@ async function notifyGerant(
   message: string,
   reservationId: string | null,
 ): Promise<void> {
-  const { error } = await supabaseAdmin.from('notifications').insert({
+  const { error } = await dbAdmin.from('notifications').insert({
     id: randomBytes(16).toString('hex'),
     type,
     room_title: null,
@@ -272,7 +272,7 @@ async function fetchSettingsFor(
   const map = new Map<string, PayoutSettings>();
   if (clerkUserIds.length === 0) return map;
 
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('gerants')
     .select(PAYOUT_SETTINGS_COLUMNS)
     .in('clerk_user_id', clerkUserIds);
@@ -322,7 +322,7 @@ export async function scheduleDuePayoutsPawapay(now: Date = new Date()): Promise
     return { skipped: true, checked: 0, created: 0, blocked: 0 };
   }
 
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('reservations')
     .select('id, room_id, date_debut, date_fin, payment_id, refunded_amount')
     .eq('statut', 'confirmee')
@@ -348,15 +348,15 @@ export async function scheduleDuePayoutsPawapay(now: Date = new Date()): Promise
 
   const [roomsResult, paymentsResult, existingResult] = await Promise.all([
     roomIds.length
-      ? supabaseAdmin.from('rooms').select('id, market, gerant_id').in('id', roomIds)
+      ? dbAdmin.from('rooms').select('id, market, gerant_id').in('id', roomIds)
       : Promise.resolve({ data: [], error: null }),
     paymentIds.length
-      ? supabaseAdmin
+      ? dbAdmin
           .from('payments')
           .select('id, status, amount, currency, gerant_clerk_user_id')
           .in('id', paymentIds)
       : Promise.resolve({ data: [], error: null }),
-    supabaseAdmin
+    dbAdmin
       .from('payment_payouts')
       .select('reservation_id')
       .in('reservation_id', reservations.map((r) => r.id))
@@ -428,7 +428,7 @@ export async function scheduleDuePayoutsPawapay(now: Date = new Date()): Promise
     const verified = settings ? hasValidPawapayDestination(settings) : false;
     const destinationType: PayoutMethod = settings?.payout_method ?? 'mobile_money';
 
-    const { error: insertError } = await supabaseAdmin.from('payment_payouts').insert({
+    const { error: insertError } = await dbAdmin.from('payment_payouts').insert({
       reference: newPayoutReference(now),
       reservation_id: reservation.id,
       gerant_clerk_user_id: gerantId,
@@ -509,7 +509,7 @@ export async function scheduleCancellationFeePayout(input: {
   const verified = settings ? hasValidPawapayDestination(settings) : false;
   const destinationType: PayoutMethod = settings?.payout_method ?? 'mobile_money';
 
-  const { error } = await supabaseAdmin.from('payment_payouts').insert({
+  const { error } = await dbAdmin.from('payment_payouts').insert({
     // Préfixe distinct des payouts de séjour, dérivé du refund : stable et unique.
     reference: `OUT-CF-${input.refundId.replace(/-/g, '').toUpperCase()}`,
     reservation_id: input.reservationId,
@@ -559,7 +559,7 @@ export interface ProcessResult {
 }
 
 async function markPayoutPaid(payout: PayoutRow, transfer: { id: string }): Promise<void> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('payment_payouts')
     .update({
       status: 'paid',
@@ -591,7 +591,7 @@ async function markPayoutFailed(
   code: string,
   message: string,
 ): Promise<void> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('payment_payouts')
     .update({
       status: 'failed',
@@ -625,7 +625,7 @@ export interface ReconcilePayoutsResult {
 export async function getPayoutSettings(
   clerkUserId: string,
 ): Promise<PayoutSettings | null> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('gerants')
     .select(PAYOUT_SETTINGS_COLUMNS)
     .eq('clerk_user_id', clerkUserId)
@@ -675,7 +675,7 @@ export async function savePayoutSettings(
       'payout_bank_name', 'payout_account_number', 'payout_holder_name'] as const
   ).some((key) => (existing[key] ?? null) !== (normalized[key] ?? null));
 
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('gerants')
     .update({
       ...normalized,
@@ -697,7 +697,7 @@ export async function setPayoutVerification(
   gerantId: string,
   verified: boolean,
 ): Promise<PayoutSettings> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('gerants')
     .select(PAYOUT_SETTINGS_COLUMNS)
     .eq('id', gerantId)
@@ -719,7 +719,7 @@ export async function setPayoutVerification(
     }
   }
 
-  const { data: updated, error: updateError } = await supabaseAdmin
+  const { data: updated, error: updateError } = await dbAdmin
     .from('gerants')
     .update({
       payout_verified_at: verified ? new Date().toISOString() : null,
@@ -736,7 +736,7 @@ export async function listPayoutsForGerant(
   clerkUserId: string,
   limit = 50,
 ): Promise<PayoutRow[]> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('payment_payouts')
     .select(PAYOUT_COLUMNS)
     .eq('gerant_clerk_user_id', clerkUserId)
@@ -817,7 +817,7 @@ export async function computeGerantBalance(
     : 'XOF';
 
   const rooms = await fetchAllRows<BalanceRoom>((from, to) =>
-    supabaseAdmin
+    dbAdmin
       .from('rooms')
       .select('id, market')
       .eq('gerant_id', clerkUserId)
@@ -837,7 +837,7 @@ export async function computeGerantBalance(
 
   if (roomIds.length > 0) {
     const completions = await fetchAllRows<BalanceReservation>((from, to) =>
-      supabaseAdmin
+      dbAdmin
         .from('reservations')
         .select('id, room_id, date_fin, payment_id, refunded_amount')
         .in('room_id', roomIds)
@@ -855,7 +855,7 @@ export async function computeGerantBalance(
     ];
     const payments = paymentIds.length > 0
       ? await fetchAllRows<BalancePayment>((from, to) =>
-          supabaseAdmin
+          dbAdmin
             .from('payments')
             .select('id, status, amount, currency')
             .in('id', paymentIds)
@@ -899,7 +899,7 @@ export async function computeGerantBalance(
   }
 
   const payouts = await fetchAllRows<BalancePayout>((from, to) =>
-    supabaseAdmin
+    dbAdmin
       .from('payment_payouts')
       .select('net_amount, currency, status, paid_at')
       .eq('gerant_clerk_user_id', clerkUserId)
@@ -987,7 +987,7 @@ export async function requestWithdrawal(
     );
   }
 
-  const { data: active } = await supabaseAdmin
+  const { data: active } = await dbAdmin
     .from('payment_payouts')
     .select('id')
     .eq('gerant_clerk_user_id', clerkUserId)
@@ -1004,7 +1004,7 @@ export async function requestWithdrawal(
   }
 
   const now = new Date();
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('payment_payouts')
     .insert({
       reference: newPayoutReference(now),
@@ -1100,7 +1100,7 @@ export async function processScheduledPayoutsPawapay(
     throw error;
   }
 
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('payment_payouts')
     .select(PAYOUT_COLUMNS)
     .eq('status', 'scheduled')
@@ -1122,7 +1122,7 @@ export async function processScheduledPayoutsPawapay(
   for (const payout of payouts) {
     const settings = settingsByGerant.get(payout.gerant_clerk_user_id);
     if (!settings || !hasValidPawapayDestination(settings)) {
-      const { error: updateError } = await supabaseAdmin
+      const { error: updateError } = await dbAdmin
         .from('payment_payouts')
         .update({
           failure_code: 'payout_details_missing',
@@ -1136,7 +1136,7 @@ export async function processScheduledPayoutsPawapay(
       continue;
     }
 
-    const { data: claimed, error: claimError } = await supabaseAdmin
+    const { data: claimed, error: claimError } = await dbAdmin
       .from('payment_payouts')
       .update({
         status: 'processing',
@@ -1177,7 +1177,7 @@ export async function processScheduledPayoutsPawapay(
         );
         failed += 1;
       } else {
-        const { error: updateError } = await supabaseAdmin
+        const { error: updateError } = await dbAdmin
           .from('payment_payouts')
           .update({
             provider_transfer_id: result.payoutId,
@@ -1199,7 +1199,7 @@ export async function processScheduledPayoutsPawapay(
 
       // Issue incertaine : l'argent a pu partir. On garde `processing` et la
       // réconciliation relira pawaPay par identifiant.
-      const { error: updateError } = await supabaseAdmin
+      const { error: updateError } = await dbAdmin
         .from('payment_payouts')
         .update({
           failure_code: 'unconfirmed',
@@ -1234,7 +1234,7 @@ export async function reconcileProcessingPayoutsPawapay(
   }
 
   const cutoff = new Date(now.getTime() - PAYOUT_RECONCILE_MIN_AGE_MS).toISOString();
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('payment_payouts')
     .select(PAYOUT_COLUMNS)
     .eq('status', 'processing')
@@ -1251,7 +1251,7 @@ export async function reconcileProcessingPayoutsPawapay(
     if (!payout.provider_transfer_id) {
       const age = now.getTime() - new Date(payout.updated_at).getTime();
       if (age >= PAYOUT_UNCONFIRMED_RETRY_MS) {
-        const { error: updateError } = await supabaseAdmin
+        const { error: updateError } = await dbAdmin
           .from('payment_payouts')
           .update({
             status: 'scheduled',
@@ -1280,7 +1280,7 @@ export async function reconcileProcessingPayoutsPawapay(
         );
         updated += 1;
       } else {
-        const { error: updateError } = await supabaseAdmin
+        const { error: updateError } = await dbAdmin
           .from('payment_payouts')
           .update({ updated_at: new Date().toISOString() })
           .eq('id', payout.id);

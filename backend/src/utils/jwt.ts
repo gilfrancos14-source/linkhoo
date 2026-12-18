@@ -62,7 +62,7 @@ export function verifyToken(token: string): Promise<Record<string, any>> {
 export function decodeToken(token: string): Record<string, any> | null {
   try {
     return jwt.decode(token) as Record<string, any> | null;
-  } catch (error) {
+  } catch {
     return null;
   }
 }

@@ -165,7 +165,7 @@ router.patch('/:id/approve', requireAdminAuth, requirePermission('drivers'), asy
  * chauffeur en file est décidée par les endpoints approve/reject ci-dessus.
  */
 router.patch(
-  '/drivers/:id/documents/:docId/review',
+  '/:id/documents/:docId/review',
   requireAdminAuth,
   requirePermission('drivers'),
   async (req: Request, res: Response) => {

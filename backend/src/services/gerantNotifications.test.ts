@@ -6,8 +6,8 @@ const mocks = vi.hoisted(() => ({
   publish: vi.fn(),
 }));
 
-vi.mock('../config/supabase', () => ({
-  supabaseAdmin: { from: mocks.from },
+vi.mock('../config/db', () => ({
+  dbAdmin: { from: mocks.from },
 }));
 
 vi.mock('../utils/realtime', () => ({

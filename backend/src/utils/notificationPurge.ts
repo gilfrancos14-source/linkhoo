@@ -1,4 +1,4 @@
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 
 /** Rétention des notifications (décision P1 #8) : 30 jours. */
 export const NOTIFICATION_RETENTION_DAYS = 30;
@@ -16,7 +16,7 @@ export async function purgeOldNotifications(
   retentionDays: number = NOTIFICATION_RETENTION_DAYS,
 ): Promise<void> {
   try {
-    const { data, error } = await supabaseAdmin.rpc('purge_old_notifications', {
+    const { data, error } = await dbAdmin.rpc('purge_old_notifications', {
       p_retention_days: retentionDays,
     });
     if (error) {

@@ -3,19 +3,19 @@ import { verifyToken } from '@clerk/backend';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import partnersRouter from './partners';
 import { requireClerkAuth } from '../middleware/clerkAuth';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import {
   buildTestApp,
   clerkBearer,
   defaultVerifyToken,
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
   type FakeChain,
 } from '../testHelpers/supertestApp';
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('@clerk/backend', () => ({
@@ -31,7 +31,7 @@ let gerants: FakeChain;
 let partners: FakeChain;
 
 function stub(): void {
-  useSupabaseTables(supabaseAdmin.from, { gerants, partners });
+  useDbTables(dbAdmin.from, { gerants, partners });
 }
 
 const principal = clerkBearer('principal_1');

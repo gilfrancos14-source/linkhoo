@@ -34,9 +34,9 @@ export interface FakeChain {
 
 /**
  * Chaîne PostgREST simulée : chaque méthode d'agrégation renvoie la chaîne
- * elle-même (comme supabase-js), `single`/`maybeSingle` résolvent `result`,
+ * elle-même (comme db-js), `single`/`maybeSingle` résolvent `result`,
  * et attendre la chaîne entière résout aussi `result` (les appels sans
- * terminal, type `await supabase.from('x').insert(...)`).
+ * terminal, type `await db.from('x').insert(...)`).
  */
 export function fakeChain(result: { data?: unknown; error?: unknown; count?: number }): FakeChain {
   const chain = {} as FakeChain;
@@ -63,7 +63,7 @@ export function fakeChain(result: { data?: unknown; error?: unknown; count?: num
   chain.range = vi.fn(chainable);
   chain.single = vi.fn(async () => result);
   chain.maybeSingle = vi.fn(async () => result);
-  // La chaîne doit être « thenable » pour être awaitable comme supabase-js.
+  // La chaîne doit être « thenable » pour être awaitable comme db-js.
   // oxlint-disable-next-line unicorn/no-thenable
   chain.then = (onFulfilled, onRejected) =>
     Promise.resolve(result).then(
@@ -91,13 +91,13 @@ function defaultAdminsChain(): FakeChain {
 }
 
 /**
- * Branche `supabaseAdmin.from` sur un routage par table : chaque table reçoit
+ * Branche `dbAdmin.from` sur un routage par table : chaque table reçoit
  * sa propre chaîne, et une table dont on passe un tableau consomme les chaînes
  * dans l'ordre des appels (utile quand la même table est interrogée puis
  * modifiée dans un même traitement). Les tables non listées tombent sur une
  * chaîne vide `{ data: null, error: null }` (sauf `admins`, voir plus bas).
  */
-export function useSupabaseTables(
+export function useDbTables(
   fromMock: unknown,
   tables: Record<string, FakeChain | FakeChain[]>,
 ): void {
@@ -138,13 +138,13 @@ export const SIGNED_TEST_URL =
   'http://localhost:3001/api/media/verification-docs/user_1/fichier-test?exp=1794642991&sig=d227eba48ffdcedeb339e7f1f13bdf7ff7dbbf3e7aeca3895f6f3674a2d4453a';
 
 /**
- * Forme du module `../config/supabase` une fois mocké :
- *   vi.mock('../config/supabase', async () => {
+ * Forme du module `../config/db` une fois mocké :
+ *   vi.mock('../config/db', async () => {
  *     const helper = await import('../testHelpers/supertestApp');
- *     return helper.createSupabaseMock();
+ *     return helper.createDbMock();
  *   });
  */
-export function createSupabaseMock(): Record<string, unknown> {
+export function createDbMock(): Record<string, unknown> {
   storageBucket = {
     upload: vi.fn(async () => ({ data: { path: 'fichier-test' }, error: null })),
     getPublicUrl: vi.fn(() => ({
@@ -158,8 +158,8 @@ export function createSupabaseMock(): Record<string, unknown> {
   };
 
   return {
-    supabasePublic: { from: vi.fn() },
-    supabaseAdmin: {
+    dbPublic: { from: vi.fn() },
+    dbAdmin: {
       from: vi.fn(),
       rpc: vi.fn(),
       storage: { from: vi.fn(() => storageBucket) },
@@ -168,9 +168,9 @@ export function createSupabaseMock(): Record<string, unknown> {
   };
 }
 
-export function supabaseStorage(): FakeStorageBucket {
+export function dbStorage(): FakeStorageBucket {
   if (!storageBucket) {
-    throw new Error('createSupabaseMock() doit être appelé avant supabaseStorage()');
+    throw new Error('createDbMock() doit être appelé avant dbStorage()');
   }
   return storageBucket;
 }

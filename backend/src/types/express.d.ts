@@ -25,6 +25,15 @@ export interface RequestAdminPerms {
   perms: Set<string>;
 }
 
+export interface RequestActor {
+  type: ActorType;
+  id: string;
+  clerkUserId?: string;
+  email?: string;
+}
+
+export type ActorType = 'client' | 'gerant' | 'admin' | 'chauffeur';
+
 export interface RawBodyRequest {
   rawBody?: string;
 }
@@ -35,6 +44,7 @@ declare global {
       auth?: RequestAuthInfo;
       admin?: RequestAdminInfo;
       adminPerms?: RequestAdminPerms;
+      actor?: RequestActor;
       rawBody?: string;
     }
   }

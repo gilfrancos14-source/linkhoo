@@ -2,20 +2,20 @@ import request from 'supertest';
 import { verifyToken } from '@clerk/backend';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import reservationsRouter, { PENDING_TTL_MS } from './reservations';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { publishNotificationChanged } from '../utils/realtime';
 import {
   buildTestApp,
   clerkBearer,
   defaultVerifyToken,
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
   type FakeChain,
 } from '../testHelpers/supertestApp';
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('@clerk/backend', () => ({
@@ -74,7 +74,7 @@ let notifications: FakeChain;
 type TableName = 'gerants' | 'rooms' | 'reservations' | 'clients' | 'notifications';
 
 function stubTables(tables: Partial<Record<TableName, FakeChain | FakeChain[]>>): void {
-  useSupabaseTables(supabaseAdmin.from, {
+  useDbTables(dbAdmin.from, {
     gerants,
     rooms,
     reservations,
@@ -89,7 +89,7 @@ function mockRpc(
 ): void {
   const queue = Array.isArray(results) ? [...results] : null;
   const impl = Array.isArray(results) ? null : results;
-  const rpcMock = vi.mocked(supabaseAdmin.rpc) as unknown as {
+  const rpcMock = vi.mocked(dbAdmin.rpc) as unknown as {
     mockImplementation(impl: (_name: string, args: Record<string, unknown>) => Promise<unknown>): unknown;
   };
   rpcMock.mockImplementation(async (_name, args) =>
@@ -117,7 +117,7 @@ describe('POST /api/reservations', () => {
   it('401 sans authentification', async () => {
     const res = await request(app).post('/api/reservations').send(validReservation);
     expect(res.status).toBe(401);
-    expect(supabaseAdmin.rpc).not.toHaveBeenCalled();
+    expect(dbAdmin.rpc).not.toHaveBeenCalled();
   });
 
   it('403 sans profil client', async () => {
@@ -143,7 +143,7 @@ describe('POST /api/reservations', () => {
       .send({ ...validReservation, client_email: 'victime@example.ci' });
 
     expect(res.status).toBe(201);
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith(
+    expect(dbAdmin.rpc).toHaveBeenCalledWith(
       'create_reservation_checked',
       expect.objectContaining({ p_client_email: 'jean@example.ci' }),
     );
@@ -183,7 +183,7 @@ describe('POST /api/reservations', () => {
     });
     expect(res.status).toBe(400);
     expect(res.body.error).toContain('/ nuit');
-    expect(supabaseAdmin.rpc).not.toHaveBeenCalled();
+    expect(dbAdmin.rpc).not.toHaveBeenCalled();
   });
 
   it('201 : applique la remise du gérant au montant enregistré', async () => {
@@ -207,7 +207,7 @@ describe('POST /api/reservations', () => {
       .send(validReservation);
 
     expect(res.status).toBe(201);
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith(
+    expect(dbAdmin.rpc).toHaveBeenCalledWith(
       'create_reservation_checked',
       expect.objectContaining({ p_montant: 12750 }),
     );
@@ -240,7 +240,7 @@ describe('POST /api/reservations', () => {
 
     expect(res.status).toBe(201);
     expect(res.body).toEqual({ id: 'resa-1', statut: 'en_attente', payment: null });
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith(
+    expect(dbAdmin.rpc).toHaveBeenCalledWith(
       'create_reservation_checked',
       expect.objectContaining({
         p_room_id: 'room-1',
@@ -250,7 +250,7 @@ describe('POST /api/reservations', () => {
       }),
     );
     // Le message libre du client a été retiré : plus aucun p_message envoyé.
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith(
+    expect(dbAdmin.rpc).toHaveBeenCalledWith(
       'create_reservation_checked',
       expect.not.objectContaining({ p_message: expect.anything() }),
     );
@@ -282,7 +282,7 @@ describe('POST /api/reservations', () => {
     });
 
     expect(res.status).toBe(201);
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith(
+    expect(dbAdmin.rpc).toHaveBeenCalledWith(
       'create_reservation_checked',
       expect.objectContaining({ p_montant: 240000, p_duree_nombre: 2, p_duree_unite: 'mois' }),
     );
@@ -307,7 +307,7 @@ describe('POST /api/reservations', () => {
       .send({ ...validReservation, client_key: 'ck-idem-12345678' });
 
     expect(res.status).toBe(201);
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith(
+    expect(dbAdmin.rpc).toHaveBeenCalledWith(
       'create_reservation_checked',
       expect.objectContaining({ p_client_key: 'ck-idem-12345678' }),
     );
@@ -325,7 +325,7 @@ describe('POST /api/reservations', () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ ...existing, payment: null });
-    expect(supabaseAdmin.rpc).not.toHaveBeenCalled();
+    expect(dbAdmin.rpc).not.toHaveBeenCalled();
     expect(notifications.insert).not.toHaveBeenCalled();
     expect(publishNotificationChanged).not.toHaveBeenCalled();
   });
@@ -344,7 +344,7 @@ describe('POST /api/reservations', () => {
 
     expect(res.status).toBe(404);
     expect(res.body).not.toHaveProperty('client_name');
-    expect(supabaseAdmin.rpc).not.toHaveBeenCalled();
+    expect(dbAdmin.rpc).not.toHaveBeenCalled();
   });
 
   it('200 : course entre deux rejeux → la RPC renvoie la ligne gagnante, sans notification', async () => {
@@ -575,7 +575,7 @@ describe('PATCH /api/reservations/:id', () => {
       .send({ statut: 'confirmee' });
 
     expect(res.status).toBe(200);
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('confirm_reservation_checked', {
+    expect(dbAdmin.rpc).toHaveBeenCalledWith('confirm_reservation_checked', {
       p_reservation_id: 'r1',
     });
   });
@@ -646,7 +646,7 @@ describe('PATCH /api/reservations/:id', () => {
       .send({ statut: 'confirmee' });
 
     expect(res.status).toBe(200);
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('confirm_reservation_checked', {
+    expect(dbAdmin.rpc).toHaveBeenCalledWith('confirm_reservation_checked', {
       p_reservation_id: 'r1',
     });
     expect(res.body).toEqual(
@@ -845,7 +845,7 @@ describe('GET /api/reservations/check', () => {
     expect(res.body).toEqual({ hasConflict: false });
     // Le test de chevauchement est délégué au SQL : PostgREST tronque les
     // réponses brutes à 1000 lignes, ce qui produisait de faux « aucun conflit ».
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('has_date_conflict', {
+    expect(dbAdmin.rpc).toHaveBeenCalledWith('has_date_conflict', {
       p_room_id: 'room-1',
       p_date_debut: '2026-05-01',
       p_date_fin: '2026-05-04',
@@ -885,7 +885,7 @@ describe('GET /api/reservations/check', () => {
 
 describe('GET /api/reservations/gerant-pending', () => {
   it('renvoie 0 pour un compte qui n’est pas un gérant qualifié', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       gerants: fakeChain({ data: null, error: null }),
     });
 

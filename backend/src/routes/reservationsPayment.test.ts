@@ -2,7 +2,7 @@ import request from 'supertest';
 import { verifyToken } from '@clerk/backend';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import reservationsRouter from './reservations';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { PawapayConfigError } from '../payments/pawapay/config';
 import { PawapayApiError } from '../payments/pawapay/client';
 import { PaymentServiceError } from '../payments/errors';
@@ -11,15 +11,15 @@ import {
   clerkBearer,
   defaultVerifyToken,
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
   type FakeChain,
 } from '../testHelpers/supertestApp';
 import { startBookingPayment, confirmBookingPayment } from '../payments/service/booking';
 import { requestReservationRefund } from '../payments/service/refund';
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('@clerk/backend', () => ({
@@ -92,7 +92,7 @@ const paidReservation = {
 };
 
 function stubTables(tables: Record<string, FakeChain | FakeChain[]> = {}): void {
-  useSupabaseTables(supabaseAdmin.from, {
+  useDbTables(dbAdmin.from, {
     clients: fakeChain({ data: { email: 'jean@example.ci' }, error: null }),
     reservations: fakeChain({ data: { client_email: 'jean@example.ci' }, error: null }),
     ...tables,
@@ -259,7 +259,7 @@ describe('création avec paiement', () => {
         error: null,
       }),
     });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: [{ id: 'resa-1', statut: 'en_attente' }],
       error: null,
     } as never);
@@ -289,7 +289,7 @@ describe('création avec paiement', () => {
         error: null,
       }),
     });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: [{ id: 'resa-1', statut: 'en_attente' }],
       error: null,
     } as never);
@@ -366,7 +366,7 @@ describe('remboursement sur annulation', () => {
       ],
       rooms: fakeChain({ data: { gerant_id: 'user_1' }, error: null }),
     });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: [{ id: 'r1', statut: 'confirmee' }],
       error: null,
     } as never);

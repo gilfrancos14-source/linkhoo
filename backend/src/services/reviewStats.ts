@@ -1,4 +1,4 @@
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 
 export interface RoomReviewStats {
   /** Moyenne des notes d'appartement, arrondie à une décimale. */
@@ -36,7 +36,7 @@ export async function fetchRoomReviewStats(
   const ids = [...new Set(roomIds.filter((id) => typeof id === 'string' && id.length > 0))];
   if (ids.length === 0) return stats;
 
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('reviews')
     .select('room_id, note_appartement')
     .in('room_id', ids);

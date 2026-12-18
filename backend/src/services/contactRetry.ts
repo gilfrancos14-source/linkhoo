@@ -11,7 +11,7 @@
  *   - ticks chaînés avec un flag `running` : aucun chevauchement.
  */
 
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { contactMessageSchema } from '../validations/contact';
 import { sendContactEmail } from './mailer';
 
@@ -63,7 +63,7 @@ export interface ContactRetryResult {
 
 async function releaseStaleLocks(now: Date): Promise<number> {
   const cutoff = new Date(now.getTime() - LOCK_TIMEOUT_MS).toISOString();
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from(TABLE)
     .update({ status: 'failed', locked_at: null })
     .eq('status', 'processing')
@@ -74,10 +74,10 @@ async function releaseStaleLocks(now: Date): Promise<number> {
 }
 
 async function fetchDueRows(nowIso: string): Promise<FailedContactRow[]> {
-  // Deux builders distincts : les méthodes du builder Supabase sont mutables,
+  // Deux builders distincts : les méthodes du builder la base sont mutables,
   // les réutiliser appliquerait les deux filtres aux deux requêtes.
   const buildQuery = () =>
-    supabaseAdmin.from(TABLE).select(COLUMNS)
+    dbAdmin.from(TABLE).select(COLUMNS)
       .eq('status', 'failed')
       .lt('attempts', CONTACT_MAX_ATTEMPTS)
       .order('created_at', { ascending: true });
@@ -99,7 +99,7 @@ async function fetchDueRows(nowIso: string): Promise<FailedContactRow[]> {
 }
 
 async function claim(row: FailedContactRow, nowIso: string): Promise<boolean> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from(TABLE)
     .update({ status: 'processing', locked_at: nowIso })
     .eq('id', row.id)
@@ -140,7 +140,7 @@ export async function runContactRetries(now: Date = new Date()): Promise<Contact
       });
       await sendContactEmail(input);
 
-      const { error } = await supabaseAdmin
+      const { error } = await dbAdmin
         .from(TABLE)
         .update({
           status: 'sent',
@@ -157,7 +157,7 @@ export async function runContactRetries(now: Date = new Date()): Promise<Contact
       const reason = error instanceof Error ? error.message : 'Erreur inconnue';
       const attempts = row.attempts + 1;
       const exhausted = attempts >= CONTACT_MAX_ATTEMPTS;
-      const { error: updateError } = await supabaseAdmin
+      const { error: updateError } = await dbAdmin
         .from(TABLE)
         .update({
           status: 'failed',

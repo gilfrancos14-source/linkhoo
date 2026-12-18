@@ -23,7 +23,7 @@
  *   ligne qu'un webhook pourrait encore sauver.
  */
 
-import { supabaseAdmin } from '../../config/supabase';
+import { dbAdmin } from '../../config/db';
 
 /**
  * 30 min = TTL checkout maximal (pawaPay : 30 min configurable). En dessous,
@@ -53,7 +53,7 @@ export async function cleanupOrphanPayments(
   const cutoff = new Date(now.getTime() - ORPHAN_MIN_AGE_MS).toISOString();
   const nowIso = now.toISOString();
 
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('payments')
     .select('id, reference')
     .in('status', ['created', 'pending', 'requires_action'])
@@ -69,7 +69,7 @@ export async function cleanupOrphanPayments(
     return { checked: 0, cleaned: 0 };
   }
 
-  const { error: updateError } = await supabaseAdmin
+  const { error: updateError } = await dbAdmin
     .from('payments')
     .update({
       status: 'canceled',

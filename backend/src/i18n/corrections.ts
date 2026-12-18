@@ -1,4 +1,4 @@
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import type { ContentLocale } from './translations';
 
 /**
@@ -12,7 +12,7 @@ export async function saveCorrection(
   field: string,
   value: string,
 ): Promise<void> {
-  const { data: existing } = await (supabaseAdmin as any)
+  const { data: existing } = await (dbAdmin as any)
     .from('translations')
     .select('source_hash')
     .eq('entity_type', entityType)
@@ -21,7 +21,7 @@ export async function saveCorrection(
     .eq('field', field)
     .maybeSingle();
 
-  await (supabaseAdmin as any).from('translations').upsert({
+  await (dbAdmin as any).from('translations').upsert({
     entity_type: entityType,
     entity_id: entityId,
     locale,
@@ -33,7 +33,7 @@ export async function saveCorrection(
   });
 
   // La correction retire l'annonce de la file « À revoir ».
-  await (supabaseAdmin as any)
+  await (dbAdmin as any)
     .from('translation_jobs')
     .update({ status: 'done', updated_at: new Date().toISOString() })
     .eq('entity_type', entityType)

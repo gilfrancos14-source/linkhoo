@@ -2,19 +2,19 @@ import request from 'supertest';
 import { verifyToken } from '@clerk/backend';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import messagesRouter from './messages';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import {
   buildTestApp,
   clerkBearer,
   defaultVerifyToken,
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
   type FakeChain,
 } from '../testHelpers/supertestApp';
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('@clerk/backend', () => ({
@@ -36,7 +36,7 @@ let notifications: ChainOrQueue;
 type TableName = 'clients' | 'gerants' | 'rooms' | 'conversations' | 'messages' | 'notifications';
 
 function stubTables(tables: Partial<Record<TableName, ChainOrQueue>> = {}): void {
-  useSupabaseTables(supabaseAdmin.from, {
+  useDbTables(dbAdmin.from, {
     clients,
     gerants,
     rooms,
@@ -66,7 +66,7 @@ const conversationRow = {
 };
 
 function stubInboxRpc(data: unknown): void {
-  vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data, error: null } as never);
+  vi.mocked(dbAdmin.rpc).mockResolvedValue({ data, error: null } as never);
 }
 
 beforeEach(() => {
@@ -106,7 +106,7 @@ describe('GET /api/messages/conversations', () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual(page);
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('messages_inbox', {
+    expect(dbAdmin.rpc).toHaveBeenCalledWith('messages_inbox', {
       p_clerk_user_id: 'user_client',
       p_side: 'client',
       p_page: 1,
@@ -122,7 +122,7 @@ describe('GET /api/messages/conversations', () => {
       .get('/api/messages/conversations?page=0')
       .set('Authorization', clerkBearer('user_client'));
     expect(res.status).toBe(400);
-    expect(supabaseAdmin.rpc).not.toHaveBeenCalled();
+    expect(dbAdmin.rpc).not.toHaveBeenCalled();
   });
 });
 
@@ -146,7 +146,7 @@ describe('GET /api/messages/gerant/conversations', () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual(page);
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('messages_inbox', {
+    expect(dbAdmin.rpc).toHaveBeenCalledWith('messages_inbox', {
       p_clerk_user_id: 'user_gerant',
       p_side: 'gerant',
       p_page: 1,
@@ -166,7 +166,7 @@ describe('GET /api/messages/unread', () => {
   it('200 : renvoie le compteur non lu du client', async () => {
     clients = fakeChain({ data: { id: 'client-uuid-1' }, error: null });
     stubTables();
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: 3, error: null } as never);
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({ data: 3, error: null } as never);
 
     const res = await request(app)
       .get('/api/messages/unread')
@@ -174,7 +174,7 @@ describe('GET /api/messages/unread', () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ count: 3 });
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('messages_unread_total', {
+    expect(dbAdmin.rpc).toHaveBeenCalledWith('messages_unread_total', {
       p_clerk_user_id: 'user_client',
       p_side: 'client',
     });
@@ -192,7 +192,7 @@ describe('GET /api/messages/gerant/unread', () => {
   it('200 : renvoie le compteur non lu du gérant', async () => {
     gerants = fakeChain({ data: { id: 'gerant-uuid-1' }, error: null });
     stubTables();
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: 0, error: null } as never);
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({ data: 0, error: null } as never);
 
     const res = await request(app)
       .get('/api/messages/gerant/unread')
@@ -200,7 +200,7 @@ describe('GET /api/messages/gerant/unread', () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ count: 0 });
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('messages_unread_total', {
+    expect(dbAdmin.rpc).toHaveBeenCalledWith('messages_unread_total', {
       p_clerk_user_id: 'user_gerant',
       p_side: 'gerant',
     });

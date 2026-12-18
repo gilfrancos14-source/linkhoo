@@ -5,7 +5,7 @@
      de `e2e/fixtures.ts`. Indispensable : les requêtes émises par le
      service worker ne sont pas interceptables par `page.route()`, donc un
      mock côté Playwright serait ignoré une fois le SW actif.
-   - Aucune dépendance au backend, aux secrets Supabase ou à Clerk.
+   - Aucune dépendance au backend, aux secrets externes ou à Clerk.
    Ce fichier n'est jamais importé par l'application ; il n'est lancé que
    par `playwright.offline.config.ts` (script `test:e2e:offline`). */
 

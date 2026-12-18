@@ -7,7 +7,7 @@
  * événement orphelin. Seules les erreurs techniques (DB, réseau) remontent.
  */
 
-import { supabaseAdmin } from '../../config/supabase';
+import { dbAdmin } from '../../config/db';
 import { pool } from '../../db/pool';
 import { logger } from '../../lib/logger';
 import { PaymentServiceError } from '../errors';
@@ -69,7 +69,7 @@ async function findPaymentBy(
   column: 'pawapay_checkout_id' | 'pawapay_deposit_id' | 'reference',
   value: string,
 ): Promise<PawapayPaymentRow | null> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('payments')
     .select('reference, purpose, amount, currency, status, fulfilled_at')
     .eq(column, value)
@@ -121,7 +121,7 @@ async function claimCompletedPayment(
         : String(error);
     if (!message.includes('PAYMENT_NOT_PAYABLE')) throw error;
 
-    const { error: resetError } = await supabaseAdmin
+    const { error: resetError } = await dbAdmin
       .from('payments')
       .update({ status: 'pending', updated_at: new Date().toISOString() })
       .eq('reference', payment.reference)
@@ -228,7 +228,7 @@ async function applyCheckoutCallback(checkout: CheckoutResource): Promise<Pawapa
     patch.status = statusMap[checkout.status] ?? 'pending';
   }
 
-  let query = supabaseAdmin.from('payments').update(patch).eq('reference', payment.reference);
+  let query = dbAdmin.from('payments').update(patch).eq('reference', payment.reference);
   if (!isCompleted) query = query.in('status', [...OPEN_PAYMENT_STATUSES]);
 
   const { error } = await query;
@@ -298,7 +298,7 @@ async function applyDepositCallback(deposit: DepositResource): Promise<PawapayWe
     patch.status = statusMap[deposit.status] ?? 'pending';
   }
 
-  let query = supabaseAdmin.from('payments').update(patch).eq('reference', payment.reference);
+  let query = dbAdmin.from('payments').update(patch).eq('reference', payment.reference);
   if (!isCompleted) query = query.in('status', [...OPEN_PAYMENT_STATUSES]);
 
   const { error } = await query;
@@ -331,7 +331,7 @@ async function applyRefundCallback(refund: RefundResource): Promise<PawapayWebho
 
   const newStatus = statusMap[refund.status] ?? 'processing';
 
-  let query = supabaseAdmin
+  let query = dbAdmin
     .from('payment_refunds')
     .update({
       status: newStatus,
@@ -383,7 +383,7 @@ async function applyPayoutCallback(payout: PayoutResource): Promise<PawapayWebho
   const isCompleted = payout.status === 'COMPLETED';
   const isFailed = payout.status === 'FAILED' || payout.status === 'REJECTED';
 
-  let query = supabaseAdmin
+  let query = dbAdmin
     .from('payment_payouts')
     .update({
       status: newStatus,

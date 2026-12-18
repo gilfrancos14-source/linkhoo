@@ -7,7 +7,7 @@ import { EQUIPMENT_KEYS, RESTAURATION_KEYS } from '../config/equipments';
 /**
  * Champs communs création / mise à jour. Les images utilisent ici le schéma
  * de compatibilité : une mise à jour doit pouvoir renvoyer telles quelles les
- * URLs historiques déjà enregistrées (`/images/…`, ancien Supabase).
+ * URLs historiques déjà enregistrées (`/images/…`, ancien la base).
  * La route PUT vérifie en plus que toute URL non-plateforme appartient déjà à
  * l'annonce (voir `routes/rooms.ts`), donc aucune nouvelle URL historique ne
  * peut être injectée.

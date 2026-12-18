@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { isPermissionKey } from '../config/adminPermissions';
 import type { RequestAdminPerms } from '../types/express';
 
@@ -14,7 +14,7 @@ async function loadAdminPerms(req: Request): Promise<RequestAdminPerms | null> {
   const adminId = req.admin?.adminId;
   if (!adminId) return null;
 
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('admins')
     .select('is_superadmin, permissions')
     .eq('id', adminId)

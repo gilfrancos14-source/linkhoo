@@ -2,15 +2,15 @@ import request from 'supertest';
 import bcrypt from 'bcrypt';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import adminRouter from './admin';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { publishNotificationChanged } from '../utils/realtime';
 import {
   adminToken,
   buildTestApp,
   fakeChain,
   SIGNED_TEST_URL,
-  supabaseStorage,
-  useSupabaseTables,
+  dbStorage,
+  useDbTables,
   type FakeChain,
 } from '../testHelpers/supertestApp';
 
@@ -18,9 +18,9 @@ vi.hoisted(() => {
   process.env.ADMIN_JWT_SECRET = 'secret-de-test';
 });
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 // P1 #8 : les publications Realtime sont neutralisées, assertions via le spy.
@@ -51,7 +51,7 @@ type TableName =
   | 'client_notifications';
 
 function stubTables(tables: Partial<Record<TableName, FakeChain | FakeChain[]>> = {}): void {
-  useSupabaseTables(supabaseAdmin.from, {
+  useDbTables(dbAdmin.from, {
     gerants,
     rooms,
     reservations,
@@ -274,20 +274,20 @@ describe('GET /api/admin/stats', () => {
       rooms: { total: 2, available: 1, unavailable: 1 },
       reservations: { total: 3, pending: 1, confirmed: 1, cancelled: 1, totalRevenue: 50000 },
     };
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: stats, error: null } as never);
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({ data: stats, error: null } as never);
 
     const res = await request(app).get('/api/admin/stats').set(auth(adminToken()));
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual(stats);
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('admin_stats', { p_period: 'all' });
+    expect(dbAdmin.rpc).toHaveBeenCalledWith('admin_stats', { p_period: 'all' });
     // Plus aucun chargement de table entière pour les statistiques :
     // seule la lecture de permission (admins) subsiste côté from().
-    expect(vi.mocked(supabaseAdmin.from).mock.calls.map((call) => call[0])).toEqual(['admins']);
+    expect(vi.mocked(dbAdmin.from).mock.calls.map((call) => call[0])).toEqual(['admins']);
   });
 
   it('200 : transmet la période demandée à la RPC', async () => {
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: { gerants: {}, rooms: {}, reservations: {} },
       error: null,
     } as never);
@@ -297,7 +297,7 @@ describe('GET /api/admin/stats', () => {
       .set(auth(adminToken()));
 
     expect(res.status).toBe(200);
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('admin_stats', { p_period: 'quarter' });
+    expect(dbAdmin.rpc).toHaveBeenCalledWith('admin_stats', { p_period: 'quarter' });
   });
 
   it('400 sur une période inconnue', async () => {
@@ -306,11 +306,11 @@ describe('GET /api/admin/stats', () => {
       .set(auth(adminToken()));
 
     expect(res.status).toBe(400);
-    expect(supabaseAdmin.rpc).not.toHaveBeenCalled();
+    expect(dbAdmin.rpc).not.toHaveBeenCalled();
   });
 
   it('500 si la RPC remonte une erreur', async () => {
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: null,
       error: { message: 'ERREUR_BDD' },
     } as never);
@@ -491,7 +491,7 @@ describe('GET /api/admin/gerants/:id/documents', () => {
       .set(auth(adminToken()));
 
     expect(res.status).toBe(200);
-    expect(supabaseStorage().createSignedUrl).toHaveBeenCalledWith(
+    expect(dbStorage().createSignedUrl).toHaveBeenCalledWith(
       'user_1/front.webp',
       3600,
     );
@@ -511,7 +511,7 @@ describe('GET /api/admin/gerants/:id/documents', () => {
       .set(auth(adminToken()));
 
     expect(res.status).toBe(200);
-    expect(supabaseStorage().createSignedUrl).not.toHaveBeenCalled();
+    expect(dbStorage().createSignedUrl).not.toHaveBeenCalled();
     expect(res.body[0].file_url).toBeNull();
   });
 });
@@ -738,13 +738,13 @@ describe('GET /api/admin/reservations', () => {
       limit: 20,
       counts: { total: 1, pending: 1, confirmed: 0, cancelled: 0 },
     };
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: payload, error: null } as never);
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({ data: payload, error: null } as never);
 
     const res = await request(app).get('/api/admin/reservations').set(auth(adminToken()));
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual(payload);
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('admin_reservations', {
+    expect(dbAdmin.rpc).toHaveBeenCalledWith('admin_reservations', {
       p_statut: null,
       p_search: null,
       p_page: 1,
@@ -752,11 +752,11 @@ describe('GET /api/admin/reservations', () => {
     });
     // La qualification des gérants et la pagination sont désormais en SQL :
     // aucune table n'est chargée en mémoire (seule la permission est lue).
-    expect(vi.mocked(supabaseAdmin.from).mock.calls.map((call) => call[0])).toEqual(['admins']);
+    expect(vi.mocked(dbAdmin.from).mock.calls.map((call) => call[0])).toEqual(['admins']);
   });
 
   it('200 : transmet statut, recherche et pagination à la RPC', async () => {
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: { items: [], total: 0, page: 2, limit: 50 },
       error: null,
     } as never);
@@ -766,7 +766,7 @@ describe('GET /api/admin/reservations', () => {
       .set(auth(adminToken()));
 
     expect(res.status).toBe(200);
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('admin_reservations', {
+    expect(dbAdmin.rpc).toHaveBeenCalledWith('admin_reservations', {
       p_statut: 'confirmee',
       p_search: 'paul',
       p_page: 2,
@@ -775,7 +775,7 @@ describe('GET /api/admin/reservations', () => {
   });
 
   it('200 : accepte statut=all sans filtre côté SQL', async () => {
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: { items: [], total: 0, page: 1, limit: 20 },
       error: null,
     } as never);
@@ -785,7 +785,7 @@ describe('GET /api/admin/reservations', () => {
       .set(auth(adminToken()));
 
     expect(res.status).toBe(200);
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith(
+    expect(dbAdmin.rpc).toHaveBeenCalledWith(
       'admin_reservations',
       expect.objectContaining({ p_statut: 'all' }),
     );
@@ -807,11 +807,11 @@ describe('GET /api/admin/reservations', () => {
       .set(auth(adminToken()));
     expect(statutInconnu.status).toBe(400);
 
-    expect(supabaseAdmin.rpc).not.toHaveBeenCalled();
+    expect(dbAdmin.rpc).not.toHaveBeenCalled();
   });
 
   it('500 si la RPC remonte une erreur', async () => {
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: null,
       error: { message: 'ERREUR_BDD' },
     } as never);
@@ -872,7 +872,7 @@ describe('POST /api/admin/reservations/:id/check-availability', () => {
   it('200 : confirme quand le RPC ne détecte aucun conflit', async () => {
     reservations = fakeChain({ data: reservationRow(true), error: null });
     stubTables();
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: null, error: null } as never);
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({ data: null, error: null } as never);
 
     const res = await request(app)
       .post('/api/admin/reservations/res1/check-availability')
@@ -880,7 +880,7 @@ describe('POST /api/admin/reservations/:id/check-availability', () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ statut: 'confirmee', reason: null });
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('confirm_reservation_checked', {
+    expect(dbAdmin.rpc).toHaveBeenCalledWith('confirm_reservation_checked', {
       p_reservation_id: 'res1',
     });
     expect(clientNotifications.insert).toHaveBeenCalledWith(
@@ -893,7 +893,7 @@ describe('POST /api/admin/reservations/:id/check-availability', () => {
     const fetched = fakeChain({ data: reservationRow(true), error: null });
     const updated = fakeChain({ data: null, error: null });
     stubTables({ reservations: [fetched, updated] });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: null,
       error: { message: 'DATE_CONFLICT: plage déjà prise' },
     } as never);
@@ -914,7 +914,7 @@ describe('POST /api/admin/reservations/:id/check-availability', () => {
   it('404 : le RPC renvoie NOT_FOUND', async () => {
     reservations = fakeChain({ data: reservationRow(true), error: null });
     stubTables();
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: null,
       error: { message: 'NOT_FOUND' },
     } as never);
@@ -928,7 +928,7 @@ describe('POST /api/admin/reservations/:id/check-availability', () => {
   it('500 : erreur RPC inattendue remontée à errorHandler', async () => {
     reservations = fakeChain({ data: reservationRow(true), error: null });
     stubTables();
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: null,
       error: { message: 'ERREUR_BDD' },
     } as never);

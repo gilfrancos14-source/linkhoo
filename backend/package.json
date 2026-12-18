@@ -38,7 +38,6 @@
     "@clerk/backend": "^3.27.0",
     "@huggingface/transformers": "^4.3.1",
     "@maxmind/geoip2-node": "^7.1.0",
-    "@supabase/supabase-js": "^2.49.1",
     "@types/ws": "^8.18.2",
     "bcrypt": "^6.0.0",
     "compression": "^1.8.2",

@@ -1,6 +1,6 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
-import { supabaseAdmin, supabasePublic } from '../config/supabase';
+import { dbAdmin, dbPublic } from '../config/db';
 import { isMarketCode, type MarketCode } from '../config/markets';
 import { ROOM_COLUMNS } from '../utils/selects';
 import { createClientLimiter } from '../utils/rateLimiters';
@@ -107,7 +107,7 @@ router.get('/local-rooms', discoverLimiter, async (req: Request, res: Response, 
     const cached = responseCache.get<DiscoverResponse>(cacheKey);
     if (cached) return res.json(cached);
 
-    const { data, error } = await supabasePublic
+    const { data, error } = await dbPublic
       .from('rooms')
       .select(ROOM_COLUMNS)
       .eq('market', market)
@@ -153,7 +153,7 @@ router.get('/neighbor-rooms', discoverLimiter, async (req: Request, res: Respons
     const cached = responseCache.get<DiscoverResponse>(cacheKey);
     if (cached) return res.json(cached);
 
-    const { data, error } = await supabasePublic
+    const { data, error } = await dbPublic
       .from('rooms')
       .select(ROOM_COLUMNS)
       .eq('market', market)
@@ -200,7 +200,7 @@ router.get('/weekend-rooms', discoverLimiter, async (req: Request, res: Response
     // Même règle que /api/rooms/available : une réservation non annulée qui
     // chevauche [samedi, lundi[ bloque la chambre.
     const overlapping = await fetchAllRows<{ room_id: string | null }>((from, to) =>
-      supabaseAdmin
+      dbAdmin
         .from('reservations')
         .select('room_id')
         .neq('statut', 'annulee')
@@ -214,7 +214,7 @@ router.get('/weekend-rooms', discoverLimiter, async (req: Request, res: Response
     );
 
     const rows = await fetchAllRows<Record<string, unknown>>((from, to) =>
-      supabasePublic
+      dbPublic
         .from('rooms')
         .select(ROOM_COLUMNS)
         .eq('market', market)
@@ -293,7 +293,7 @@ router.get('/top-cities', discoverLimiter, async (req: Request, res: Response, n
       disponible: boolean | null;
       img: string | null;
     }>((from, to) =>
-      supabasePublic
+      dbPublic
         .from('rooms')
         .select('market, ville, disponible, img')
         .not('ville', 'is', null)
@@ -343,7 +343,7 @@ router.get('/city-rooms', discoverLimiter, async (req: Request, res: Response, n
     const cached = responseCache.get<DiscoverResponse & { ville: string }>(cacheKey);
     if (cached) return res.json(cached);
 
-    const { data, error } = await supabasePublic
+    const { data, error } = await dbPublic
       .from('rooms')
       .select(ROOM_COLUMNS)
       .eq('market', market)

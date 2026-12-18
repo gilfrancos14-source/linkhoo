@@ -1,4 +1,4 @@
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 
 /**
  * Résout un contact partenaire pour le gérant principal authentifié.
@@ -15,7 +15,7 @@ export async function resolveManagedPartnerId(
   managerId: string,
 ): Promise<string | null | undefined> {
   if (!partnerId) return null;
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('partners')
     .select('id')
     .eq('id', partnerId)

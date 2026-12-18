@@ -1,10 +1,11 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { randomUUID } from 'crypto';
 import bcrypt from 'bcrypt';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { publishNotificationChanged } from '../utils/realtime';
 import { sendClientNotificationEmail } from '../services/mailer';
 import { requireAdminAuth, signAdminToken } from '../middleware/requireAdminAuth';
+import { getLegacyAliasStats } from '../http/legacy';
 import { requirePermission, requireSuperadmin } from '../middleware/adminPermissions';
 import { ADMIN_PERMISSIONS } from '../config/adminPermissions';
 import {
@@ -44,6 +45,14 @@ import { listAdminPayouts, retryAdminPayout } from '../payments/service/payoutAd
 import { notifyGerantPayoutRetry } from '../services/gerantNotifications';
 import { z } from 'zod';
 import adminDriversRoutes from './admin-drivers';
+import { adminRouter as locationAdminRouter } from './location-tracking';
+import uploadRouter from './upload';
+import { adminRouter as categoriesAdminRouter } from './categories';
+import { adminRouter as bannersAdminRouter } from './banners';
+import { adminRouter as eventsAdminRouter } from './events';
+import { adminRouter as tourismAdminRouter } from './tourism';
+import { adminRouter as escapadesAdminRouter } from './escapades';
+import { adminRouter as promotionsAdminRouter } from './promotionRoutes';
 
 const promoGroupSchema = z.object({
   promo_group: z.enum(['promo_15', 'promo_10', 'promo_5']).nullable(),
@@ -95,7 +104,7 @@ router.post('/login', async (req: Request, res: Response, next: NextFunction) =>
       return res.status(400).json({ error: 'Données invalides' });
     }
 
-    const { data: admin, error } = await supabaseAdmin
+    const { data: admin, error } = await dbAdmin
       .from('admins')
       .select('id, email, password_hash, nom, prenom')
       .eq('email', parsed.data.email)
@@ -158,6 +167,10 @@ router.post('/logout', (_req: Request, res: Response) => {
   res.json({ ok: true });
 });
 
+router.get('/legacy-alias-stats', requireAdminAuth, requirePermission('stats'), (_req: Request, res: Response) => {
+  res.json({ generated_at: new Date().toISOString(), aliases: getLegacyAliasStats() });
+});
+
 router.get('/stats', requireAdminAuth, requirePermission('stats'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const period = z.enum(['all', 'month', 'quarter', 'year']).safeParse(req.query.period ?? 'all');
@@ -167,7 +180,7 @@ router.get('/stats', requireAdminAuth, requirePermission('stats'), async (req: R
     // Agrégats calculés en SQL par la RPC (P1 #7) : plus de chargement des
     // tables gerants/rooms/reservations entières en mémoire. La période est
     // transmise à la fonction pour borner les comptages et le CA.
-    const { data, error } = await supabaseAdmin.rpc('admin_stats', { p_period: period.data });
+    const { data, error } = await dbAdmin.rpc('admin_stats', { p_period: period.data });
     if (error) throw error;
     res.json(data);
   } catch (err) {
@@ -183,7 +196,7 @@ router.get('/translations/review', requireAdminAuth, requirePermission('stats'),
 
     // On ne remonte que les contenus signalés par l'aller-retour du worker,
     // pas toutes les traductions automatiques.
-    const { data: flagged, error: jobsError } = await (supabaseAdmin as any)
+    const { data: flagged, error: jobsError } = await (dbAdmin as any)
       .from('translation_jobs')
       .select('entity_type, entity_id')
       .eq('status', 'review')
@@ -198,7 +211,7 @@ router.get('/translations/review', requireAdminAuth, requirePermission('stats'),
       return;
     }
 
-    const { data, error } = await (supabaseAdmin as any)
+    const { data, error } = await (dbAdmin as any)
       .from('translations')
       .select('entity_type, entity_id, locale, field, value, status, source_hash, updated_at')
       .eq('locale', locale.data)
@@ -217,7 +230,7 @@ router.get('/translations/glossary', requireAdminAuth, requirePermission('stats'
   try {
     const locale = z.enum(['en', 'es']).safeParse(req.query.locale ?? 'en');
     if (!locale.success) return res.status(400).json({ error: 'Langue invalide' });
-    const { data, error } = await (supabaseAdmin as any)
+    const { data, error } = await (dbAdmin as any)
       .from('translation_glossary')
       .select('source_term, target_term')
       .eq('locale', locale.data)
@@ -240,7 +253,7 @@ router.put('/translations/glossary', requireAdminAuth, requirePermission('stats'
       .strict()
       .safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: 'Terme invalide' });
-    const { error } = await (supabaseAdmin as any)
+    const { error } = await (dbAdmin as any)
       .from('translation_glossary')
       .upsert({
         source_term: parsed.data.sourceTerm,
@@ -285,7 +298,7 @@ router.put('/translations', requireAdminAuth, requirePermission('stats'), async 
 
 router.get('/me', requireAdminAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('admins')
       .select('id, email, nom, prenom, is_superadmin, permissions')
       .eq('id', req.admin!.adminId)
@@ -305,7 +318,7 @@ router.post('/change-password', requireAdminAuth, async (req: Request, res: Resp
       return res.status(400).json({ error: 'Données invalides', details: parsed.error.flatten() });
     }
 
-    const { data: admin, error: fetchError } = await supabaseAdmin
+    const { data: admin, error: fetchError } = await dbAdmin
       .from('admins')
       .select('id, password_hash')
       .eq('id', req.admin!.adminId)
@@ -317,7 +330,7 @@ router.post('/change-password', requireAdminAuth, async (req: Request, res: Resp
     if (!valid) return res.status(401).json({ error: 'Mot de passe actuel incorrect' });
 
     const newHash = await bcrypt.hash(parsed.data.newPassword, 12);
-    const { error: updateError } = await supabaseAdmin
+    const { error: updateError } = await dbAdmin
       .from('admins')
       .update({ password_hash: newHash, updated_at: new Date().toISOString() })
       .eq('id', admin.id);
@@ -340,7 +353,7 @@ router.get('/admins/permissions', requireAdminAuth, (_req: Request, res: Respons
 
 router.get('/admins', requireAdminAuth, requireSuperadmin, async (_req: Request, res: Response, next: NextFunction) => {
   try {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('admins')
       .select(ADMIN_PUBLIC_COLUMNS)
       .order('created_at', { ascending: true });
@@ -359,7 +372,7 @@ router.post('/admins', requireAdminAuth, requireSuperadmin, async (req: Request,
     }
     const { email, password, nom, prenom, permissions } = parsed.data;
 
-    const { data: existing, error: checkError } = await supabaseAdmin
+    const { data: existing, error: checkError } = await dbAdmin
       .from('admins')
       .select('id')
       .eq('email', email)
@@ -367,7 +380,7 @@ router.post('/admins', requireAdminAuth, requireSuperadmin, async (req: Request,
     if (checkError) throw checkError;
     if (existing) return res.status(409).json({ error: 'Un compte existe déjà avec cet email' });
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('admins')
       .insert({
         id: randomUUID(),
@@ -401,7 +414,7 @@ router.patch('/admins/:id', requireAdminAuth, requireSuperadmin, async (req: Req
     }
     const body = parsedBody.data;
 
-    const { data: target, error: fetchError } = await supabaseAdmin
+    const { data: target, error: fetchError } = await dbAdmin
       .from('admins')
       .select('id, is_superadmin')
       .eq('id', id)
@@ -410,7 +423,7 @@ router.patch('/admins/:id', requireAdminAuth, requireSuperadmin, async (req: Req
     if (!target) return res.status(404).json({ error: 'Compte introuvable' });
 
     if (body.email) {
-      const { data: clash, error: clashError } = await supabaseAdmin
+      const { data: clash, error: clashError } = await dbAdmin
         .from('admins')
         .select('id')
         .eq('email', body.email)
@@ -422,7 +435,7 @@ router.patch('/admins/:id', requireAdminAuth, requireSuperadmin, async (req: Req
 
     // Retrait du statut : impossible de descendre le dernier superadmin.
     if (body.is_superadmin === false && target.is_superadmin) {
-      const { data: supers, error: superError } = await supabaseAdmin
+      const { data: supers, error: superError } = await dbAdmin
         .from('admins')
         .select('id')
         .eq('is_superadmin', true);
@@ -441,7 +454,7 @@ router.patch('/admins/:id', requireAdminAuth, requireSuperadmin, async (req: Req
     if (body.is_superadmin !== undefined) updates.is_superadmin = body.is_superadmin;
     if (body.password !== undefined) updates.password_hash = await bcrypt.hash(body.password, 12);
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('admins')
       .update(updates)
       .eq('id', id)
@@ -466,7 +479,7 @@ router.delete('/admins/:id', requireAdminAuth, requireSuperadmin, async (req: Re
       return res.status(400).json({ error: 'Vous ne pouvez pas supprimer votre propre compte' });
     }
 
-    const { data: target, error: fetchError } = await supabaseAdmin
+    const { data: target, error: fetchError } = await dbAdmin
       .from('admins')
       .select('id, is_superadmin')
       .eq('id', id)
@@ -475,7 +488,7 @@ router.delete('/admins/:id', requireAdminAuth, requireSuperadmin, async (req: Re
     if (!target) return res.status(404).json({ error: 'Compte introuvable' });
 
     if (target.is_superadmin) {
-      const { data: supers, error: superError } = await supabaseAdmin
+      const { data: supers, error: superError } = await dbAdmin
         .from('admins')
         .select('id')
         .eq('is_superadmin', true);
@@ -486,7 +499,7 @@ router.delete('/admins/:id', requireAdminAuth, requireSuperadmin, async (req: Re
       }
     }
 
-    const { error: deleteError } = await supabaseAdmin.from('admins').delete().eq('id', id);
+    const { error: deleteError } = await dbAdmin.from('admins').delete().eq('id', id);
     if (deleteError) throw deleteError;
     res.status(204).send();
   } catch (err) {
@@ -501,7 +514,7 @@ router.get('/gerants', requireAdminAuth, requirePermission('gerants'), async (re
     const { market, verification_status } = req.query;
 
     const runQuery = (from: number, to: number) => {
-      let query = supabaseAdmin
+      let query = dbAdmin
         .from('gerants')
         .select(GERANT_COLUMNS)
         .order('created_at', { ascending: false })
@@ -550,7 +563,7 @@ async function performApproval(
   | { status: 400; gerant?: undefined }
   | { status: 200; gerant: Record<string, unknown> }
 > {
-  const { data: gerant, error: fetchError } = await supabaseAdmin
+  const { data: gerant, error: fetchError } = await dbAdmin
     .from('gerants')
     .select('id, clerk_user_id, verification_status')
     .eq('id', id)
@@ -560,7 +573,7 @@ async function performApproval(
 
   const now = new Date().toISOString();
   // Condition portée par l'UPDATE : l'état est vérifié atomiquement en base.
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('gerants')
     .update({
       is_verified: true,
@@ -577,7 +590,7 @@ async function performApproval(
   if (error) throw error;
   if (!data) return { status: 400 }; // statut changé entre la lecture et l'écriture
 
-  await supabaseAdmin.from('notifications').insert({
+  await dbAdmin.from('notifications').insert({
     id: randomUUID(),
     type: 'verification_approved',
     room_title: null,
@@ -621,7 +634,7 @@ router.patch('/gerants/:id/revoke-verification', requireAdminAuth, requirePermis
 
     // Récupérer le propriétaire pour la notification (le gérant doit savoir
     // pourquoi il perd l'accès, plutôt que d'être déconnecté sans explication).
-    const { data: current, error: fetchError } = await supabaseAdmin
+    const { data: current, error: fetchError } = await dbAdmin
       .from('gerants')
       .select('clerk_user_id, is_verified')
       .eq('id', id)
@@ -629,7 +642,7 @@ router.patch('/gerants/:id/revoke-verification', requireAdminAuth, requirePermis
     if (fetchError) throw fetchError;
     if (!current) return res.status(404).json({ error: 'Gérant introuvable' });
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('gerants')
       .update({
         is_verified: false,
@@ -648,7 +661,7 @@ router.patch('/gerants/:id/revoke-verification', requireAdminAuth, requirePermis
     // Remettre les pièces en file d'attente pour une éventuelle nouvelle
     // soumission : un document `approved` sinon resterait marqué approuvé
     // alors que le compte vérifié vient d'être révoqué.
-    await supabaseAdmin
+    await dbAdmin
       .from('verification_documents')
       .update({
         status: 'pending',
@@ -659,7 +672,7 @@ router.patch('/gerants/:id/revoke-verification', requireAdminAuth, requirePermis
       .eq('gerant_id', id);
 
     if (current.is_verified) {
-      await supabaseAdmin.from('notifications').insert({
+      await dbAdmin.from('notifications').insert({
         id: randomUUID(),
         type: 'verification_rejected',
         room_title: null,
@@ -708,7 +721,7 @@ router.patch('/gerants/:id/principal', requireAdminAuth, requirePermission('gera
       return res.status(400).json({ error: 'principal_scope requis' });
     }
 
-    const { data: target, error: targetError } = await supabaseAdmin
+    const { data: target, error: targetError } = await dbAdmin
       .from('gerants')
       .select('id, market')
       .eq('id', parsedParams.data.id)
@@ -717,7 +730,7 @@ router.patch('/gerants/:id/principal', requireAdminAuth, requirePermission('gera
     if (!target) return res.status(404).json({ error: 'Gérant introuvable' });
 
     if (requestedScope === 'global') {
-      const { error: clearGlobalError } = await supabaseAdmin
+      const { error: clearGlobalError } = await dbAdmin
         .from('gerants')
         .update({ principal_scope: 'none', is_principal: false })
         .eq('principal_scope', 'global')
@@ -726,7 +739,7 @@ router.patch('/gerants/:id/principal', requireAdminAuth, requirePermission('gera
     }
 
     if (requestedScope === 'market') {
-      const { error: clearMarketError } = await supabaseAdmin
+      const { error: clearMarketError } = await dbAdmin
         .from('gerants')
         .update({ principal_scope: 'none', is_principal: false })
         .eq('principal_scope', 'market')
@@ -735,7 +748,7 @@ router.patch('/gerants/:id/principal', requireAdminAuth, requirePermission('gera
       if (clearMarketError) throw clearMarketError;
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('gerants')
       .update({
         principal_scope: requestedScope,
@@ -761,7 +774,7 @@ router.get('/gerants/:id/documents', requireAdminAuth, requirePermission('gerant
       return res.status(400).json({ error: 'Identifiant invalide' });
     }
 
-    const { data: gerant, error: fetchError } = await supabaseAdmin
+    const { data: gerant, error: fetchError } = await dbAdmin
       .from('gerants')
       .select('id, clerk_user_id')
       .eq('id', parsedParams.data.id)
@@ -769,7 +782,7 @@ router.get('/gerants/:id/documents', requireAdminAuth, requirePermission('gerant
     if (fetchError) throw fetchError;
     if (!gerant) return res.status(404).json({ error: 'Gérant introuvable' });
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('verification_documents')
       .select(VERIFICATION_DOCUMENT_COLUMNS)
       .eq('gerant_id', parsedParams.data.id)
@@ -784,7 +797,7 @@ router.get('/gerants/:id/documents', requireAdminAuth, requirePermission('gerant
         if (!isAccessibleVerificationPath(doc.file_path, gerant.clerk_user_id)) {
           return { ...doc, file_url: null };
         }
-        const { data: signData } = await supabaseAdmin.storage
+        const { data: signData } = await dbAdmin.storage
           .from('verification-docs')
           .createSignedUrl(doc.file_path, 3600);
         // Jamais de fallback sur `doc.file_url` : ce champ a pu être fourni par
@@ -811,7 +824,7 @@ router.patch('/documents/:docId/review', requireAdminAuth, requirePermission('ge
       return res.status(400).json({ error: 'Données invalides', details: parsedBody.error.flatten() });
     }
 
-    const { data: doc, error: fetchError } = await supabaseAdmin
+    const { data: doc, error: fetchError } = await dbAdmin
       .from('verification_documents')
       .select('id, gerant_id')
       .eq('id', docId)
@@ -819,7 +832,7 @@ router.patch('/documents/:docId/review', requireAdminAuth, requirePermission('ge
     if (fetchError) throw fetchError;
     if (!doc) return res.status(404).json({ error: 'Document introuvable' });
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('verification_documents')
       .update({
         status: parsedBody.data.status,
@@ -844,7 +857,7 @@ router.patch('/gerants/:id/start-review', requireAdminAuth, requirePermission('g
       return res.status(400).json({ error: 'Identifiant invalide' });
     }
 
-    const { data: gerant, error: fetchError } = await supabaseAdmin
+    const { data: gerant, error: fetchError } = await dbAdmin
       .from('gerants')
       .select('id, verification_status')
       .eq('id', parsedParams.data.id)
@@ -856,7 +869,7 @@ router.patch('/gerants/:id/start-review', requireAdminAuth, requirePermission('g
       return res.status(400).json({ error: 'Seules les demandes en attente peuvent être mises en révision' });
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('gerants')
       .update({
         verification_status: 'under_review',
@@ -903,7 +916,7 @@ router.patch('/gerants/:id/reject-verification', requireAdminAuth, requirePermis
       return res.status(400).json({ error: 'Données invalides', details: parsedBody.error.flatten() });
     }
 
-    const { data: gerant, error: fetchError } = await supabaseAdmin
+    const { data: gerant, error: fetchError } = await dbAdmin
       .from('gerants')
       .select('id, clerk_user_id, verification_status')
       .eq('id', parsedParams.data.id)
@@ -916,7 +929,7 @@ router.patch('/gerants/:id/reject-verification', requireAdminAuth, requirePermis
     }
 
     const now = new Date().toISOString();
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('gerants')
       .update({
         is_verified: false,
@@ -935,7 +948,7 @@ router.patch('/gerants/:id/reject-verification', requireAdminAuth, requirePermis
     if (error) throw error;
     if (!data) return res.status(400).json({ error: 'Aucune demande de vérification en cours' });
 
-    await supabaseAdmin.from('notifications').insert({
+    await dbAdmin.from('notifications').insert({
       id: randomUUID(),
       type: 'verification_rejected',
       room_title: null,
@@ -971,7 +984,7 @@ router.patch('/gerants/:id/payout-verification', requireAdminAuth, requirePermis
       parsedBody.data.verified,
     );
 
-    await supabaseAdmin.from('notifications').insert({
+    await dbAdmin.from('notifications').insert({
       id: randomUUID(),
       type: parsedBody.data.verified ? 'payout_details_verified' : 'payout_details_required',
       room_title: null,
@@ -1018,7 +1031,7 @@ router.patch('/drivers/:id/payout-verification', requireAdminAuth, requirePermis
 router.get('/verification/pending', requireAdminAuth, requirePermission('gerants'), async (_req: Request, res: Response, next: NextFunction) => {
   try {
     const rows = await fetchAllRows<any>((from, to) =>
-      supabaseAdmin
+      dbAdmin
         .from('gerants')
         .select('id, email, nom, prenom, phone, market, signup_country, signup_country_name, verification_status, verification_submitted_at, property_maps_url, property_lat, property_lng')
         .in('verification_status', ['pending', 'under_review'])
@@ -1045,7 +1058,7 @@ router.get('/reservations', requireAdminAuth, requirePermission('reservations'),
     // Filtrage (qualification des gérants, statut, recherche) et pagination
     // délégués à la RPC admin_reservations en SQL (P1 #7) : plus de table
     // entière chargée puis filtrée en mémoire.
-    const { data, error } = await supabaseAdmin.rpc('admin_reservations', {
+    const { data, error } = await dbAdmin.rpc('admin_reservations', {
       p_statut: parsed.data.statut ?? null,
       p_search: parsed.data.search ?? null,
       p_page: parsed.data.page,
@@ -1066,7 +1079,7 @@ router.post('/reservations/:id/check-availability', requireAdminAuth, requirePer
       return res.status(400).json({ error: 'Identifiant invalide' });
     }
 
-    const { data: reservation, error: fetchError } = await supabaseAdmin
+    const { data: reservation, error: fetchError } = await dbAdmin
       .from('reservations')
       .select('*, rooms!inner(gerant_id, disponible)')
       .eq('id', parsedParams.data.id)
@@ -1079,12 +1092,12 @@ router.post('/reservations/:id/check-availability', requireAdminAuth, requirePer
     }
 
     if (!reservation.rooms?.disponible) {
-      await supabaseAdmin
+      await dbAdmin
         .from('reservations')
         .update({ statut: 'annulee', responded_at: new Date().toISOString() })
         .eq('id', parsedParams.data.id);
 
-      await supabaseAdmin.from('client_notifications').insert({
+      await dbAdmin.from('client_notifications').insert({
         id: randomUUID(),
         type: 'reservation_rejected',
         room_title: reservation.room_title,
@@ -1104,7 +1117,7 @@ router.post('/reservations/:id/check-availability', requireAdminAuth, requirePer
     }
 
     let hasConflict = false;
-    const { error: rpcError } = await supabaseAdmin.rpc('confirm_reservation_checked', {
+    const { error: rpcError } = await dbAdmin.rpc('confirm_reservation_checked', {
       p_reservation_id: parsedParams.data.id,
     });
     if (rpcError) {
@@ -1125,13 +1138,13 @@ router.post('/reservations/:id/check-availability', requireAdminAuth, requirePer
       : `Votre réservation pour "${reservation.room_title}" a été confirmée.`;
 
     if (hasConflict) {
-      await supabaseAdmin
+      await dbAdmin
         .from('reservations')
         .update({ statut: 'annulee', responded_at: new Date().toISOString() })
         .eq('id', parsedParams.data.id);
     }
 
-    await supabaseAdmin.from('client_notifications').insert({
+    await dbAdmin.from('client_notifications').insert({
       id: randomUUID(),
       type: notifType,
       room_title: reservation.room_title,
@@ -1311,7 +1324,7 @@ router.post(
 router.get('/notifications', requireAdminAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const gerants = await fetchAllRows<any>((from, to) =>
-      supabaseAdmin
+      dbAdmin
         .from('gerants')
         .select('clerk_user_id, is_verified, is_premium, premium_expires_at')
         .order('clerk_user_id', { ascending: true })
@@ -1324,7 +1337,7 @@ router.get('/notifications', requireAdminAuth, async (req: Request, res: Respons
     let reservationRows: any[] = [];
     if (nonQualifiedIds.length > 0) {
       const rooms = await fetchAllRows<any>((from, to) =>
-        supabaseAdmin
+        dbAdmin
           .from('rooms')
           .select('id')
           .in('gerant_id', nonQualifiedIds)
@@ -1334,7 +1347,7 @@ router.get('/notifications', requireAdminAuth, async (req: Request, res: Respons
       const roomIds = rooms.map((r) => r.id);
       if (roomIds.length > 0) {
         reservationRows = await fetchAllRows<any>((from, to) =>
-          supabaseAdmin
+          dbAdmin
             .from('notifications')
             .select(NOTIFICATION_COLUMNS)
             .in('room_id', roomIds)
@@ -1387,7 +1400,7 @@ router.patch('/notifications/:id/read', requireAdminAuth, async (req: Request, r
       return res.status(400).json({ error: 'Identifiant invalide' });
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('notifications')
       .update({ read: true })
       .eq('id', parsedParams.data.id)
@@ -1415,7 +1428,7 @@ router.patch('/rooms/:id/promo-group', requireAdminAuth, requirePermission('prom
       return res.status(400).json({ error: 'Données invalides', details: parsedBody.error.flatten() });
     }
 
-    const { data: room, error: fetchError } = await supabaseAdmin
+    const { data: room, error: fetchError } = await dbAdmin
       .from('rooms')
       .select('id')
       .eq('id', parsedParams.data.id)
@@ -1423,7 +1436,7 @@ router.patch('/rooms/:id/promo-group', requireAdminAuth, requirePermission('prom
     if (fetchError) throw fetchError;
     if (!room) return res.status(404).json({ error: 'Chambre introuvable' });
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('rooms')
       .update({
         promo_group: parsedBody.data.promo_group,
@@ -1444,5 +1457,13 @@ router.patch('/rooms/:id/promo-group', requireAdminAuth, requirePermission('prom
 
 // Routes pour la gestion des chauffeurs
 router.use('/drivers', adminDriversRoutes);
+router.use('/location', locationAdminRouter);
+router.use('/uploads', uploadRouter);
+router.use('/categories', categoriesAdminRouter);
+router.use('/banners', bannersAdminRouter);
+router.use('/events', eventsAdminRouter);
+router.use('/tourism', tourismAdminRouter);
+router.use('/escapades', escapadesAdminRouter);
+router.use('/promotions', requireAdminAuth, promotionsAdminRouter);
 
 export default router;

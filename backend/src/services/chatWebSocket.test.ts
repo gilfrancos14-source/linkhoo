@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ChatWebSocketService } from './chatWebSocket';
-import { WebSocket } from 'ws';
 import { Server } from 'http';
 import { LocationTrackingService } from './locationTracking';
 import { createToken } from '../utils/jwt';
@@ -39,7 +38,6 @@ vi.mock('./locationTracking', () => ({
   },
 }));
 
-const MockWebSocket = WebSocket as any;
 const MockServer = Server as any;
 
 describe('ChatWebSocketService', () => {

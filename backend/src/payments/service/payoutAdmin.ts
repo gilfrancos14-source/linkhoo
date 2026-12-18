@@ -1,4 +1,4 @@
-import { supabaseAdmin } from '../../config/supabase';
+import { dbAdmin } from '../../config/db';
 import { PaymentServiceError } from '../errors';
 
 /**
@@ -124,7 +124,7 @@ export async function listAdminPayouts(
   const scope = input.scope ?? 'attention';
   const limit = Math.min(Math.max(input.limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT);
 
-  const { data: countRows, error: countError } = await supabaseAdmin
+  const { data: countRows, error: countError } = await dbAdmin
     .from('payment_payouts')
     .select('status, failure_code');
   if (countError) throw countError;
@@ -146,7 +146,7 @@ export async function listAdminPayouts(
   }
 
   const filter = scopeFilter(scope);
-  let query = supabaseAdmin
+  let query = dbAdmin
     .from('payment_payouts')
     .select(PAYOUT_COLUMNS)
     .order('created_at', { ascending: false })
@@ -160,7 +160,7 @@ export async function listAdminPayouts(
   const rows = (data as PayoutDbRow[] | null) ?? [];
   const gerantIds = [...new Set(rows.map((row) => row.gerant_clerk_user_id))];
 
-  const { data: gerants, error: gerantsError } = await supabaseAdmin
+  const { data: gerants, error: gerantsError } = await dbAdmin
     .from('gerants')
     .select('clerk_user_id, email, nom, prenom')
     .in('clerk_user_id', gerantIds.length > 0 ? gerantIds : ['']);
@@ -212,7 +212,7 @@ export async function listAdminPayouts(
  * versement payé est définitif.
  */
 export async function retryAdminPayout(id: string): Promise<AdminPayoutRow> {
-  const { data: existing, error: readError } = await supabaseAdmin
+  const { data: existing, error: readError } = await dbAdmin
     .from('payment_payouts')
     .select('id, status, failure_code')
     .eq('id', id)
@@ -245,7 +245,7 @@ export async function retryAdminPayout(id: string): Promise<AdminPayoutRow> {
     );
   }
 
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('payment_payouts')
     .update({
       status: 'scheduled',

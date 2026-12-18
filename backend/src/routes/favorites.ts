@@ -1,5 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { requireProfile } from '../middleware/requireProfile';
 import { idParamsSchema } from '../validations/common';
 import { createClientLimiter } from '../utils/rateLimiters';
@@ -13,13 +13,15 @@ import { ROOM_COLUMNS } from '../utils/selects';
  * `client` et ne manipulent que les lignes du compte Clerk courant.
  */
 const router = Router();
+/** Surface client (`/api/client/favorites`) : acteur déjà résolu par la surface. */
+export const clientRouter = Router();
 const favoritesLimiter = createClientLimiter({ limit: 120, prefix: 'favorites' });
 
 /** Identifiant interne du client lié au jeton Clerk, ou null. */
 async function resolveClientId(req: Request): Promise<string | null> {
-  const authUserId = req.auth?.userId;
+  const authUserId = req.actor?.clerkUserId ?? req.auth?.userId;
   if (!authUserId) return null;
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('clients')
     .select('id')
     .eq('clerk_user_id', authUserId)
@@ -31,12 +33,12 @@ async function resolveClientId(req: Request): Promise<string | null> {
 router.use(requireProfile('client'));
 
 // GET /api/favorites — chambres favorites du client, plus récentes d'abord.
-router.get('/', async (req: Request, res: Response, next: NextFunction) => {
+const listFavorites = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const clientId = await resolveClientId(req);
     if (!clientId) return res.json([]);
 
-    const { data: favorites, error } = await supabaseAdmin
+    const { data: favorites, error } = await dbAdmin
       .from('client_favorites')
       .select('room_id, created_at')
       .eq('client_id', clientId)
@@ -47,7 +49,7 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
     if (favoriteRows.length === 0) return res.json([]);
 
     const roomIds = favoriteRows.map((row) => row.room_id);
-    const { data: rooms, error: roomsError } = await supabaseAdmin
+    const { data: rooms, error: roomsError } = await dbAdmin
       .from('rooms')
       .select(ROOM_COLUMNS)
       .in('id', roomIds);
@@ -67,10 +69,13 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
   } catch (err) {
     next(err);
   }
-});
+};
+
+router.get('/', listFavorites);
+clientRouter.get('/', listFavorites);
 
 // POST /api/favorites/:id — ajoute une chambre aux favoris (idempotent).
-router.post('/:id', favoritesLimiter, async (req: Request, res: Response, next: NextFunction) => {
+const addFavorite = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = idParamsSchema.safeParse(req.params);
     if (!parsed.success) return res.status(400).json({ error: 'Identifiant de chambre invalide' });
@@ -78,7 +83,7 @@ router.post('/:id', favoritesLimiter, async (req: Request, res: Response, next: 
     const clientId = await resolveClientId(req);
     if (!clientId) return res.status(403).json({ error: 'Accès réservé aux comptes client' });
 
-    const { data: room, error: roomError } = await supabaseAdmin
+    const { data: room, error: roomError } = await dbAdmin
       .from('rooms')
       .select(ROOM_COLUMNS)
       .eq('id', parsed.data.id)
@@ -86,7 +91,7 @@ router.post('/:id', favoritesLimiter, async (req: Request, res: Response, next: 
     if (roomError) throw roomError;
     if (!room) return res.status(404).json({ error: 'Chambre introuvable' });
 
-    const { error } = await supabaseAdmin
+    const { error } = await dbAdmin
       .from('client_favorites')
       .upsert(
         { client_id: clientId, room_id: room.id },
@@ -102,10 +107,13 @@ router.post('/:id', favoritesLimiter, async (req: Request, res: Response, next: 
   } catch (err) {
     next(err);
   }
-});
+};
+
+router.post('/:id', favoritesLimiter, addFavorite);
+clientRouter.post('/:id', favoritesLimiter, addFavorite);
 
 // DELETE /api/favorites/:id — retire une chambre des favoris (idempotent).
-router.delete('/:id', favoritesLimiter, async (req: Request, res: Response, next: NextFunction) => {
+const removeFavorite = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = idParamsSchema.safeParse(req.params);
     if (!parsed.success) return res.status(400).json({ error: 'Identifiant de chambre invalide' });
@@ -113,7 +121,7 @@ router.delete('/:id', favoritesLimiter, async (req: Request, res: Response, next
     const clientId = await resolveClientId(req);
     if (!clientId) return res.status(403).json({ error: 'Accès réservé aux comptes client' });
 
-    const { error } = await supabaseAdmin
+    const { error } = await dbAdmin
       .from('client_favorites')
       .delete()
       .eq('client_id', clientId)
@@ -124,6 +132,9 @@ router.delete('/:id', favoritesLimiter, async (req: Request, res: Response, next
   } catch (err) {
     next(err);
   }
-});
+};
+
+router.delete('/:id', favoritesLimiter, removeFavorite);
+clientRouter.delete('/:id', favoritesLimiter, removeFavorite);
 
 export default router;

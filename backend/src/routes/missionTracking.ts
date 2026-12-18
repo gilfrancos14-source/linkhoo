@@ -7,6 +7,8 @@ import { locationTrackingApiService } from '../services/locationTrackingApi';
 import { requireDriverAuth, requireDriverOrClerkAuth, getDriverIdentity } from '../middleware/driverAuth';
 
 const router = Router();
+/** Surface client (`/api/client/tracking`) : suivi d'une mission du client. */
+export const clientRouter = Router();
 
 async function canReadMission(missionId: string, req: Request): Promise<boolean> {
   const driver = getDriverIdentity(req);
@@ -39,6 +41,32 @@ router.get('/:missionId', requireDriverOrClerkAuth,
       next(error);
     }
   }
+);
+
+// GET /api/client/tracking/:missionId — client uniquement (la surface garde
+// déjà l'acteur ; l'appartenance de la mission est vérifiée ici).
+const getClientMissionTracking = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const missionId = String(req.params.missionId);
+    const clerkUserId = req.actor?.clerkUserId ?? req.auth?.userId;
+    if (!clerkUserId) return res.status(401).json({ error: 'Non autorisé' });
+    const result = await pool.query(
+      `SELECT 1 FROM missions m JOIN clients c ON c.id = m.client_id
+       WHERE m.id = $1 AND c.clerk_user_id = $2 LIMIT 1`,
+      [missionId, clerkUserId],
+    );
+    if (result.rows.length === 0) return res.status(403).json({ error: 'Forbidden' });
+    return res.json(await getMissionTracking(missionId));
+  } catch (error: any) {
+    if (error?.message === 'Mission not found') return res.status(404).json({ error: 'Mission not found' });
+    next(error);
+  }
+};
+
+clientRouter.get(
+  '/:missionId',
+  [param('missionId').notEmpty(), validateRequest],
+  getClientMissionTracking,
 );
 
 // POST /api/mission-tracking/:missionId/location - chauffeur assigné uniquement
@@ -112,4 +140,5 @@ router.post('/:missionId/location', requireDriverAuth,
   }
 );
 
+export const chauffeurRouter = router;
 export default router;

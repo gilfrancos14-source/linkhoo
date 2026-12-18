@@ -11,7 +11,7 @@
  *     requête).
  */
 
-import { supabaseAdmin } from '../../config/supabase';
+import { dbAdmin } from '../../config/db';
 import { requestReservationRefund } from '../service/refund';
 import {
   isRefundDefinitivelySucceeded,
@@ -51,7 +51,7 @@ export async function expirePaidPendingBookings(
   const cutoff = new Date(now.getTime() - PAID_PENDING_TTL_MS).toISOString();
   const nowIso = now.toISOString();
 
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('reservations')
     .select('id, payment_status')
     .eq('statut', 'en_attente')
@@ -69,7 +69,7 @@ export async function expirePaidPendingBookings(
 
   for (const reservation of rows) {
     try {
-      const { data: current, error: recheckError } = await supabaseAdmin
+      const { data: current, error: recheckError } = await dbAdmin
         .from('reservations')
         .select('id, statut, payment_status')
         .eq('id', reservation.id)
@@ -96,7 +96,7 @@ export async function expirePaidPendingBookings(
           console.info(
             `[payments:expire-paid] ${reservation.id} réconcilié (${rec.reason})`,
           );
-          const { data: after } = await supabaseAdmin
+          const { data: after } = await dbAdmin
             .from('reservations')
             .select('statut, payment_status')
             .eq('id', reservation.id)
@@ -136,14 +136,14 @@ export async function expirePaidPendingBookings(
       if (rec.changed) reconciled += 1;
 
       // Filet : si le reconcile n'a rien changé (déjà annulée), on force.
-      const { data: finalRow } = await supabaseAdmin
+      const { data: finalRow } = await dbAdmin
         .from('reservations')
         .select('statut, payment_status')
         .eq('id', reservation.id)
         .maybeSingle();
       const finalState = finalRow as { statut: string; payment_status: string } | null;
       if (finalState?.statut !== 'annulee' || finalState?.payment_status !== 'refunded') {
-        const { error: cancelError } = await supabaseAdmin
+        const { error: cancelError } = await dbAdmin
           .from('reservations')
           .update({
             statut: 'annulee',

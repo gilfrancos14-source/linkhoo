@@ -168,7 +168,7 @@ Deux principes non négociables :
 
 ## 6. Modèle de données
 
-Migration : `backend/supabase/migrations/0030_paiements_hub2.sql`.
+Migration : `backend/migrations/0030_paiements_hub2.sql`.
 
 ### 6.1 Tables
 

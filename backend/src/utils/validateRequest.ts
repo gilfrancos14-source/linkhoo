@@ -58,7 +58,7 @@ export function isValidEmail(value: string): boolean {
  */
 export function isValidPhoneNumber(value: string): boolean {
   // Simple phone number validation - can be enhanced based on specific requirements
-  const phoneRegex = /^\+?[0-9\s\-\(\)]+$/;
+  const phoneRegex = /^\+?[0-9\s()-]+$/;
   return phoneRegex.test(value) && value.replace(/\D/g, '').length >= 9;
 }
 

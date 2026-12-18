@@ -3,13 +3,13 @@ import { verifyToken } from '@clerk/backend';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import clientsRouter from './clients';
 import { requireClerkAuth } from '../middleware/clerkAuth';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import {
   buildTestApp,
   clerkBearer,
   defaultVerifyToken,
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
   type FakeChain,
 } from '../testHelpers/supertestApp';
 
@@ -17,9 +17,9 @@ const clerkUsers = vi.hoisted(() => ({
   getUser: vi.fn(),
 }));
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('@clerk/backend', () => ({
@@ -46,7 +46,7 @@ let clients: FakeChain;
 let gerants: FakeChain;
 
 function stubTables(tables: Partial<Record<TableName, FakeChain | FakeChain[]>>): void {
-  useSupabaseTables(supabaseAdmin.from, { clients, gerants, ...tables });
+  useDbTables(dbAdmin.from, { clients, gerants, ...tables });
 }
 
 beforeEach(() => {
@@ -66,14 +66,14 @@ describe('GET /api/clients/me', () => {
     const res = await request(app).get('/api/clients/me');
 
     expect(res.status).toBe(401);
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('401 sur un token Clerk invalide', async () => {
     const res = await request(app).get('/api/clients/me').set('Authorization', 'Bearer bogus');
 
     expect(res.status).toBe(401);
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('403 si le compte n’est pas un client', async () => {
@@ -112,7 +112,7 @@ describe('GET /api/clients/me', () => {
     expect(me.eq).toHaveBeenCalledWith('clerk_user_id', 'user_1');
   });
 
-  it('500 quand Supabase renvoie une erreur au niveau du middleware', async () => {
+  it('500 quand la base renvoie une erreur au niveau du middleware', async () => {
     stubTables({ clients: fakeChain({ data: null, error: { message: 'boom' } }) });
 
     const res = await request(app).get('/api/clients/me').set('Authorization', clerkBearer('user_1'));
@@ -121,7 +121,7 @@ describe('GET /api/clients/me', () => {
     expect(res.body).toEqual({ error: 'Erreur interne du serveur' });
   });
 
-  it('500 quand Supabase renvoie une erreur dans le handler', async () => {
+  it('500 quand la base renvoie une erreur dans le handler', async () => {
     stubTables({
       clients: [
         fakeChain({ data: { id: 'c1' }, error: null }),
@@ -141,7 +141,7 @@ describe('PATCH /api/clients/me', () => {
     const res = await request(app).patch('/api/clients/me').send({ nom: 'Koffi' });
 
     expect(res.status).toBe(401);
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('400 sur un champ inconnu (strict)', async () => {
@@ -155,7 +155,7 @@ describe('PATCH /api/clients/me', () => {
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('Données invalides');
     expect(res.body.details).toBeDefined();
-    expect(supabaseAdmin.from).toHaveBeenCalledTimes(1);
+    expect(dbAdmin.from).toHaveBeenCalledTimes(1);
   });
 
   it('400 sur un nom trop long', async () => {
@@ -180,7 +180,7 @@ describe('PATCH /api/clients/me', () => {
 
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ error: 'Aucune donnée à modifier' });
-    expect(supabaseAdmin.from).toHaveBeenCalledTimes(1);
+    expect(dbAdmin.from).toHaveBeenCalledTimes(1);
   });
 
   it('404 si le profil client est introuvable', async () => {
@@ -247,7 +247,7 @@ describe('POST /api/clients', () => {
     const res = await request(app).post('/api/clients').send(validClient);
 
     expect(res.status).toBe(401);
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('400 sur un email invalide', async () => {
@@ -259,7 +259,7 @@ describe('POST /api/clients', () => {
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('Données invalides');
     expect(res.body.details).toBeDefined();
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('403 si on tente de créer le profil d’un autre utilisateur', async () => {
@@ -270,7 +270,7 @@ describe('POST /api/clients', () => {
 
     expect(res.status).toBe(403);
     expect(res.body).toEqual({ error: 'Vous ne pouvez créer que votre propre profil' });
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('409 si le compte est déjà enregistré comme gérant', async () => {
@@ -283,7 +283,7 @@ describe('POST /api/clients', () => {
 
     expect(res.status).toBe(409);
     expect(res.body).toEqual({ error: 'Compte déjà enregistré comme gerant', role: 'gerant' });
-    expect(supabaseAdmin.from).toHaveBeenCalledTimes(1);
+    expect(dbAdmin.from).toHaveBeenCalledTimes(1);
   });
 
   it('409 si le profil client existe déjà', async () => {
@@ -359,7 +359,7 @@ describe('POST /api/clients', () => {
     expect(res.body).toEqual({ error: 'Adresse email manquante sur le compte Clerk' });
   });
 
-  it('500 quand Supabase renvoie une erreur', async () => {
+  it('500 quand la base renvoie une erreur', async () => {
     stubTables({
       clients: [
         fakeChain({ data: null, error: null }),

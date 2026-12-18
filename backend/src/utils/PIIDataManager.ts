@@ -1,10 +1,8 @@
 import crypto from 'crypto';
 import { Response, NextFunction } from 'express';
 import type { AuthRequest } from '../middleware/authMiddleware';
+import { dbAdmin } from '../config/db';
 
-/**
- * Interface pour les données personnelles identifiables (PII)
- */
 interface PII {
   id: string;
   userId: string;
@@ -15,24 +13,22 @@ interface PII {
   updatedAt: Date;
 }
 
-/**
- * Interface pour les préférences de confidentialité
- */
 interface PrivacyPreferences {
   userId: string;
-  dataRetention: number; // en jours
+  dataRetention: number;
   anonymization: boolean;
   deletionRequests: Date[];
   consentGiven: boolean;
-  consentDate: Date;
+  consentDate: Date | null;
 }
 
-/**
- * Gestionnaire de données personnelles avec chiffrement et conformité
- */
+function parseDate(value: unknown): Date {
+  if (value instanceof Date) return value;
+  if (typeof value === 'string' || typeof value === 'number') return new Date(value);
+  return new Date();
+}
+
 export class PIIDataManager {
-  private piiData: Map<string, PII> = new Map();
-  private privacyPreferences: Map<string, PrivacyPreferences> = new Map();
   private encryptionKey: string;
   private algorithm = 'aes-256-gcm' as const;
 
@@ -40,270 +36,221 @@ export class PIIDataManager {
     this.encryptionKey = encryptionKey;
   }
 
-  /**
-   * Stocker des données PII avec chiffrement
-   */
-  storePII(userId: string, type: string, data: any): PII {
+  async storePII(userId: string, type: string, data: any): Promise<PII> {
     const id = this.generateId();
     const now = new Date();
-    
-    // Chiffrer les données
     const encryptedData = this.encryptData(JSON.stringify(data));
-    
-    const pii: PII = {
+
+    const { error } = await dbAdmin.from('pii_records').insert({
       id,
-      userId,
+      user_id: userId,
       type,
-      data: encryptedData,
-      encrypted: true,
-      createdAt: now,
-      updatedAt: now
-    };
+      data_encrypted: encryptedData,
+      created_at: now.toISOString(),
+      updated_at: now.toISOString(),
+    });
+    if (error) throw error;
 
-    this.piiData.set(id, pii);
-    return pii;
+    return { id, userId, type, data, encrypted: true, createdAt: now, updatedAt: now };
   }
 
-  /**
-   * Récupérer des données PII avec déchiffrement.
-   * Retourne une COPIE déchiffrée : l'entrée stockée reste chiffrée
-   * (l'ancienne version mutait `pii.data` en clair, corrompant le stockage).
-   */
-  getPII(piiId: string, userId: string): PII | null {
-    const pii = this.piiData.get(piiId);
-
-    if (!pii || pii.userId !== userId) {
-      return null;
-    }
-
-    return {
-      ...pii,
-      data: this.decryptToJson(pii.data),
-    };
+  async getPII(piiId: string, userId: string): Promise<PII | null> {
+    const { data, error } = await dbAdmin
+      .from('pii_records')
+      .select('id, user_id, type, data_encrypted, created_at, updated_at')
+      .eq('id', piiId)
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return null;
+    return this.rowToPII(data as Record<string, unknown>);
   }
 
-  /**
-   * Liste (déchiffrées) toutes les données PII d'un utilisateur.
-   * Usage : export RGPD et consultation « mes données ».
-   */
-  listForUser(userId: string): PII[] {
-    return Array.from(this.piiData.values())
-      .filter(pii => pii.userId === userId)
-      .map(pii => ({
-        ...pii,
-        data: this.decryptToJson(pii.data),
-      }));
+  async listForUser(userId: string): Promise<PII[]> {
+    const { data, error } = await dbAdmin
+      .from('pii_records')
+      .select('id, user_id, type, data_encrypted, created_at, updated_at')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return ((data as Record<string, unknown>[] | null) ?? []).map((row) => this.rowToPII(row));
   }
 
-  /**
-   * Mettre à jour des données PII
-   */
-  updatePII(piiId: string, userId: string, newData: any): PII | null {
-    const pii = this.piiData.get(piiId);
-    
-    if (!pii || pii.userId !== userId) {
-      return null;
-    }
-
-    // Chiffrer les nouvelles données
-    const encryptedData = this.encryptData(JSON.stringify(newData));
-    
-    pii.data = encryptedData;
-    pii.updatedAt = new Date();
-    
-    this.piiData.set(piiId, pii);
-    return pii;
-  }
-
-  /**
-   * Supprimer des données PII
-   */
-  deletePII(piiId: string, userId: string): boolean {
-    const pii = this.piiData.get(piiId);
-    
-    if (!pii || pii.userId !== userId) {
-      return false;
-    }
-
-    this.piiData.delete(piiId);
-    return true;
-  }
-
-  /**
-   * Anonymiser des données PII
-   */
-  anonymizePII(piiId: string, userId: string): PII | null {
-    const pii = this.piiData.get(piiId);
-    
-    if (!pii || pii.userId !== userId) {
-      return null;
-    }
-
-    // Remplacer les données par des données anonymes
-    const anonymizedData = {
-      anonymized: true,
-      originalType: pii.type,
-      anonymizedAt: new Date()
-    };
-
-    const encryptedData = this.encryptData(JSON.stringify(anonymizedData));
-    
-    pii.data = encryptedData;
-    pii.updatedAt = new Date();
-    
-    this.piiData.set(piiId, pii);
-    return pii;
-  }
-
-  /**
-   * Configurer les préférences de confidentialité
-   */
-  setPrivacyPreferences(userId: string, preferences: Partial<PrivacyPreferences>): void {
+  async updatePII(piiId: string, userId: string, newData: any): Promise<PII | null> {
+    const existing = await this.getPII(piiId, userId);
+    if (!existing) return null;
     const now = new Date();
-    
-    const existingPreferences = this.privacyPreferences.get(userId) || {
+    const encryptedData = this.encryptData(JSON.stringify(newData));
+    const { error } = await dbAdmin
+      .from('pii_records')
+      .update({ data_encrypted: encryptedData, updated_at: now.toISOString() })
+      .eq('id', piiId)
+      .eq('user_id', userId);
+    if (error) throw error;
+    return { ...existing, data: newData, updatedAt: now };
+  }
+
+  async deletePII(piiId: string, userId: string): Promise<boolean> {
+    const { data, error } = await dbAdmin
+      .from('pii_records')
+      .delete()
+      .eq('id', piiId)
+      .eq('user_id', userId)
+      .select('id')
+      .maybeSingle();
+    if (error) throw error;
+    return !!data;
+  }
+
+  async anonymizePII(piiId: string, userId: string): Promise<PII | null> {
+    const existing = await this.getPII(piiId, userId);
+    if (!existing) return null;
+    const anonymizedData = { anonymized: true, originalType: existing.type, anonymizedAt: new Date().toISOString() };
+    const now = new Date();
+    const encryptedData = this.encryptData(JSON.stringify(anonymizedData));
+    const { error } = await dbAdmin
+      .from('pii_records')
+      .update({ data_encrypted: encryptedData, updated_at: now.toISOString() })
+      .eq('id', piiId)
+      .eq('user_id', userId);
+    if (error) throw error;
+    return { ...existing, data: anonymizedData, updatedAt: now };
+  }
+
+  async setPrivacyPreferences(userId: string, preferences: Partial<PrivacyPreferences>): Promise<void> {
+    const existing = await this.getPrivacyPreferences(userId);
+    const now = new Date();
+    const next: PrivacyPreferences = {
       userId,
-      dataRetention: 365, // 1 an par défaut
-      anonymization: true,
-      deletionRequests: [],
-      consentGiven: false,
-      consentDate: now
+      dataRetention: preferences.dataRetention ?? existing?.dataRetention ?? 365,
+      anonymization: preferences.anonymization ?? existing?.anonymization ?? true,
+      deletionRequests: preferences.deletionRequests ?? existing?.deletionRequests ?? [],
+      consentGiven: preferences.consentGiven ?? existing?.consentGiven ?? false,
+      consentDate: preferences.consentGiven ? now : (preferences.consentDate ?? existing?.consentDate ?? now),
     };
 
-    const updatedPreferences: PrivacyPreferences = {
-      ...existingPreferences,
-      ...preferences,
-      consentDate: preferences.consentGiven ? now : existingPreferences.consentDate
+    const payload = {
+      user_id: userId,
+      data_retention_days: next.dataRetention,
+      anonymization: next.anonymization,
+      consent_given: next.consentGiven,
+      consent_date: next.consentDate ? next.consentDate.toISOString() : null,
+      deletion_requests: next.deletionRequests.map((d) => d.toISOString()),
+      updated_at: now.toISOString(),
     };
 
-    this.privacyPreferences.set(userId, updatedPreferences);
+    const { error } = await dbAdmin
+      .from('pii_privacy_preferences')
+      .upsert(payload, { onConflict: 'user_id' });
+    if (error) throw error;
   }
 
-  /**
-   * Récupérer les préférences de confidentialité
-   */
-  getPrivacyPreferences(userId: string): PrivacyPreferences | null {
-    return this.privacyPreferences.get(userId) || null;
+  async getPrivacyPreferences(userId: string): Promise<PrivacyPreferences | null> {
+    const { data, error } = await dbAdmin
+      .from('pii_privacy_preferences')
+      .select('user_id, data_retention_days, anonymization, consent_given, consent_date, deletion_requests')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return null;
+    const row = data as Record<string, unknown>;
+    const deletionRequestsRaw = Array.isArray(row.deletion_requests) ? row.deletion_requests : [];
+    return {
+      userId: String(row.user_id),
+      dataRetention: Number(row.data_retention_days ?? 365),
+      anonymization: Boolean(row.anonymization),
+      consentGiven: Boolean(row.consent_given),
+      consentDate: row.consent_date ? parseDate(row.consent_date) : null,
+      deletionRequests: deletionRequestsRaw.map((v) => parseDate(v)),
+    };
   }
 
-  /**
-   * Demander la suppression des données
-   */
-  requestDataDeletion(userId: string): void {
-    const preferences = this.privacyPreferences.get(userId);
-    
-    if (preferences) {
-      preferences.deletionRequests.push(new Date());
-      this.privacyPreferences.set(userId, preferences);
-      
-      // Supprimer les données PII de l'utilisateur
-      const userPII = Array.from(this.piiData.values()).filter(p => p.userId === userId);
-      userPII.forEach(pii => this.piiData.delete(pii.id));
+  async requestDataDeletion(userId: string): Promise<void> {
+    const prefs = await this.getPrivacyPreferences(userId);
+    const now = new Date();
+    const deletionRequests = [...(prefs?.deletionRequests ?? []), now];
+    await this.setPrivacyPreferences(userId, { deletionRequests });
+
+    const { error } = await dbAdmin.from('pii_records').delete().eq('user_id', userId);
+    if (error) throw error;
+  }
+
+  async cleanupExpiredData(): Promise<void> {
+    const { data: prefsRows, error: prefsError } = await dbAdmin
+      .from('pii_privacy_preferences')
+      .select('user_id, data_retention_days');
+    if (prefsError) throw prefsError;
+
+    const retentionByUser = new Map<string, number>();
+    for (const row of (prefsRows as Record<string, unknown>[] | null) ?? []) {
+      retentionByUser.set(String(row.user_id), Number(row.data_retention_days ?? 365));
     }
-  }
 
-  /**
-   * Nettoyer les données expirées : suppression des entrées PII plus vieilles
-   * que la durée de rétention de l'utilisateur.
-   *
-   * (L'ancienne version calculait `new Date(retention * 86400000)`, c'est-à-dire
-   * une date de 1970+1 an : tout était considéré comme expiré et TOUTES les
-   * PII des utilisateurs avec préférences étaient supprimées au premier run.)
-   */
-  cleanupExpiredData(): void {
+    const { data: rows, error } = await dbAdmin
+      .from('pii_records')
+      .select('id, user_id, created_at');
+    if (error) throw error;
+
     const now = Date.now();
+    const toDelete: string[] = [];
+    for (const row of (rows as Record<string, unknown>[] | null) ?? []) {
+      const userId = String(row.user_id);
+      const retentionDays = retentionByUser.get(userId) ?? 365;
+      const createdAt = parseDate(row.created_at).getTime();
+      const expiresAt = createdAt + retentionDays * 24 * 60 * 60 * 1000;
+      if (now > expiresAt) toDelete.push(String(row.id));
+    }
 
-    for (const pii of Array.from(this.piiData.values())) {
-      const preferences = this.privacyPreferences.get(pii.userId);
-      const retentionDays = preferences?.dataRetention ?? 365;
-      const expiresAt = pii.createdAt.getTime() + retentionDays * 24 * 60 * 60 * 1000;
-
-      if (now > expiresAt) {
-        this.piiData.delete(pii.id);
-      }
+    if (toDelete.length > 0) {
+      const { error: delError } = await dbAdmin.from('pii_records').delete().in('id', toDelete);
+      if (delError) throw delError;
     }
   }
 
-  /**
-   * Chiffrer des données — AES-256-GCM avec IV aléatoire et tag d'authentification.
-   * Format : iv:tag:ciphertext (hex)
-   *
-   * (Remplace l'ancienne implémentation `crypto.createCipher`, retirée de
-   * Node.js, qui générait un IV jamais utilisé et reposait sur du KDF maison.)
-   */
+  private rowToPII(row: Record<string, unknown>): PII {
+    return {
+      id: String(row.id),
+      userId: String(row.user_id),
+      type: String(row.type),
+      data: this.decryptToJson(row.data_encrypted),
+      encrypted: true,
+      createdAt: parseDate(row.created_at),
+      updatedAt: parseDate(row.updated_at),
+    };
+  }
+
   private encryptData(data: string): string {
     const key = this.deriveKey();
     const iv = crypto.randomBytes(12);
     const cipher = crypto.createCipheriv(this.algorithm, key, iv);
-
-    const encrypted = Buffer.concat([
-      cipher.update(data, 'utf8'),
-      cipher.final(),
-    ]);
+    const encrypted = Buffer.concat([cipher.update(data, 'utf8'), cipher.final()]);
     const tag = cipher.getAuthTag();
-
-    return `${iv.toString('hex')}:${tag.toString('hex')}:${encrypted.toString('hex')}`;
+    return iv.toString('hex') + ':' + tag.toString('hex') + ':' + encrypted.toString('hex');
   }
 
-  /**
-   * Déchiffrer des données chiffrées par `encryptData`.
-   */
   private decryptData(encryptedData: string): string {
     const [ivHex, tagHex, ciphertextHex] = encryptedData.split(':');
-    if (!ivHex || !tagHex || !ciphertextHex) {
-      throw new Error('Format de données chiffrées invalide');
-    }
-
+    if (!ivHex || !tagHex || !ciphertextHex) throw new Error('Format de données chiffrées invalide');
     const key = this.deriveKey();
-    const decipher = crypto.createDecipheriv(
-      this.algorithm,
-      key,
-      Buffer.from(ivHex, 'hex'),
-    );
+    const decipher = crypto.createDecipheriv(this.algorithm, key, Buffer.from(ivHex, 'hex'));
     decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
-
-    return Buffer.concat([
-      decipher.update(Buffer.from(ciphertextHex, 'hex')),
-      decipher.final(),
-    ]).toString('utf8');
+    return Buffer.concat([decipher.update(Buffer.from(ciphertextHex, 'hex')), decipher.final()]).toString('utf8');
   }
 
-  /**
-   * Dérive une clé de 32 octets à partir de la clé configurée (scrypt).
-   */
   private deriveKey(): Buffer {
     return crypto.scryptSync(this.encryptionKey, 'ilehya-pii-salt', 32);
   }
 
-  /**
-   * Déchiffre puis dé-JSON decode si possible (les entrées sont écrites
-   * via `JSON.stringify`).
-   */
   private decryptToJson(stored: unknown): unknown {
     if (typeof stored !== 'string') return stored;
-    try {
-      return JSON.parse(this.decryptData(stored));
-    } catch {
-      return this.decryptData(stored);
-    }
+    try { return JSON.parse(this.decryptData(stored)); } catch { return this.decryptData(stored); }
   }
 
-  /**
-   * Générer un ID unique
-   */
   private generateId(): string {
-    return Math.random().toString(36).substr(2, 9);
+    return crypto.randomUUID();
   }
 }
 
-/**
- * Créer une instance du gestionnaire de données PII
- *
- * Sans PII_ENCRYPTION_KEY, on génère une clé ALÉATOIRE pour ce process
- * plutôt que d'utiliser une valeur par défaut connue : les données écrites
- * ne seront pas relues après redémarrage, mais jamais déchiffrables par un
- * tiers. En production, PII_ENCRYPTION_KEY DOIT être définie.
- */
 const encryptionKey = process.env.PII_ENCRYPTION_KEY?.trim();
 if (!encryptionKey) {
   console.warn(
@@ -313,37 +260,25 @@ if (!encryptionKey) {
 }
 const piiDataManager = new PIIDataManager(encryptionKey || crypto.randomBytes(32).toString('hex'));
 
-/**
- * Middleware pour détecter et stocker les données PII
- */
-export const detectAndStorePII = (req: AuthRequest, res: Response, next: NextFunction): void => {
+export const detectAndStorePII = async (req: AuthRequest, _res: Response, next: NextFunction): Promise<void> => {
   try {
-    const userId = req.user?.id;
-    if (!userId) {
-      next();
-      return;
-    }
+    const userId = req.actor?.clerkUserId ?? req.user?.id ?? req.auth?.userId;
+    if (!userId) { next(); return; }
 
-    // Détecter les données PII dans la requête
     const piiFields = ['email', 'phone', 'address', 'ssn', 'idNumber'];
     const detectedPII: { [key: string]: any } = {};
 
-    piiFields.forEach(field => {
+    for (const field of piiFields) {
       if (req.body[field]) {
         detectedPII[field] = req.body[field];
-        
-        // Stocker les données PII
-        piiDataManager.storePII(userId, field, req.body[field]);
-        
-        // Masquer les données PII de la réponse
+        await piiDataManager.storePII(userId, field, req.body[field]);
         req.body[field] = '[REDACTED]';
       }
-    });
+    }
 
     if (Object.keys(detectedPII).length > 0) {
       (req as any).detectedPII = detectedPII;
     }
-
     next();
   } catch (error) {
     console.error('Error detecting and storing PII:', error);
@@ -351,25 +286,15 @@ export const detectAndStorePII = (req: AuthRequest, res: Response, next: NextFun
   }
 };
 
-/**
- * Middleware pour la conformité RGPD
- */
-export const gdprCompliance = (req: AuthRequest, res: Response, next: NextFunction): void => {
+export const gdprCompliance = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const userId = req.user?.id;
-    if (!userId) {
-      next();
-      return;
-    }
-
-    // Vérifier si l'utilisateur a donné son consentement
-    const preferences = piiDataManager.getPrivacyPreferences(userId);
-    
+    const userId = req.actor?.clerkUserId ?? req.user?.id ?? req.auth?.userId;
+    if (!userId) { next(); return; }
+    const preferences = await piiDataManager.getPrivacyPreferences(userId);
     if (!preferences?.consentGiven) {
       res.status(403).json({ error: 'User has not given consent for data processing' });
       return;
     }
-
     next();
   } catch (error) {
     console.error('Error in GDPR compliance:', error);
@@ -377,44 +302,28 @@ export const gdprCompliance = (req: AuthRequest, res: Response, next: NextFuncti
   }
 };
 
-/**
- * Middleware pour la gestion des droits des sujets de données
- */
-export const dataSubjectRights = (req: AuthRequest, res: Response, _next: NextFunction): void => {
+export const dataSubjectRights = async (req: AuthRequest, res: Response, _next: NextFunction): Promise<void> => {
   try {
     const { action } = req.params;
-    const userId = req.user?.id;
-    
-    if (!userId) {
-      res.status(401).json({ error: 'Authentication required' });
-      return;
-    }
+    const userId = req.actor?.clerkUserId ?? req.user?.id ?? req.auth?.userId;
+    if (!userId) { res.status(401).json({ error: 'Authentication required' }); return; }
 
     switch (action) {
-      case 'access': {
-        // Donner accès aux données PII de l'utilisateur (déchiffrées)
-        res.json({ pii: piiDataManager.listForUser(userId) });
+      case 'access':
+        res.json({ pii: await piiDataManager.listForUser(userId) });
         return;
-      }
-
       case 'delete':
-        // Supprimer les données PII de l'utilisateur
-        piiDataManager.requestDataDeletion(userId);
+        await piiDataManager.requestDataDeletion(userId);
         res.json({ message: 'Data deletion request processed' });
         return;
-
       case 'anonymize': {
-        // Anonymiser les données PII de l'utilisateur
-        const piiList = piiDataManager.listForUser(userId);
-
-        piiList.forEach(pii => {
-          piiDataManager.anonymizePII(pii.id, userId);
-        });
-
+        const piiList = await piiDataManager.listForUser(userId);
+        for (const pii of piiList) {
+          await piiDataManager.anonymizePII(pii.id, userId);
+        }
         res.json({ message: 'PII data anonymized' });
         return;
       }
-
       default:
         res.status(400).json({ error: 'Invalid action' });
         return;

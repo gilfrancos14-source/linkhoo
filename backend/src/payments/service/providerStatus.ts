@@ -38,9 +38,9 @@ export function providerCurrency(value: unknown): string | null {
 export async function lookupProviderPayment(
   reference: string,
 ): Promise<ProviderPaymentLookup> {
-  const { supabaseAdmin } = await import('../../config/supabase');
+  const { dbAdmin } = await import('../../config/db');
 
-  const { data: row, error: dbError } = await supabaseAdmin
+  const { data: row, error: dbError } = await dbAdmin
     .from('payments')
     .select('pawapay_checkout_id')
     .eq('reference', reference)

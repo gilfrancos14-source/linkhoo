@@ -15,7 +15,7 @@
  *      le webhook ou la réconciliation tranche.
  */
 
-import { supabaseAdmin } from '../../config/supabase';
+import { dbAdmin } from '../../config/db';
 import { PawapayConfigError, getPawapayConfig } from '../pawapay/config';
 import { PaymentServiceError } from '../errors';
 import { PawapayApiError, PawapayClient } from '../pawapay/client';
@@ -101,7 +101,7 @@ const CANCELLATION_REFUND_REASONS = new Set<RefundReason>(['client_cancellation'
 // reste stocké côté base via `p_reason_details`.
 
 async function fetchReservation(reservationId: string): Promise<ReservationRefundRow | null> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('reservations')
     .select('id, payment_id, payment_status')
     .eq('id', reservationId)
@@ -118,7 +118,7 @@ async function fetchRefundablePayment(
     'id, status, amount, currency, provider_payment_id, gerant_clerk_user_id, market';
 
   if (reservation.payment_id) {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('payments')
       .select(columns)
       .eq('id', reservation.payment_id)
@@ -127,7 +127,7 @@ async function fetchRefundablePayment(
     if (data) return data as RefundablePayment;
   }
 
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('payments')
     .select(columns)
     .eq('reservation_id', reservation.id)
@@ -140,7 +140,7 @@ async function fetchRefundablePayment(
 }
 
 async function alreadyRefundedAmount(paymentId: string): Promise<number> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('payment_refunds')
     .select('amount, policy_snapshot')
     .eq('payment_id', paymentId)
@@ -162,7 +162,7 @@ async function updateRefund(
   refundId: string,
   patch: Record<string, unknown>,
 ): Promise<void> {
-  const { error } = await supabaseAdmin
+  const { error } = await dbAdmin
     .from('payment_refunds')
     .update({ ...patch, updated_at: new Date().toISOString() })
     .eq('id', refundId);
@@ -180,12 +180,12 @@ function rpcMiss(error: { message?: string }): RefundMissReason | null {
  * À appeler après un refund `succeeded` pour aligner `reservations`
  * (statut + payment_status) sur l'état réel des refunds. Idempotent.
  *
- * On fait DEUX requêtes explicites plutôt qu'un joint Supabase
+ * On fait DEUX requêtes explicites plutôt qu'un joint la base
  * `payments:payment_id(...)` : le joint ne fonctionne que si la FK est
  * exposée par PostgREST, et il casse silencieusement sinon.
  */
 async function reconcileReservationFromRefundId(refundId: string): Promise<void> {
-  const { data: refundRow, error: refundError } = await supabaseAdmin
+  const { data: refundRow, error: refundError } = await dbAdmin
     .from('payment_refunds')
     .select('payment_id')
     .eq('id', refundId)
@@ -201,7 +201,7 @@ async function reconcileReservationFromRefundId(refundId: string): Promise<void>
   const paymentId = (refundRow as { payment_id?: string | null } | null)?.payment_id;
   if (!paymentId) return;
 
-  const { data: paymentRow, error: paymentError } = await supabaseAdmin
+  const { data: paymentRow, error: paymentError } = await dbAdmin
     .from('payments')
     .select('reservation_id')
     .eq('id', paymentId)
@@ -272,7 +272,7 @@ export async function requestReservationRefund(input: {
     return { requested: false, status: null, refundId: null, reason: 'already_refunded' };
   }
 
-  const { data, error } = await supabaseAdmin.rpc('payment_request_refund', {
+  const { data, error } = await dbAdmin.rpc('payment_request_refund', {
     p_payment_id: payment.id,
     p_amount: clientAmount,
     p_reason: input.reason,
@@ -329,7 +329,7 @@ export async function requestReservationRefund(input: {
     // Persisté AVANT l'appel : un callback peut arriver avant la réponse HTTP.
     // Sans cela, `applyRefundCallback` ne trouvait aucune ligne et l'événement
     // était perdu silencieusement.
-    const { error: persistError } = await supabaseAdmin
+    const { error: persistError } = await dbAdmin
       .from('payment_refunds')
       .update({
         provider_refund_id: refundUuid,
@@ -419,7 +419,7 @@ export async function requestReservationRefund(input: {
       };
     }
 
-    const { error: cancelError } = await supabaseAdmin.rpc('payment_cancel_refund', {
+    const { error: cancelError } = await dbAdmin.rpc('payment_cancel_refund', {
       p_refund_id: refundId,
     });
     if (cancelError) {
@@ -439,7 +439,7 @@ export async function requestReservationRefund(input: {
 async function findRefundByProviderId(
   providerRefundId: string,
 ): Promise<{ id: string; status: string } | null> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('payment_refunds')
     .select('id, status')
     .eq('provider_refund_id', providerRefundId)
@@ -477,7 +477,7 @@ export async function applyRefundProviderStatus(
     }
 
     case 'REJECTED': {
-      const { error } = await supabaseAdmin.rpc('payment_cancel_refund', {
+      const { error } = await dbAdmin.rpc('payment_cancel_refund', {
         p_refund_id: paymentRefundId,
       });
       if (error) throw error;

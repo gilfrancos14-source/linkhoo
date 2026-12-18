@@ -1,6 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { randomUUID } from 'crypto';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { publishNotificationChanged } from '../utils/realtime';
 import { requireClerkAuth, requireClerkOrAdminAuth } from '../middleware/clerkAuth';
 import { idParamsSchema } from '../validations/common';
@@ -33,6 +33,12 @@ import type { RefundOutcome } from '../payments/service/refund';
 import { notifyClientReservationDecision } from '../services/clientNotifications';
 
 const router = Router();
+/** Surface publique : lectures uniquement (calcul de disponibilité). */
+export const publicRouter = Router();
+/** Surface client (`/api/client/reservations`) : acteur déjà résolu par la surface. */
+export const clientRouter = Router();
+/** Surface g�rant (`/api/gerant/reservations`) : acteur d�j� r�solu par la surface. */
+export const gerantRouter = Router();
 const clientLimiter = createClientLimiter({ prefix: 'reservations' });
 const reserveLimiter = createClientLimiter({ limit: 10, prefix: 'reservations-create' });
 const paymentLimiter = createClientLimiter({ limit: 30, prefix: 'reservations-payment' });
@@ -142,7 +148,7 @@ function sendPaymentError(res: Response, err: unknown): boolean {
 
 /** Email du profil client authentifié : source de vérité pour les réservations. */
 async function resolveClientEmail(clerkUserId: string): Promise<string | null> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('clients')
     .select('email')
     .eq('clerk_user_id', clerkUserId)
@@ -159,7 +165,7 @@ export const PENDING_TTL_MS = 24 * 60 * 60 * 1000;
 
 async function expireStalePending(roomId: string): Promise<void> {
   const cutoff = new Date(Date.now() - PENDING_TTL_MS).toISOString();
-  const { error } = await supabaseAdmin
+  const { error } = await dbAdmin
     .from('reservations')
     .update({ statut: 'annulee', responded_at: new Date().toISOString() })
     .eq('room_id', roomId)
@@ -169,9 +175,9 @@ async function expireStalePending(roomId: string): Promise<void> {
   if (error) console.error('[reservations] expireStalePending échoué:', error.message);
 }
 
-router.get('/', requireClerkAuth, async (req: Request, res: Response, next: NextFunction) => {
+const listGerantReservations = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const authUserId = req.auth?.userId;
+    const authUserId = req.actor?.clerkUserId ?? req.auth?.userId;
     if (!authUserId) {
       return res.status(401).json({ error: 'Non autorisé' });
     }
@@ -181,7 +187,7 @@ router.get('/', requireClerkAuth, async (req: Request, res: Response, next: Next
     }
 
     const roomIds = await fetchAllRows<{ id: string }>((from, to) =>
-      supabaseAdmin
+      dbAdmin
         .from('rooms')
         .select('id')
         .eq('gerant_id', authUserId)
@@ -194,7 +200,7 @@ router.get('/', requireClerkAuth, async (req: Request, res: Response, next: Next
     }
 
     const data = await fetchAllRows<any>((from, to) =>
-      supabaseAdmin
+      dbAdmin
         .from('reservations')
         .select(RESERVATION_COLUMNS)
         .in('room_id', ids)
@@ -206,22 +212,42 @@ router.get('/', requireClerkAuth, async (req: Request, res: Response, next: Next
   } catch (err) {
     next(err);
   }
-});
+};
 
-router.get('/mine', requireClerkAuth, async (req: Request, res: Response, next: NextFunction) => {
+router.get('/', requireClerkAuth, listGerantReservations);
+gerantRouter.get('/', listGerantReservations);
+
+const listClientReservations = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const authUserId = req.auth?.userId;
+    const authUserId = req.actor?.clerkUserId ?? req.auth?.userId;
     if (!authUserId) return res.status(401).json({ error: 'Non autorisé' });
 
-    const { data: client } = await supabaseAdmin
+    const rawView = req.query.view;
+    if (rawView !== undefined && rawView !== 'full' && rawView !== 'summary') {
+      return res.status(400).json({ error: 'Vue de réservations invalide' });
+    }
+
+    const { data: client } = await dbAdmin
       .from('clients')
       .select('email')
       .eq('clerk_user_id', authUserId)
       .maybeSingle();
     if (!client) return res.json([]);
 
+    if (rawView === 'summary') {
+      const data = await fetchAllRows<any>((from, to) =>
+        dbAdmin
+          .from('reservations')
+          .select('id, room_title, date_debut, date_fin, montant, duree_nombre, duree_unite, statut, created_at, payment_status, paid_at, refunded_amount')
+          .eq('client_email', client.email)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to));
+      return res.json(data);
+    }
+
     const data = await fetchAllRows<any>((from, to) =>
-      supabaseAdmin
+      dbAdmin
         .from('reservations')
         .select('id, room_id, room_title, date_debut, date_fin, montant, duree_nombre, duree_unite, statut, created_at, responded_at, payment_status, paid_at, refunded_amount, room:rooms(img, alt, description)')
         .eq('client_email', client.email)
@@ -239,14 +265,17 @@ router.get('/mine', requireClerkAuth, async (req: Request, res: Response, next: 
   } catch (err) {
     next(err);
   }
-});
+};
+
+router.get('/mine', requireClerkAuth, listClientReservations);
+clientRouter.get('/', listClientReservations);
 
 router.get('/client', requireClerkAuth, clientLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const authUserId = req.auth?.userId;
     if (!authUserId) return res.status(401).json({ error: 'Non autorisé' });
 
-    const { data: client } = await supabaseAdmin
+    const { data: client } = await dbAdmin
       .from('clients')
       .select('email')
       .eq('clerk_user_id', authUserId)
@@ -265,7 +294,7 @@ router.get('/client', requireClerkAuth, clientLimiter, async (req: Request, res:
     }
 
     const data = await fetchAllRows<any>((from, to) =>
-      supabaseAdmin
+      dbAdmin
         .from('reservations')
         .select('id, room_title, date_debut, date_fin, montant, duree_nombre, duree_unite, statut, created_at, payment_status, paid_at, refunded_amount')
         .eq('client_email', client.email)
@@ -278,14 +307,14 @@ router.get('/client', requireClerkAuth, clientLimiter, async (req: Request, res:
   }
 });
 
-router.post('/', requireClerkAuth, reserveLimiter, async (req: Request, res: Response, next: NextFunction) => {
+const createReservation = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedBody = reservationCreateSchema.safeParse(req.body);
     if (!parsedBody.success) {
       return res.status(400).json({ error: 'Données de réservation invalides' });
     }
 
-    const authUserId = req.auth?.userId;
+    const authUserId = req.actor?.clerkUserId ?? req.auth?.userId;
     if (!authUserId) return res.status(401).json({ error: 'Non autorisé' });
 
     // Le client est identifié par son compte Clerk, jamais par le champ
@@ -303,7 +332,7 @@ router.post('/', requireClerkAuth, reserveLimiter, async (req: Request, res: Res
 
     const clientKey = parsedBody.data.client_key;
     if (clientKey) {
-      const { data: replayed, error: replayError } = await supabaseAdmin
+      const { data: replayed, error: replayError } = await dbAdmin
         .from('reservations')
         .select(RESERVATION_COLUMNS)
         .eq('client_key', clientKey)
@@ -319,7 +348,7 @@ router.post('/', requireClerkAuth, reserveLimiter, async (req: Request, res: Res
       }
     }
 
-    const { data: room, error: roomError } = await supabaseAdmin
+    const { data: room, error: roomError } = await dbAdmin
       .from('rooms')
       .select('id, disponible, title, price_num, price_unit, gerant_id, promo_group, promo_start, promo_end, promo_min_nights, promo_max_nights')
       .eq('id', parsedBody.data.room_id)
@@ -337,7 +366,7 @@ router.post('/', requireClerkAuth, reserveLimiter, async (req: Request, res: Res
     const montant = totals.total;
 
     const reservationId = randomUUID();
-    const { data: rpcRows, error: rpcError } = await supabaseAdmin.rpc('create_reservation_checked', {
+    const { data: rpcRows, error: rpcError } = await dbAdmin.rpc('create_reservation_checked', {
       p_id: reservationId,
       p_client_name: parsedBody.data.client_name,
       p_client_email: parsedBody.data.client_email,
@@ -366,7 +395,7 @@ router.post('/', requireClerkAuth, reserveLimiter, async (req: Request, res: Res
         return res.status(409).json({ error: 'Trop de demandes en attente pour cette chambre, veuillez réessayer plus tard' });
       }
       if (clientKey && msg.includes('duplicate key') && msg.includes('client_key')) {
-        const { data: winner } = await supabaseAdmin
+        const { data: winner } = await dbAdmin
           .from('reservations')
           .select(RESERVATION_COLUMNS)
           .eq('client_key', clientKey)
@@ -389,7 +418,7 @@ router.post('/', requireClerkAuth, reserveLimiter, async (req: Request, res: Res
     }
 
     if (!isReplay && totals.rate > 0) {
-      const { error: promoError } = await supabaseAdmin
+      const { error: promoError } = await dbAdmin
         .from('reservations')
         .update({
           promo_group: room.promo_group,
@@ -401,7 +430,7 @@ router.post('/', requireClerkAuth, reserveLimiter, async (req: Request, res: Res
     }
 
     if (!isReplay) {
-      const { error: notifError } = await supabaseAdmin.from('notifications').insert({
+      const { error: notifError } = await dbAdmin.from('notifications').insert({
         id: randomUUID(),
         type: 'reservation',
         room_title: room.title,
@@ -421,9 +450,12 @@ router.post('/', requireClerkAuth, reserveLimiter, async (req: Request, res: Res
   } catch (err) {
     next(err);
   }
-});
+};
 
-router.patch('/:id', requireClerkAuth, async (req: Request, res: Response, next: NextFunction) => {
+router.post('/', requireClerkAuth, reserveLimiter, createReservation);
+clientRouter.post('/', reserveLimiter, createReservation);
+
+const updateReservationStatus = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedParams = idParamsSchema.safeParse(req.params);
     const parsedBody = reservationStatusSchema.safeParse(req.body);
@@ -431,7 +463,7 @@ router.patch('/:id', requireClerkAuth, async (req: Request, res: Response, next:
       return res.status(400).json({ error: 'Données de réservation invalides' });
     }
 
-    const authUserId = req.auth?.userId;
+    const authUserId = req.actor?.clerkUserId ?? req.auth?.userId;
     if (!authUserId) {
       return res.status(401).json({ error: 'Non autorisé' });
     }
@@ -440,7 +472,7 @@ router.patch('/:id', requireClerkAuth, async (req: Request, res: Response, next:
       return res.status(403).json({ error: 'Profil gérant introuvable' });
     }
 
-    const { data: currentReservation, error: fetchError } = await supabaseAdmin
+    const { data: currentReservation, error: fetchError } = await dbAdmin
       .from('reservations')
       .select('id, room_id, room_title, client_email, date_debut, date_fin, statut, payment_status')
       .eq('id', parsedParams.data.id)
@@ -448,7 +480,7 @@ router.patch('/:id', requireClerkAuth, async (req: Request, res: Response, next:
     if (fetchError) throw fetchError;
     if (!currentReservation) return res.status(404).json({ error: 'Réservation introuvable' });
 
-    const { data: room } = await supabaseAdmin
+    const { data: room } = await dbAdmin
       .from('rooms')
       .select('gerant_id')
       .eq('id', currentReservation.room_id)
@@ -471,7 +503,7 @@ router.patch('/:id', requireClerkAuth, async (req: Request, res: Response, next:
 
     let data: Record<string, unknown> | null = null;
     if (parsedBody.data.statut === 'confirmee') {
-      const { data: rpcRows, error: rpcError } = await supabaseAdmin.rpc('confirm_reservation_checked', {
+      const { data: rpcRows, error: rpcError } = await dbAdmin.rpc('confirm_reservation_checked', {
         p_reservation_id: parsedParams.data.id,
       });
       if (rpcError) {
@@ -492,7 +524,7 @@ router.patch('/:id', requireClerkAuth, async (req: Request, res: Response, next:
       }
       data = (Array.isArray(rpcRows) ? rpcRows[0] : rpcRows) as Record<string, unknown> | null;
     } else {
-      const { data: updated, error } = await supabaseAdmin
+      const { data: updated, error } = await dbAdmin
         .from('reservations')
         .update({ statut: parsedBody.data.statut, responded_at: new Date().toISOString() })
         .eq('id', parsedParams.data.id)
@@ -526,7 +558,7 @@ router.patch('/:id', requireClerkAuth, async (req: Request, res: Response, next:
           )
         : null;
 
-    const { data: gerantData } = await supabaseAdmin
+    const { data: gerantData } = await dbAdmin
       .from('gerants')
       .select('phone, nom, prenom, is_verified, is_premium, premium_expires_at')
       .eq('clerk_user_id', room.gerant_id)
@@ -536,26 +568,29 @@ router.patch('/:id', requireClerkAuth, async (req: Request, res: Response, next:
   } catch (err) {
     next(err);
   }
-});
+};
 
-router.post('/:id/cancel', requireClerkAuth, async (req: Request, res: Response, next: NextFunction) => {
+router.patch('/:id', requireClerkAuth, updateReservationStatus);
+gerantRouter.patch('/:id', updateReservationStatus);
+
+const cancelReservation = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedParams = idParamsSchema.safeParse(req.params);
     if (!parsedParams.success) {
       return res.status(400).json({ error: 'Identifiant invalide' });
     }
 
-    const authUserId = req.auth?.userId;
+    const authUserId = req.actor?.clerkUserId ?? req.auth?.userId;
     if (!authUserId) return res.status(401).json({ error: 'Non autorisé' });
 
-    const { data: client } = await supabaseAdmin
+    const { data: client } = await dbAdmin
       .from('clients')
       .select('email')
       .eq('clerk_user_id', authUserId)
       .maybeSingle();
     if (!client) return res.status(404).json({ error: 'Profil client introuvable' });
 
-    const { data: reservation, error: fetchError } = await supabaseAdmin
+    const { data: reservation, error: fetchError } = await dbAdmin
       .from('reservations')
       .select('id, client_name, client_email, client_phone, room_id, room_title, date_debut, date_fin, statut, payment_status')
       .eq('id', parsedParams.data.id)
@@ -579,7 +614,7 @@ router.post('/:id/cancel', requireClerkAuth, async (req: Request, res: Response,
       });
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('reservations')
       .update({ statut: 'annulee', responded_at: new Date().toISOString() })
       .eq('id', parsedParams.data.id)
@@ -587,13 +622,13 @@ router.post('/:id/cancel', requireClerkAuth, async (req: Request, res: Response,
       .single();
     if (error) throw error;
 
-    const { data: room } = await supabaseAdmin
+    const { data: room } = await dbAdmin
       .from('rooms')
       .select('gerant_id')
       .eq('id', data.room_id)
       .maybeSingle();
 
-    await supabaseAdmin.from('notifications').insert({
+    await dbAdmin.from('notifications').insert({
       id: randomUUID(),
       type: 'reservation_cancelled',
       room_title: data.room_title,
@@ -617,16 +652,19 @@ router.post('/:id/cancel', requireClerkAuth, async (req: Request, res: Response,
   } catch (err) {
     next(err);
   }
-});
+};
 
-router.post('/:id/payment', requireClerkAuth, paymentLimiter, async (req: Request, res: Response, next: NextFunction) => {
+router.post('/:id/cancel', requireClerkAuth, cancelReservation);
+clientRouter.post('/:id/cancel', cancelReservation);
+
+const startReservationPayment = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedParams = idParamsSchema.safeParse(req.params);
     if (!parsedParams.success) {
       return res.status(400).json({ error: 'Identifiant invalide' });
     }
 
-    const authUserId = req.auth?.userId;
+    const authUserId = req.actor?.clerkUserId ?? req.auth?.userId;
     if (!authUserId) return res.status(401).json({ error: 'Non autorisé' });
 
     // On n'ouvre un checkout que pour une réservation appartenant au client
@@ -634,7 +672,7 @@ router.post('/:id/payment', requireClerkAuth, paymentLimiter, async (req: Reques
     // générer des sessions pawaPay et passer la réservation en `pending`.
     const [clientEmail, { data: reservation, error: fetchError }] = await Promise.all([
       resolveClientEmail(authUserId),
-      supabaseAdmin
+      dbAdmin
         .from('reservations')
         .select('client_email')
         .eq('id', parsedParams.data.id)
@@ -675,9 +713,12 @@ router.post('/:id/payment', requireClerkAuth, paymentLimiter, async (req: Reques
     if (sendPaymentError(res, err)) return;
     next(err);
   }
-});
+};
 
-router.post('/payment/confirm', paymentLimiter, async (req: Request, res: Response, next: NextFunction) => {
+router.post('/:id/payment', requireClerkAuth, paymentLimiter, startReservationPayment);
+clientRouter.post('/:id/payment', paymentLimiter, startReservationPayment);
+
+const confirmReservationPaymentHandler = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedBody = reservationPaymentConfirmSchema.safeParse(req.body);
     if (!parsedBody.success) {
@@ -699,22 +740,24 @@ router.post('/payment/confirm', paymentLimiter, async (req: Request, res: Respon
     if (sendPaymentError(res, err)) return;
     next(err);
   }
-});
+};
+router.post('/payment/confirm', paymentLimiter, confirmReservationPaymentHandler);
+clientRouter.post('/payment/confirm', paymentLimiter, confirmReservationPaymentHandler);
 
 /**
  * Compteur des demandes en attente pour le gérant connecté. Évite que la
  * barre latérale appelle `/api/reservations` (réservé aux clients) et
  * génère un 403 à chaque navigation dans l'espace gérant.
  */
-router.get('/gerant-pending', requireClerkAuth, async (req: Request, res: Response, next: NextFunction) => {
+const getGerantPendingCount = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const authUserId = req.auth?.userId;
+    const authUserId = req.actor?.clerkUserId ?? req.auth?.userId;
     if (!authUserId) return res.status(401).json({ error: 'Non autorisé' });
     if (!(await isGerantUser(authUserId))) {
       return res.json({ count: 0 });
     }
 
-    const { data: rooms } = await supabaseAdmin
+    const { data: rooms } = await dbAdmin
       .from('rooms')
       .select('id')
       .eq('gerant_id', authUserId);
@@ -724,7 +767,7 @@ router.get('/gerant-pending', requireClerkAuth, async (req: Request, res: Respon
     if (ids.length === 0) return res.json({ count: 0 });
 
     const pending = await fetchAllRows<{ id: string }>((from, to) =>
-      supabaseAdmin
+      dbAdmin
         .from('reservations')
         .select('id')
         .eq('statut', 'en_attente')
@@ -735,9 +778,12 @@ router.get('/gerant-pending', requireClerkAuth, async (req: Request, res: Respon
   } catch (err) {
     next(err);
   }
-});
+};
 
-router.get('/check', async (req: Request, res: Response, next: NextFunction) => {
+router.get('/gerant-pending', requireClerkAuth, getGerantPendingCount);
+gerantRouter.get('/pending', getGerantPendingCount);
+
+const checkAvailability = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedQuery = reservationCheckQuerySchema.safeParse(req.query);
     if (!parsedQuery.success) {
@@ -746,7 +792,7 @@ router.get('/check', async (req: Request, res: Response, next: NextFunction) => 
 
     await expireStalePending(parsedQuery.data.room_id);
 
-    const { data: conflict, error: rpcError } = await supabaseAdmin.rpc('has_date_conflict', {
+    const { data: conflict, error: rpcError } = await dbAdmin.rpc('has_date_conflict', {
       p_room_id: parsedQuery.data.room_id,
       p_date_debut: parsedQuery.data.date_debut,
       p_date_fin: parsedQuery.data.date_fin,
@@ -761,10 +807,10 @@ router.get('/check', async (req: Request, res: Response, next: NextFunction) => 
       (rpcError.message || '').includes('Could not find the function');
     if (!missingFunction) throw rpcError;
     console.warn(
-      "[reservations] RPC has_date_conflict introuvable : exécuter backend/supabase/integrity_migration.sql (repli tronqué à 1000 lignes)",
+      "[reservations] RPC has_date_conflict introuvable : exécuter backend/migrations/integrity_migration.sql (repli tronqué à 1000 lignes)",
     );
 
-    let query = supabaseAdmin
+    let query = dbAdmin
       .from('reservations')
       .select('id, room_id, date_debut, date_fin, statut')
       .eq('room_id', parsedQuery.data.room_id)
@@ -793,9 +839,12 @@ router.get('/check', async (req: Request, res: Response, next: NextFunction) => 
   } catch (err) {
     next(err);
   }
-});
+};
 
-router.get('/:id', requireClerkOrAdminAuth, async (req: Request, res: Response, next: NextFunction) => {
+router.get('/check', checkAvailability);
+publicRouter.get('/check', checkAvailability);
+
+const getReservation = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = idParamsSchema.safeParse(req.params);
     if (!parsed.success) {
@@ -803,26 +852,45 @@ router.get('/:id', requireClerkOrAdminAuth, async (req: Request, res: Response, 
     }
 
     // Sélection explicite des colonnes pour éviter tout problème
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('reservations')
       .select('id, client_name, client_email, client_phone, room_id, room_title, date_debut, date_fin, montant, duree_nombre, duree_unite, statut, created_at, responded_at, payment_status, paid_at, refunded_amount')
       .eq('id', parsed.data.id)
-      .single();
+      .maybeSingle();
 
     if (error) {
-      if (error.code === 'PGRST116') {
-        return res.status(404).json({ error: 'Réservation introuvable' });
-      }
       console.error('Erreur lors de la récupération de la réservation:', error);
       throw error;
     }
+    if (!data) {
+      return res.status(404).json({ error: 'Réservation introuvable' });
+    }
 
-    // Admin : numéro conservé. Tout autre appelant (gérant inclus) : masqué.
-    res.json(req.admin ? data : hideClientPhone(data as Record<string, unknown>));
+    // Admin : accès complet. Surface client : uniquement sa propre réservation
+    // (un id tiers est indiscernable d'une réservation absente).
+    const isAdmin = Boolean(req.admin);
+    if (!isAdmin && req.actor?.type === 'client') {
+      const authUserId = req.actor.clerkUserId ?? req.auth?.userId;
+      if (!authUserId) return res.status(401).json({ error: 'Non autorisé' });
+      const clientEmail = await resolveClientEmail(authUserId);
+      if (!clientEmail) return res.status(403).json({ error: 'Profil client introuvable' });
+      const ownerEmail = String((data as { client_email?: unknown }).client_email ?? '');
+      if (ownerEmail.toLowerCase() !== clientEmail.toLowerCase()) {
+        return res.status(404).json({ error: 'Réservation introuvable' });
+      }
+      return res.json(data);
+    }
+
+    // Alias legacy (Clerk ou admin) : on conserve le comportement historique
+    // (numéro masqué pour les non-admins), la migration gérant arrivant en phase 4.
+    res.json(isAdmin ? data : hideClientPhone(data as Record<string, unknown>));
   } catch (err) {
     console.error('Erreur dans la route /:id:', err);
     next(err);
   }
-});
+};
+
+router.get('/:id', requireClerkOrAdminAuth, getReservation);
+clientRouter.get('/:id', getReservation);
 
 export default router;

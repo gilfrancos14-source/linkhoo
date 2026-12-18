@@ -6,14 +6,14 @@
  * les calendriers pour de nouvelles réservations.
  */
 
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { logger } from '../lib/logger';
 
 export async function expireStalePending(): Promise<void> {
   try {
     logger.info('[expireStalePending] Début du job d\'expiration des réservations en attente');
     
-    const { count, error } = await supabaseAdmin.rpc('expire_stale_pending_reservations', {
+    const { count, error } = await dbAdmin.rpc('expire_stale_pending_reservations', {
       p_ttl_hours: 24,
     });
     
@@ -26,10 +26,10 @@ export async function expireStalePending(): Promise<void> {
       logger.info(`[expireStalePending] ${count} réservation(s) en attente expirée(s)`);
       
       // Notifier les clients concernés
-      const { data: reservations, error: fetchError } = await supabaseAdmin
+      const { data: reservations, error: fetchError } = await dbAdmin
         .from('reservations')
         .select('id, client_email, room_title, date_debut, date_fin')
-        .in('id', (await supabaseAdmin
+        .in('id', (await dbAdmin
           .from('reservations')
           .select('id')
           .eq('statut', 'annulee')

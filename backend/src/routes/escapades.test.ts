@@ -1,12 +1,12 @@
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import escapadesRouter from './escapades';
-import { supabaseAdmin, supabasePublic } from '../config/supabase';
+import { dbAdmin, dbPublic } from '../config/db';
 import {
   adminToken,
   buildTestApp,
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
   type FakeChain,
 } from '../testHelpers/supertestApp';
 
@@ -14,9 +14,9 @@ vi.hoisted(() => {
   process.env.ADMIN_JWT_SECRET = 'secret-de-test';
 });
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 const validEscapade = {
@@ -39,7 +39,7 @@ function superadminChain(): FakeChain {
 }
 
 function mockAdminFrom(chain: FakeChain): void {
-  vi.mocked(supabaseAdmin.from).mockImplementation(
+  vi.mocked(dbAdmin.from).mockImplementation(
     ((table: string) => (table === 'admins' ? superadminChain() : chain)) as never,
   );
 }
@@ -48,7 +48,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   escapadesChain = fakeChain({ data: [], error: null });
   adminChain = fakeChain({ data: null, error: null });
-  useSupabaseTables(supabasePublic.from, {
+  useDbTables(dbPublic.from, {
     escapades: escapadesChain,
   });
   mockAdminFrom(adminChain);
@@ -82,7 +82,7 @@ describe('GET /api/escapades', () => {
       ],
       error: null,
     });
-    useSupabaseTables(supabasePublic.from, { escapades: escapadesChain });
+    useDbTables(dbPublic.from, { escapades: escapadesChain });
 
     const res = await request(app).get('/api/escapades?market=BJ');
 
@@ -102,7 +102,7 @@ describe('GET /api/escapades', () => {
 
   it('500 quand la lecture échoue', async () => {
     escapadesChain = fakeChain({ data: null, error: { message: 'boom' } });
-    useSupabaseTables(supabasePublic.from, { escapades: escapadesChain });
+    useDbTables(dbPublic.from, { escapades: escapadesChain });
 
     const res = await request(app).get('/api/escapades?market=CI');
 
@@ -125,7 +125,7 @@ describe('POST /api/escapades', () => {
   });
 
   it('403 si l’admin n’a pas la permission escapades', async () => {
-    vi.mocked(supabaseAdmin.from).mockImplementation(
+    vi.mocked(dbAdmin.from).mockImplementation(
       ((table: string) =>
         table === 'admins'
           ? fakeChain({
@@ -234,7 +234,7 @@ describe('DELETE /api/escapades/:id', () => {
   });
 
   it('403 pour un admin non superadmin (permission manquante)', async () => {
-    vi.mocked(supabaseAdmin.from).mockImplementation(
+    vi.mocked(dbAdmin.from).mockImplementation(
       ((table: string) =>
         table === 'admins'
           ? fakeChain({

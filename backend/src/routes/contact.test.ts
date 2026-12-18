@@ -1,18 +1,18 @@
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import contactRouter from './contact';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { sendContactEmail } from '../services/mailer';
 import {
   buildTestApp,
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
   type FakeChain,
 } from '../testHelpers/supertestApp';
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('../services/mailer', () => ({
@@ -37,7 +37,7 @@ let messages: FakeChain;
 beforeEach(() => {
   vi.clearAllMocks();
   messages = fakeChain({ data: null, error: null });
-  useSupabaseTables(supabaseAdmin.from, { contact_messages: messages });
+  useDbTables(dbAdmin.from, { contact_messages: messages });
 });
 
 // Fichier réservé aux cas « nominaux » : le routeur n'autorise que 5
@@ -48,7 +48,7 @@ describe('POST /api/contact', () => {
 
     expect(res.status).toBe(400);
     expect(typeof res.body.error).toBe('string');
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
     expect(sendContactEmail).not.toHaveBeenCalled();
   });
 
@@ -57,7 +57,7 @@ describe('POST /api/contact', () => {
 
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ error: 'Pays invalide.' });
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('400 sur un message trop court', async () => {
@@ -65,7 +65,7 @@ describe('POST /api/contact', () => {
 
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ error: 'Le message doit contenir au moins 10 caractères.' });
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('201 silencieux sur le pot de miel : ni écriture ni envoi', async () => {
@@ -75,14 +75,14 @@ describe('POST /api/contact', () => {
 
     expect(res.status).toBe(201);
     expect(res.body).toEqual({ message: 'Votre message a bien été envoyé.' });
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
     expect(sendContactEmail).not.toHaveBeenCalled();
   });
 
   it('201 : enregistre en pending, envoie le mail puis passe en sent', async () => {
     const insertChain = fakeChain({ data: null, error: null });
     const updateChain = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, { contact_messages: [insertChain, updateChain] });
+    useDbTables(dbAdmin.from, { contact_messages: [insertChain, updateChain] });
 
     const res = await request(app).post('/api/contact').send(payloadValide);
 

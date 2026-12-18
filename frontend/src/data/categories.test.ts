@@ -26,7 +26,7 @@ describe('fetchCategoriesByMarket', () => {
 
     await fetchCategoriesByMarket('CI');
 
-    expect(mocks.cachedGet).toHaveBeenCalledWith('/categories?market=CI');
+    expect(mocks.cachedGet).toHaveBeenCalledWith('/public/categories?market=CI');
   });
 
   it('renvoie les catégories de l’API quand elles existent', async () => {

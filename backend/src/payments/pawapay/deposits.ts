@@ -6,7 +6,7 @@
  * correspondant dans la base de données.
  */
 
-import { supabaseAdmin } from '../../config/supabase';
+import { dbAdmin } from '../../config/db';
 import { getPawapayConfig } from './config';
 import { PawapayClient } from './client';
 import { logger } from '../../lib/logger';
@@ -47,7 +47,7 @@ export async function updatePaymentWithDeposit(
   paymentReference: string,
   deposit: DepositResource,
 ): Promise<void> {
-  const { error: updateError } = await supabaseAdmin
+  const { error: updateError } = await dbAdmin
     .from('payments')
     .update({
       status: deposit.status === 'COMPLETED' ? 'succeeded' : 'failed',
@@ -107,7 +107,7 @@ export async function getPendingDeposits(): Promise<
     pawapay_deposit_id?: string;
   }>
 > {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('payments')
     .select('id, reference, pawapay_checkout_id, pawapay_deposit_id')
     .eq('status', 'pending')

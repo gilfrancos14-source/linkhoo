@@ -22,7 +22,7 @@ interface NotValidConstraint {
 
 async function main(): Promise<void> {
   const fix = process.argv.slice(2).includes('--fix');
-  const connectionString = process.env.DATABASE_URL ?? process.env.SUPABASE_DB_URL;
+  const connectionString = process.env.DATABASE_URL;
 
   if (!connectionString) {
     console.error('DATABASE_URL manquant : renseignez-le dans backend/.env');

@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { supabaseAdmin } from '../../config/supabase';
-import { fakeChain, useSupabaseTables } from '../../testHelpers/supertestApp';
+import { dbAdmin } from '../../config/db';
+import { fakeChain, useDbTables } from '../../testHelpers/supertestApp';
 import { lookupProviderPayment } from '../service/providerStatus';
 import { reconcilePendingPayments } from './reconcile';
 
-vi.mock('../../config/supabase', async () => {
+vi.mock('../../config/db', async () => {
   const helper = await import('../../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('../service/providerStatus', () => ({ lookupProviderPayment: vi.fn() }));
@@ -48,22 +48,22 @@ describe('reconcilePendingPayments', () => {
     const result = await reconcilePendingPayments();
 
     expect(result.skipped).toBe(true);
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('active un paiement confirmé par pawaPay via la RPC de réservation', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payments: fakeChain({ data: [PAYMENT], error: null }),
     });
     vi.mocked(lookupProviderPayment).mockResolvedValue({
       payment: { id: 'dep_pawapay', amount: 150_000, currency: 'XOF' },
       latestStatus: 'succeeded',
     });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: null, error: null } as never);
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({ data: null, error: null } as never);
 
     const result = await reconcilePendingPayments();
 
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('payment_claim_booking', {
+    expect(dbAdmin.rpc).toHaveBeenCalledWith('payment_claim_booking', {
       p_reference: PAYMENT.reference,
       p_provider_payment_id: 'dep_pawapay',
       p_amount: 150_000,
@@ -74,7 +74,7 @@ describe('reconcilePendingPayments', () => {
 
   it('ferme un paiement que pawaPay déclare échoué', async () => {
     const close = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payments: [fakeChain({ data: [PAYMENT], error: null }), close],
     });
     vi.mocked(lookupProviderPayment).mockResolvedValue({
@@ -87,12 +87,12 @@ describe('reconcilePendingPayments', () => {
     expect(close.update).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'failed' }),
     );
-    expect(supabaseAdmin.rpc).not.toHaveBeenCalled();
+    expect(dbAdmin.rpc).not.toHaveBeenCalled();
     expect(result).toMatchObject({ checked: 1, claimed: 0, closed: 1 });
   });
 
   it('laisse ouvert un paiement toujours en attente', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payments: fakeChain({ data: [PAYMENT], error: null }),
     });
     vi.mocked(lookupProviderPayment).mockResolvedValue({
@@ -102,13 +102,13 @@ describe('reconcilePendingPayments', () => {
 
     const result = await reconcilePendingPayments();
 
-    expect(supabaseAdmin.rpc).not.toHaveBeenCalled();
+    expect(dbAdmin.rpc).not.toHaveBeenCalled();
     expect(result).toMatchObject({ checked: 1, claimed: 0, closed: 0 });
   });
 
   it('continue le lot quand pawaPay échoue sur un paiement', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payments: fakeChain({ data: [PAYMENT], error: null }),
     });
     vi.mocked(lookupProviderPayment).mockRejectedValue(new Error('réseau'));

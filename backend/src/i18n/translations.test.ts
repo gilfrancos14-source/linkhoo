@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { supabaseAdmin } from '../config/supabase';
-import { fakeChain, useSupabaseTables } from '../testHelpers/supertestApp';
+import { dbAdmin } from '../config/db';
+import { fakeChain, useDbTables } from '../testHelpers/supertestApp';
 import {
   attachTranslations,
   enqueueTranslations,
@@ -8,14 +8,14 @@ import {
   sourceHash,
 } from './translations';
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useSupabaseTables(supabaseAdmin.from, {});
+  useDbTables(dbAdmin.from, {});
 });
 
 describe('resolveLocale', () => {
@@ -48,7 +48,7 @@ describe('attachTranslations', () => {
 
   it('ne fait aucune requête en français', async () => {
     await expect(attachTranslations(rows, 'room', 'fr')).resolves.toBe(rows);
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('remplace les champs traduits et garde le français manquant', async () => {
@@ -59,13 +59,13 @@ describe('attachTranslations', () => {
       ],
       error: null,
     });
-    useSupabaseTables(supabaseAdmin.from, { translations });
+    useDbTables(dbAdmin.from, { translations });
 
     const result = await attachTranslations(rows, 'room', 'en');
 
     expect(result[0]).toMatchObject({ title: 'English Studio', description: 'Nice place' });
     expect(result[1]).toMatchObject({ title: 'Villa Française', description: 'Autre description' });
-    expect(supabaseAdmin.from).toHaveBeenCalledWith('translations');
+    expect(dbAdmin.from).toHaveBeenCalledWith('translations');
     expect(translations.neq).toHaveBeenCalledWith('status', 'review');
   });
 });
@@ -74,9 +74,9 @@ describe('enqueueTranslations', () => {
   it('crée un job par langue cible', async () => {
     await enqueueTranslations('room', 'r1', { title: 'Studio', price_num: 100 });
 
-    expect(supabaseAdmin.from).toHaveBeenCalledWith('translation_jobs');
+    expect(dbAdmin.from).toHaveBeenCalledWith('translation_jobs');
     const inserts = vi
-      .mocked(supabaseAdmin.from)
+      .mocked(dbAdmin.from)
       .mock.results.map((r) => r.value)
       .filter(Boolean);
     expect(inserts.length).toBeGreaterThan(0);

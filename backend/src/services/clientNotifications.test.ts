@@ -8,8 +8,8 @@ const mocks = vi.hoisted(() => ({
   sendEmail: vi.fn(),
 }));
 
-vi.mock('../config/supabase', () => ({
-  supabaseAdmin: {
+vi.mock('../config/db', () => ({
+  dbAdmin: {
     from: vi.fn(() => ({
       upsert: mocks.upsert,
       select: mocks.select,

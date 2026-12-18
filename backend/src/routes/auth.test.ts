@@ -3,13 +3,13 @@ import { verifyToken } from '@clerk/backend';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import authRouter from './auth';
 import { requireClerkAuth } from '../middleware/clerkAuth';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import {
   buildTestApp,
   clerkBearer,
   defaultVerifyToken,
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
   type FakeChain,
 } from '../testHelpers/supertestApp';
 
@@ -23,9 +23,9 @@ const geoMock = vi.hoisted(() => ({
   verifyCountry: vi.fn(),
 }));
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('@clerk/backend', () => ({
@@ -54,7 +54,7 @@ let clients: FakeChain;
 let gerants: FakeChain;
 
 function stubTables(tables: Partial<{ clients: FakeChain | FakeChain[]; gerants: FakeChain | FakeChain[] }> = {}): void {
-  useSupabaseTables(supabaseAdmin.from, { clients, gerants, ...tables });
+  useDbTables(dbAdmin.from, { clients, gerants, ...tables });
 }
 
 beforeEach(() => {
@@ -81,7 +81,7 @@ describe('GET /api/auth/me', () => {
     expect(res.status).toBe(401);
   });
 
-  it('200 : rôle lu dans le profil Supabase', async () => {
+  it('200 : rôle lu dans le profil la base', async () => {
     clients = fakeChain({ data: { id: 'c1' }, error: null });
     stubTables();
 

@@ -1,11 +1,10 @@
-﻿import { describe, it, expect, beforeEach, vi } from 'vitest';
+﻿import { describe, it, expect, vi } from 'vitest';
 import {
   hasValidDriverPayoutDestination,
   missingDriverPayoutFields,
   requestDriverWithdrawal,
   type DriverPayoutSettings,
 } from './driverPayouts';
-import { PaymentServiceError } from '../payments/errors';
 
 const { mockPoolQuery, mockConnect } = vi.hoisted(() => ({
   mockPoolQuery: vi.fn(),

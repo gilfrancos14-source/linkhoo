@@ -1,6 +1,6 @@
 # TEST_REPORT B2 - Utils + Config + Montage backend
 
-**Projet** : `C:\Dossier personelle\Projet-it\ilehya_location\ilehya-react` (backend Express + Supabase + Vitest 5)
+**Projet** : `C:\Dossier personelle\Projet-it\ilehya_location\ilehya-react` (backend Express + PostgreSQL/la plateforme pr�c�dente + Vitest 5)
 **Baseline (début de vague)** : 24 fichiers / 500 tests verts → **après B2 : +8 fichiers / +115 tests, 0 échec** (suite complète du dépôt : **41 fichiers / 787 tests verts**)
 **Vérifications** :
 - `npx vitest run src/utils src/config src/index.test.ts` → **8 fichiers / 115 tests PASS**
@@ -10,7 +10,7 @@
 - couverture du périmètre B2 (`--coverage.include=src/utils/** --coverage.include=src/config/** --coverage.include=src/index.ts`) → **94,02 % lignes / 92,13 % instructions / 90,64 % branches** (seul `src/index.ts` reste < 80 % sur les branches, cf. observations)
 
 **Fichiers créés** (8) :
-`backend/src/utils/fetchAll.test.ts` (11), `backend/src/utils/gerantQualification.test.ts` (13), `backend/src/utils/googleMaps.test.ts` (29), `backend/src/utils/rateLimiters.test.ts` (6), `backend/src/config/fedapay.test.ts` (8), `backend/src/config/fedapayHttp.test.ts` (16), `backend/src/config/supabase.test.ts` (6), `backend/src/index.test.ts` (26).
+`backend/src/utils/fetchAll.test.ts` (11), `backend/src/utils/gerantQualification.test.ts` (13), `backend/src/utils/googleMaps.test.ts` (29), `backend/src/utils/rateLimiters.test.ts` (6), `backend/src/config/fedapay.test.ts` (8), `backend/src/config/fedapayHttp.test.ts` (16), `backend/src/config/db.test.ts` (6), `backend/src/index.test.ts` (26).
 
 ## Tests ajoutés
 
@@ -20,7 +20,7 @@
 - `backend/src/utils/fetchAll.test.ts` : [PASS] **fetchAllRows > s'arrête après une page vide reçue en milieu de pagination** - 2 appels seulement
 - `backend/src/utils/fetchAll.test.ts` : [PASS] **fetchAllRows > traite une page `null` comme la fin de la table** - `data: null`
 - `backend/src/utils/fetchAll.test.ts` : [PASS] **fetchAllRows > traite une donnée non-tableau comme une page vide** - `data: {objet}`
-- `backend/src/utils/fetchAll.test.ts` : [PASS] **fetchAllRows > propage l'erreur Supabase retournée par la page** - `error` rejeté tel quel
+- `backend/src/utils/fetchAll.test.ts` : [PASS] **fetchAllRows > propage l'erreur PostgreSQL/la plateforme pr�c�dente retournée par la page** - `error` rejeté tel quel
 - `backend/src/utils/fetchAll.test.ts` : [PASS] **fetchAllRows > propage une promesse rejetée par `run`** - `Error('réseau indisponible')`
 - `backend/src/utils/fetchAll.test.ts` : [PASS] **fetchAllRows > borne la première requête quand maxRows est inférieur à la page (1000)** - `maxRows=5` → plage `0→4` + avertissement
 - `backend/src/utils/fetchAll.test.ts` : [PASS] **fetchAllRows > interrompt la pagination quand le plafond maxRows est atteint** - `maxRows=2500` → 3 plages + avertissement
@@ -109,13 +109,13 @@
 - `backend/src/config/fedapayHttp.test.ts` : [PASS] **patchAxiosTimeout > pose le timeout FedaPay sur axios et ne le refait jamais** - drapeau interne : 2e appel no-op
 - `backend/src/config/fedapayHttp.test.ts` : [PASS] **patchAxiosTimeout > ne réduit jamais un timeout axios déjà plus court** - instance fraîche à 500 ms inchangée
 
-### `backend/src/config/supabase.ts`
-- `backend/src/config/supabase.test.ts` : 6 tests - [PASS] **config/supabase > crée le client public avec la clé anon et sans persistance de session** - `auth: {persistSession:false, autoRefreshToken:false}`
-- `backend/src/config/supabase.test.ts` : [PASS] **config/supabase > crée le client admin avec la clé de service et les mêmes options d'auth**
-- `backend/src/config/supabase.test.ts` : [PASS] **config/supabase > exporte deux instances distinctes (public et admin)** - 2 `createClient`
-- `backend/src/config/supabase.test.ts` : [PASS] **config/supabase > refuse de se monter sans SUPABASE_URL** - throw d'import + aucun `createClient`
-- `backend/src/config/supabase.test.ts` : [PASS] **config/supabase > refuse de se monter sans SUPABASE_ANON_KEY**
-- `backend/src/config/supabase.test.ts` : [PASS] **config/supabase > refuse de se monter sans SUPABASE_SERVICE_KEY**
+### `backend/src/config/db.ts`
+- `backend/src/config/db.test.ts` : 6 tests - [PASS] **config/db > crée le client public avec la clé anon et sans persistance de session** - `auth: {persistSession:false, autoRefreshToken:false}`
+- `backend/src/config/db.test.ts` : [PASS] **config/db > crée le client admin avec la clé de service et les mêmes options d'auth**
+- `backend/src/config/db.test.ts` : [PASS] **config/db > exporte deux instances distinctes (public et admin)** - 2 `createClient`
+- `backend/src/config/db.test.ts` : [PASS] **config/db > refuse de se monter sans DB_URL** - throw d'import + aucun `createClient`
+- `backend/src/config/db.test.ts` : [PASS] **config/db > refuse de se monter sans DB_ANON_KEY**
+- `backend/src/config/db.test.ts` : [PASS] **config/db > refuse de se monter sans DB_SERVICE_KEY**
 
 ### `backend/src/index.ts` (montage)
 - `backend/src/index.test.ts` : 26 tests - [PASS] **sert /api/health avec un horodatage ISO** - 200 + `timestamp` parsable
@@ -123,7 +123,7 @@
 - `backend/src/index.test.ts` : [PASS] **met en cache publiquement les endpoints publics de la home** - `Cache-Control: public, max-age=0, stale-while-revalidate=300` sur `/api/banners`
 - `backend/src/index.test.ts` : [PASS] **ne pose pas de Cache-Control sur un endpoint hors liste** - `/api/health`
 - `backend/src/index.test.ts` : [PASS] **expose GET /api/rooms (paginé via fetchAllRows)** - 200 `[]`
-- `backend/src/index.test.ts` : [PASS] **expose GET /api/rooms/popular** - 200 `[]` (2 lectures Supabase parallèles mockées)
+- `backend/src/index.test.ts` : [PASS] **expose GET /api/rooms/popular** - 200 `[]` (2 lectures PostgreSQL/la plateforme pr�c�dente parallèles mockées)
 - `backend/src/index.test.ts` : [PASS] **expose GET /api/reviews/featured** - 200 `[]`
 - `backend/src/index.test.ts` : [PASS] **refuse /api/admin/me sans jeton admin** - 401 `Token d'authentification manquant`
 - `backend/src/index.test.ts` : [PASS] **refuse /api/auth/me sans jeton Clerk** - 401 (mount `requireClerkAuth`)
@@ -134,7 +134,7 @@
 - `backend/src/index.test.ts` : [PASS] **autorise les préflights OPTIONS /api** - 204 + `access-control-allow-methods` contenant POST
 - `backend/src/index.test.ts` : [PASS] **répond 404 sur une route /api inconnue** - `{error:'Route introuvable'}`
 - `backend/src/index.test.ts` : [PASS] **répond 404 hors /api** - second middleware 404
-- `backend/src/index.test.ts` : [PASS] **transforme une erreur Supabase en 500 masqué** - `{error:'Erreur interne du serveur'}` (jamais de fuite)
+- `backend/src/index.test.ts` : [PASS] **transforme une erreur PostgreSQL/la plateforme pr�c�dente en 500 masqué** - `{error:'Erreur interne du serveur'}` (jamais de fuite)
 - `backend/src/index.test.ts` : [PASS] **répond 400 à un corps JSON malformé** - `err.status=400` géré par `errorHandler`
 - `backend/src/index.test.ts` : [PASS] **rejette le webhook FedaPay dont la signature est invalide** - 400 `Webhook signature invalide: …`
 - `backend/src/index.test.ts` : [PASS] **accepte 10 inscriptions newsletter puis renvoie 429 à la 11e** - limiter dédiée `limit=10`
@@ -159,8 +159,8 @@
 4. **Le rate limiter d'écriture est partagé par toutes les routes `/api`** (200 req / 15 min, `skip` sur GET) : un test qui épuise le quota le vide pour tout le reste de la fenêtre. Le test d'épuisement est donc placé **en dernier** dans le fichier, et le test newsletter (limite 10) avant lui. À garder en tête si l'on ajoute d'autres tests POST `/api` au même fichier.
 5. **Compression : seuil 1 Ko.** Toutes les réponses mockées vides (`[]`) sont sous le seuil et ne sont pas compressées ; le test gzip fabrique volontairement 20 chambres factices pour franchir 1 Ko. Un test « tout en 200 vide » aurait échoué sur `content-encoding`.
 6. **CORS en production** : `ALLOWED_ORIGINS` est obligatoire dès que `NODE_ENV=production`, sinon `index.ts` appelle `process.exit(1)` (non testé, cf. point 3). Par défaut hors production : `http://localhost:5173,http://127.0.0.1:5173`.
-7. **Mock Supabase global pour le montage** : `vi.mock('./config/supabase')` + `createSupabaseMock()` du helper, avec `from` branché sur `fakeChain({data: [], error: null})` et `rpc` résolu à vide. `data: []` rend `existing` truthy côté newsletter (« déjà inscrit » en 200) : comportement propre au mock, pas un constat sur la base.
-8. **`config/fedapay.ts` et `config/fedapayHttp.ts` ont des effets de bord à l'import** : chaque scénario repart d'un module vierge (`vi.resetModules()` + import dynamique), sinon seuls les tests suivants verraient les appels `FedaPay.*`. Même technique pour `config/supabase.ts` (throw à l'import si variable absente) et pour le second montage de `index.ts`.
+7. **Mock PostgreSQL/la plateforme pr�c�dente global pour le montage** : `vi.mock('./config/db')` + `createPostgreSQL/la plateforme pr�c�denteMock()` du helper, avec `from` branché sur `fakeChain({data: [], error: null})` et `rpc` résolu à vide. `data: []` rend `existing` truthy côté newsletter (« déjà inscrit » en 200) : comportement propre au mock, pas un constat sur la base.
+8. **`config/fedapay.ts` et `config/fedapayHttp.ts` ont des effets de bord à l'import** : chaque scénario repart d'un module vierge (`vi.resetModules()` + import dynamique), sinon seuls les tests suivants verraient les appels `FedaPay.*`. Même technique pour `config/db.ts` (throw à l'import si variable absente) et pour le second montage de `index.ts`.
 9. **`patchAxiosTimeout` est idempotent** (drapeau interne) : le second appel n'écrase jamais un timeout déjà plus court — couvert par un test sur une instance axios fraîche (isolée via `resetModules`).
 10. **`parseGoogleMapsUrl` borne la résolution à 6 appels `fetch`** (`hop 0…5`, `redirect: 'manual'`, `AbortController` + timer 5 s) avec contrôle anti-SSRF **à chaque hop et sur l'URL finale** ; les branches défensives (`Location` illisible, URL finale illisible) sont couvertes. `MAX_REDIRECTS = 5` signifie 6 requêtes au total — c'est le comportement testé.
-11. **Style** : tests rédigés dans l'ordre rouge→vert (test d'abord, implémentation inchangée), assertions sur le comportement observable (réponses HTTP, en-têtes, messages), mocks des seules dépendances externes (Supabase, fedapay, `@supabase/supabase-js`, `fetch`), aucun état partagé entre tests (reset des mocks/env en `beforeEach`/`beforeAll`). **Aucun fichier source, helper existant, `vitest.config.ts` ni `package.json` modifié.**
+11. **Style** : tests rédigés dans l'ordre rouge→vert (test d'abord, implémentation inchangée), assertions sur le comportement observable (réponses HTTP, en-têtes, messages), mocks des seules dépendances externes (PostgreSQL/la plateforme pr�c�dente, fedapay, `@db/db-js`, `fetch`), aucun état partagé entre tests (reset des mocks/env en `beforeEach`/`beforeAll`). **Aucun fichier source, helper existant, `vitest.config.ts` ni `package.json` modifié.**

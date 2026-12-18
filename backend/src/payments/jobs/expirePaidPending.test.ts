@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { supabaseAdmin } from '../../config/supabase';
-import { fakeChain, useSupabaseTables } from '../../testHelpers/supertestApp';
+import { dbAdmin } from '../../config/db';
+import { fakeChain, useDbTables } from '../../testHelpers/supertestApp';
 import { requestReservationRefund } from '../service/refund';
 import { expirePaidPendingBookings } from './expirePaidPending';
 
-vi.mock('../../config/supabase', async () => {
+vi.mock('../../config/db', async () => {
   const helper = await import('../../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('../service/refund', () => ({ requestReservationRefund: vi.fn() }));
@@ -20,7 +20,7 @@ beforeEach(() => {
 describe('expirePaidPendingBookings', () => {
   it('annule et rembourse une réservation payée sans réponse', async () => {
     const update = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: [
         fakeChain({ data: [RESERVATION], error: null }),
         fakeChain({ data: { ...RESERVATION, statut: 'en_attente', payment_status: 'paid' }, error: null }),
@@ -49,7 +49,7 @@ describe('expirePaidPendingBookings', () => {
   it('conserve la réservation quand le remboursement est refusé', async () => {
     const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const update = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: [
         fakeChain({ data: [RESERVATION], error: null }),
         fakeChain({ data: { ...RESERVATION, statut: 'en_attente', payment_status: 'paid' }, error: null }),
@@ -74,7 +74,7 @@ describe('expirePaidPendingBookings', () => {
   it('retente au prochain tour quand le remboursement lève', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const update = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: [
         fakeChain({ data: [RESERVATION], error: null }),
         fakeChain({ data: { ...RESERVATION, statut: 'en_attente', payment_status: 'paid' }, error: null }),
@@ -93,7 +93,7 @@ describe('expirePaidPendingBookings', () => {
 
   it('ne rembourse pas une réservation confirmée entre-temps', async () => {
     const update = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: [
         fakeChain({ data: [RESERVATION], error: null }),
         fakeChain({ data: { ...RESERVATION, statut: 'confirmee', payment_status: 'paid' }, error: null }),
@@ -109,7 +109,7 @@ describe('expirePaidPendingBookings', () => {
   });
 
   it('ne fait rien sans réservation éligible', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: fakeChain({ data: [], error: null }),
     });
 

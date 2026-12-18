@@ -3,21 +3,21 @@ import express from 'express';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { requirePermission, requireSuperadmin } from './adminPermissions';
 import { requireAdminAuth } from './requireAdminAuth';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import {
   adminToken,
   buildTestApp,
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
 } from '../testHelpers/supertestApp';
 
 vi.hoisted(() => {
   process.env.ADMIN_JWT_SECRET = 'secret-de-test';
 });
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 const router = express.Router();
@@ -46,7 +46,7 @@ function auth() {
 }
 
 function stubAdminRow(row: unknown): void {
-  useSupabaseTables(supabaseAdmin.from, {
+  useDbTables(dbAdmin.from, {
     admins: fakeChain({ data: row, error: null }),
   });
 }
@@ -60,7 +60,7 @@ describe('requirePermission', () => {
   it('401 sans jeton admin', async () => {
     const res = await request(app).get('/api/section');
     expect(res.status).toBe(401);
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('403 si la ligne admin a disparu (compte supprimé entre-temps)', async () => {
@@ -124,7 +124,7 @@ describe('requirePermission', () => {
 
     const res = await request(app).get('/api/double').set(auth());
     expect(res.status).toBe(200);
-    expect(vi.mocked(supabaseAdmin.from).mock.calls.map((call) => call[0])).toEqual(['admins']);
+    expect(vi.mocked(dbAdmin.from).mock.calls.map((call) => call[0])).toEqual(['admins']);
   });
 });
 

@@ -74,7 +74,7 @@ export async function sendPushNotification(
       priority: 'high',
       content_available: true,
       data: {
-        ...(notification.data || {}),
+        ...notification.data,
         type: type || 'default'
       }
     };
@@ -182,7 +182,7 @@ export async function sendAPNSNotification(
       };
     }
 
-    const result = (await response.json()) as { success?: boolean; error?: string };
+    await response.json();
     
     return {
       success: true,

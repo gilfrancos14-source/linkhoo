@@ -40,9 +40,9 @@ describe('isPlatformImageUrl', () => {
     expect(isPlatformImageUrl('https://ilehya.test/media/images/x.jpg.evil')).toBe(false);
   });
 
-  it('refuse un autre projet Supabase', () => {
+  it('refuse une URL h�berg�e externe inconnue', () => {
     expect(
-      isPlatformImageUrl('https://attacker.supabase.co/storage/v1/object/public/images/x.jpg'),
+      isPlatformImageUrl('https://attacker.example.com/storage/v1/object/public/images/x.jpg'),
     ).toBe(false);
   });
 
@@ -77,7 +77,7 @@ describe('isLegacyStaticImageUrl', () => {
   it('accepte les formes historiques déjà en base', () => {
     expect(isLegacyStaticImageUrl('/images/pexels-123.jpg')).toBe(true);
     expect(
-      isLegacyStaticImageUrl('https://ilehya.supabase.co/storage/v1/object/public/images/a.webp'),
+      isLegacyStaticImageUrl('https://project.supabase.co/storage/v1/object/public/images/a.webp'),
     ).toBe(true);
   });
 
@@ -85,7 +85,7 @@ describe('isLegacyStaticImageUrl', () => {
     expect(isLegacyStaticImageUrl('/images/document.pdf')).toBe(false);
     expect(isLegacyStaticImageUrl('https://evil.example.com/media/images/x.jpg')).toBe(false);
     expect(
-      isLegacyStaticImageUrl('https://ilehya.supabase.co/storage/v1/object/public/other/x.webp'),
+      isLegacyStaticImageUrl('https://project.supabase.co/storage/v1/object/public/other/x.webp'),
     ).toBe(false);
   });
 });

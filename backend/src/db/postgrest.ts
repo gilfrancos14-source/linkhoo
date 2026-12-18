@@ -3,7 +3,7 @@ import { query } from './pool';
 /**
  * Adaptateur de compatibilité PostgREST → SQL direct.
  *
- * Les routes du backend ont été écrites pour `@supabase/supabase-js` : elles
+ * Les routes du backend ont été écrites pour `@db/db-js` : elles
  * enchaînent `.from('rooms').select('id, title').eq('market', 'CI')
  * .maybeSingle()` et attendent `{ data, error }`. Réécrire 63 appels d'un coup
  * avant la mise en production serait le principal risque du projet : on
@@ -31,7 +31,7 @@ export interface PgError {
 export type Row = Record<string, any>;
 
 /**
- * Réponse discriminée sur `error`, comme `supabase-js` : après
+ * Réponse discriminée sur `error`, comme `db-js` : après
  * `if (error) throw error`, TypeScript sait que `data` est non nul.
  */
 export type PgResult<T = Row[]> =
@@ -504,7 +504,7 @@ export class PgQueryBuilder<T = Row[]> implements PromiseLike<PgResult<T>> {
     return this as unknown as PgQueryBuilder<Row | null>;
   }
 
-  // Le builder doit être `await`-able comme celui de supabase-js.
+  // Le builder doit être `await`-able comme celui de db-js.
   // oxlint-disable-next-line unicorn/no-thenable
   then<TResult1 = PgResult<T>, TResult2 = never>(
     onfulfilled?: ((value: PgResult<T>) => TResult1 | PromiseLike<TResult1>) | null,
@@ -761,7 +761,7 @@ export class PgQueryBuilder<T = Row[]> implements PromiseLike<PgResult<T>> {
   }
 }
 
-/** Client compatible `supabase-js` adossé à PostgreSQL. */
+/** Client compatible `db-js` adossé à PostgreSQL. */
 export class PgDataClient {
   from(table: string): PgQueryBuilder {
     if (!IDENT_RE.test(table)) throw new Error(`Nom de table invalide : « ${table} »`);

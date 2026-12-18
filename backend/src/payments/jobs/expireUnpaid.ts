@@ -4,7 +4,7 @@
  * Reste prudent : issue incertaine → ne pas libérer les dates.
  */
 
-import { supabaseAdmin } from '../../config/supabase';
+import { dbAdmin } from '../../config/db';
 import { getPawapayConfig, PawapayConfigError } from '../pawapay/config';
 import type { PawapayCurrency } from '../pawapay/types';
 import {
@@ -55,7 +55,7 @@ export async function expireUnpaidBookings(
   const nowIso = now.toISOString();
   const expiryCutoff = new Date(now.getTime() - EXPIRE_GRACE_MS).toISOString();
 
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('payments')
     .select('id, reference, purpose, amount, currency, reservation_id')
     .eq('purpose', 'booking')
@@ -100,7 +100,7 @@ export async function expireUnpaidBookings(
 
     if (providerSucceeded) continue;
 
-    const { data: expiredRows, error: updateError } = await supabaseAdmin
+    const { data: expiredRows, error: updateError } = await dbAdmin
       .from('payments')
       .update({ status: 'expired', updated_at: nowIso })
       .eq('id', payment.id)
@@ -115,7 +115,7 @@ export async function expireUnpaidBookings(
 
     if (!payment.reservation_id) continue;
 
-    const { data: reservation, error: reservationError } = await supabaseAdmin
+    const { data: reservation, error: reservationError } = await dbAdmin
       .from('reservations')
       .select('id, statut, payment_status')
       .eq('id', payment.reservation_id)
@@ -129,7 +129,7 @@ export async function expireUnpaidBookings(
 
     // Une nouvelle tentative a pu ouvrir un lien encore valide : la
     // réservation doit rester bloquée pour ce client-là.
-    const { data: livePayment, error: liveError } = await supabaseAdmin
+    const { data: livePayment, error: liveError } = await dbAdmin
       .from('payments')
       .select('id')
       .eq('reservation_id', payment.reservation_id)
@@ -141,7 +141,7 @@ export async function expireUnpaidBookings(
     if (liveError) throw liveError;
     if (livePayment) continue;
 
-    const { error: cancelError } = await supabaseAdmin
+    const { error: cancelError } = await dbAdmin
       .from('reservations')
       .update({
         statut: 'annulee',

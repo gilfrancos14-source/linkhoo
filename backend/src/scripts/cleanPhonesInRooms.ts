@@ -3,11 +3,11 @@
 // arrive après coup : ce script assainit l'existant, le serveur refuse les
 // nouvelles saisies.
 //
-// Usage (depuis backend/, SUPABASE_URL / SUPABASE_SERVICE_KEY requises) :
+// Usage (depuis backend/, DATABASE_URL requise) :
 //   npm run clean:rooms:phones           → audit seul, rien n'est modifié
 //   npm run clean:rooms:phones -- --write → retire les coordonnées détectées
 import 'dotenv/config';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { containsPhoneNumber, stripPhoneFromText } from '../utils/phoneInText';
 
 const PAGE_SIZE = 500;
@@ -20,7 +20,7 @@ async function main() {
   let rooms = 0;
 
   for (;;) {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('rooms')
       .select('id, title, description, conditions')
       .order('id')
@@ -44,7 +44,7 @@ async function main() {
       if (Object.keys(patch).length > 0) {
         rooms += 1;
         if (write) {
-          const { error: updateError } = await supabaseAdmin.from('rooms').update(patch).eq('id', room.id);
+          const { error: updateError } = await dbAdmin.from('rooms').update(patch).eq('id', room.id);
           if (updateError) throw new Error(`${room.id} : ${updateError.message}`);
         }
       }

@@ -1,5 +1,5 @@
 /**
- * PostgREST (et donc Supabase) ne renvoie au plus que `db-max-rows` lignes
+ * La couche PostgREST ne renvoie au plus que `db-max-rows` lignes
  * par réponse — 1000 par défaut. Une requête sans pagination perd donc les
  * lignes au-delà de ce seuil, silencieusement.
  *
@@ -18,7 +18,7 @@ interface PageResult {
 
 /**
  * @param run construit la requête puis applique `.range(from, to)` :
- *   `(from, to) => supabaseAdmin.from('x').select('*').order(...).range(from, to)`
+ *   `(from, to) => dbAdmin.from('x').select('*').order(...).range(from, to)`
  * @param maxRows plafond de sécurité (défaut 10 000 lignes)
  */
 export async function fetchAllRows<T>(

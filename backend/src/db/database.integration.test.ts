@@ -1,6 +1,6 @@
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { closePool, query } from './pool';
 
 /**
@@ -71,13 +71,13 @@ describeIntegration('adaptateur PostgreSQL', () => {
   });
 
   it('lit une table et renvoie un tableau de lignes', async () => {
-    const { data, error } = await supabaseAdmin.from('rooms').select('id, title');
+    const { data, error } = await dbAdmin.from('rooms').select('id, title');
     expect(error).toBeNull();
     expect(Array.isArray(data)).toBe(true);
   });
 
   it('applique eq, order et range', async () => {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('rooms')
       .select('id')
       .eq('market', 'CI')
@@ -88,7 +88,7 @@ describeIntegration('adaptateur PostgreSQL', () => {
   });
 
   it('renvoie un compte exact avec head', async () => {
-    const { data, error, count } = await supabaseAdmin
+    const { data, error, count } = await dbAdmin
       .from('rooms')
       .select('id', { count: 'exact', head: true });
     expect(error).toBeNull();
@@ -98,16 +98,16 @@ describeIntegration('adaptateur PostgreSQL', () => {
   });
 
   it('filtre avec in, not et or', async () => {
-    const { data: withIn } = await supabaseAdmin.from('rooms').select('id').in('market', ['CI', 'BJ']);
+    const { data: withIn } = await dbAdmin.from('rooms').select('id').in('market', ['CI', 'BJ']);
     expect(withIn?.length).toBeGreaterThan(0);
 
-    const { data: withNot } = await supabaseAdmin
+    const { data: withNot } = await dbAdmin
       .from('reservations')
       .select('id')
       .not('room_id', 'is', null);
     expect(Array.isArray(withNot)).toBe(true);
 
-    const { data: withOr, error: orError } = await supabaseAdmin
+    const { data: withOr, error: orError } = await dbAdmin
       .from('rooms')
       .select('id')
       .or('market.eq.CI,market.eq.BJ');
@@ -116,7 +116,7 @@ describeIntegration('adaptateur PostgreSQL', () => {
   });
 
   it('insère, met à jour puis supprime avec RETURNING', async () => {
-    const inserted = await supabaseAdmin
+    const inserted = await dbAdmin
       .from('reservations')
       .insert({
         id: `${RESERVATION_ID}-2`,
@@ -129,7 +129,7 @@ describeIntegration('adaptateur PostgreSQL', () => {
     expect(inserted.error).toBeNull();
     expect(inserted.data?.montant).toBe(100);
 
-    const updated = await supabaseAdmin
+    const updated = await dbAdmin
       .from('reservations')
       .update({ statut: 'confirmee' })
       .eq('id', `${RESERVATION_ID}-2`)
@@ -138,7 +138,7 @@ describeIntegration('adaptateur PostgreSQL', () => {
     expect(updated.error).toBeNull();
     expect(updated.data?.statut).toBe('confirmee');
 
-    const removed = await supabaseAdmin
+    const removed = await dbAdmin
       .from('reservations')
       .delete()
       .eq('id', `${RESERVATION_ID}-2`)
@@ -156,14 +156,14 @@ describeIntegration('adaptateur PostgreSQL', () => {
       price_unit: '/ mois',
     };
 
-    const first = await supabaseAdmin
+    const first = await dbAdmin
       .from('rooms')
       .upsert(payload, { onConflict: 'id', ignoreDuplicates: true })
       .select('id');
     expect(first.error).toBeNull();
     expect(first.data).toHaveLength(1);
 
-    const second = await supabaseAdmin
+    const second = await dbAdmin
       .from('rooms')
       .upsert(payload, { onConflict: 'id', ignoreDuplicates: true })
       .select('id');
@@ -173,16 +173,16 @@ describeIntegration('adaptateur PostgreSQL', () => {
   });
 
   it('distingue single (erreur si 0 ligne) et maybeSingle (null)', async () => {
-    const single = await supabaseAdmin.from('reservations').select('id').eq('id', 'absent').single();
+    const single = await dbAdmin.from('reservations').select('id').eq('id', 'absent').single();
     expect(single.error?.code).toBe('PGRST116');
 
-    const maybe = await supabaseAdmin.from('reservations').select('id').eq('id', 'absent').maybeSingle();
+    const maybe = await dbAdmin.from('reservations').select('id').eq('id', 'absent').maybeSingle();
     expect(maybe.error).toBeNull();
     expect(maybe.data).toBeNull();
   });
 
   it('rattache une ressource imbriquée (alias)', async () => {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('reservations')
       .select('id, room_id, room:rooms(img, alt, description)')
       .eq('id', RESERVATION_ID);
@@ -194,7 +194,7 @@ describeIntegration('adaptateur PostgreSQL', () => {
   });
 
   it('rattache une ressource imbriquée avec !inner', async () => {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('reservations')
       .select('*, rooms!inner(gerant_id, disponible)')
       .eq('id', RESERVATION_ID);
@@ -205,7 +205,7 @@ describeIntegration('adaptateur PostgreSQL', () => {
   });
 
   it('conserve les types comme PostgREST', async () => {
-    const { data } = await supabaseAdmin
+    const { data } = await dbAdmin
       .from('reservations')
       .select('montant, created_at, refunded_amount')
       .eq('id', RESERVATION_ID)
@@ -234,7 +234,7 @@ describeIntegration('adaptateur PostgreSQL', () => {
       p_client_key: null,
     };
 
-    const missing = await supabaseAdmin.rpc('create_reservation_checked', {
+    const missing = await dbAdmin.rpc('create_reservation_checked', {
       ...base,
       p_room_id: 'chambre-inexistante',
     });
@@ -243,7 +243,7 @@ describeIntegration('adaptateur PostgreSQL', () => {
 
     if (!roomId) return;
 
-    const created = await supabaseAdmin.rpc('create_reservation_checked', { ...base, p_room_id: roomId });
+    const created = await dbAdmin.rpc('create_reservation_checked', { ...base, p_room_id: roomId });
     expect(created.error).toBeNull();
     expect(Array.isArray(created.data)).toBe(true);
     expect((created.data as any[])[0]?.client_email).toBe('it@example.test');
@@ -292,7 +292,7 @@ describeIntegration('parcours de paiement', () => {
       [PREMIUM_REFERENCE, CLERK_ID],
     );
 
-    const result = await supabaseAdmin.rpc('payment_claim_premium', {
+    const result = await dbAdmin.rpc('payment_claim_premium', {
       p_reference: PREMIUM_REFERENCE,
       p_provider_payment_id: 'prov_it_premium',
       p_amount: 5000,
@@ -329,7 +329,7 @@ describeIntegration('parcours de paiement', () => {
       [CLERK_ID],
     );
 
-    const replay = await supabaseAdmin.rpc('payment_claim_premium', {
+    const replay = await dbAdmin.rpc('payment_claim_premium', {
       p_reference: PREMIUM_REFERENCE,
       p_provider_payment_id: 'prov_it_premium',
       p_amount: 5000,
@@ -357,7 +357,7 @@ describeIntegration('parcours de paiement', () => {
       [reference, CLERK_ID],
     );
 
-    const result = await supabaseAdmin.rpc('payment_claim_premium', {
+    const result = await dbAdmin.rpc('payment_claim_premium', {
       p_reference: reference,
       p_provider_payment_id: 'prov_it_mismatch',
       p_amount: 9999,
@@ -381,7 +381,7 @@ describeIntegration('parcours de paiement', () => {
       [BOOKING_REFERENCE, RESERVATION_ID, CLERK_ID],
     );
 
-    const result = await supabaseAdmin.rpc('payment_claim_booking', {
+    const result = await dbAdmin.rpc('payment_claim_booking', {
       p_reference: BOOKING_REFERENCE,
       p_provider_payment_id: 'prov_it_booking',
       p_amount: 5000,
@@ -407,7 +407,7 @@ describeIntegration('parcours de paiement', () => {
       [BOOKING_REFERENCE],
     );
 
-    const first = await supabaseAdmin.rpc('payment_request_refund', {
+    const first = await dbAdmin.rpc('payment_request_refund', {
       p_payment_id: payment.rows[0].id,
       p_amount: 2000,
       p_reason: 'client_cancellation',
@@ -429,7 +429,7 @@ describeIntegration('parcours de paiement', () => {
     expect(refund.rows[0].status).toBe('requested');
     expect(refund.rows[0].reason).toBe('client_cancellation');
 
-    const tooMuch = await supabaseAdmin.rpc('payment_request_refund', {
+    const tooMuch = await dbAdmin.rpc('payment_request_refund', {
       p_payment_id: payment.rows[0].id,
       p_amount: 4000,
       p_reason: 'client_cancellation',
@@ -458,7 +458,7 @@ describeIntegration('parcours de paiement', () => {
     // Il reste 3 000 sur le paiement (5 000 − 2 000 remboursés au test
     // précédent). Le client reçoit 2 940 ; la retenue de 60 est partagée
     // 30 / 30 entre la plateforme et le gérant.
-    const result = await supabaseAdmin.rpc('payment_request_refund', {
+    const result = await dbAdmin.rpc('payment_request_refund', {
       p_payment_id: paymentId,
       p_amount: 2940,
       p_reason: 'client_cancellation',
@@ -623,7 +623,7 @@ const PLUMBING_ERROR =
 describeIntegration('RPC du backend', () => {
   for (const testCase of RPC_CASES) {
     it(`${testCase.name} s’exécute correctement`, async () => {
-      const result = await supabaseAdmin.rpc(testCase.fn, testCase.args);
+      const result = await dbAdmin.rpc(testCase.fn, testCase.args);
 
       if (result.error) {
         // Une erreur de règle métier prouve que la fonction a été appelée :

@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { supabaseAdmin } from '../../config/supabase';
-import { fakeChain, useSupabaseTables } from '../../testHelpers/supertestApp';
+import { dbAdmin } from '../../config/db';
+import { fakeChain, useDbTables } from '../../testHelpers/supertestApp';
 import { lookupProviderPayment } from '../service/providerStatus';
 import { expireUnpaidBookings } from './expireUnpaid';
 
-vi.mock('../../config/supabase', async () => {
+vi.mock('../../config/db', async () => {
   const helper = await import('../../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('../service/providerStatus', () => ({ lookupProviderPayment: vi.fn() }));
@@ -52,14 +52,14 @@ describe('expireUnpaidBookings', () => {
     const result = await expireUnpaidBookings();
 
     expect(result.skipped).toBe(true);
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('expire le lien et annule la réservation restée non payée', async () => {
     const paymentUpdate = fakeChain({ data: [{ id: PAYMENT.id }], error: null });
     const liveCheck = fakeChain({ data: null, error: null });
     const reservationUpdate = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payments: [fakeChain({ data: [PAYMENT], error: null }), paymentUpdate, liveCheck],
       reservations: [
         fakeChain({ data: RESERVATION, error: null }),
@@ -89,18 +89,18 @@ describe('expireUnpaidBookings', () => {
   });
 
   it('active le paiement au lieu de l’expirer si pawaPay le confirme', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payments: fakeChain({ data: [PAYMENT], error: null }),
     });
     vi.mocked(lookupProviderPayment).mockResolvedValue({
       payment: { id: 'dep_pawapay', amount: 150_000, currency: 'XOF' },
       latestStatus: 'succeeded',
     });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: null, error: null } as never);
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({ data: null, error: null } as never);
 
     const result = await expireUnpaidBookings();
 
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('payment_claim_booking', {
+    expect(dbAdmin.rpc).toHaveBeenCalledWith('payment_claim_booking', {
       p_reference: PAYMENT.reference,
       p_provider_payment_id: 'dep_pawapay',
       p_amount: 150_000,
@@ -112,7 +112,7 @@ describe('expireUnpaidBookings', () => {
   it('ne libère pas les dates si un autre lien est encore valide', async () => {
     const paymentUpdate = fakeChain({ data: [{ id: PAYMENT.id }], error: null });
     const reservationUpdate = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payments: [
         fakeChain({ data: [PAYMENT], error: null }),
         paymentUpdate,
@@ -138,7 +138,7 @@ describe('expireUnpaidBookings', () => {
   it('ne touche à rien quand pawaPay est injoignable', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const paymentUpdate = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payments: [fakeChain({ data: [PAYMENT], error: null }), paymentUpdate],
     });
     vi.mocked(lookupProviderPayment).mockRejectedValue(new Error('réseau'));
@@ -154,7 +154,7 @@ describe('expireUnpaidBookings', () => {
   it('ne libère rien si le paiement a réussi entre la lecture et l’écriture', async () => {
     const paymentUpdate = fakeChain({ data: [], error: null });
     const reservationUpdate = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payments: [fakeChain({ data: [PAYMENT], error: null }), paymentUpdate],
       reservations: [
         fakeChain({ data: RESERVATION, error: null }),
@@ -175,7 +175,7 @@ describe('expireUnpaidBookings', () => {
   it('ignore une réservation déjà payée entre-temps', async () => {
     const paymentUpdate = fakeChain({ data: [{ id: PAYMENT.id }], error: null });
     const reservationUpdate = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payments: [
         fakeChain({ data: [PAYMENT], error: null }),
         paymentUpdate,

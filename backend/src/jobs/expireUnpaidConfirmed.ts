@@ -6,14 +6,14 @@
  * sans effectuer le paiement.
  */
 
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { logger } from '../lib/logger';
 
 export async function expireUnpaidConfirmed(): Promise<void> {
   try {
     logger.info('[expireUnpaidConfirmed] Début du job d\'annulation des réservations confirmées non payées');
     
-    const { count, error } = await supabaseAdmin.rpc('expire_unpaid_confirmed_reservations', {
+    const { count, error } = await dbAdmin.rpc('expire_unpaid_confirmed_reservations', {
       p_payment_timeout_hours: 24,
     });
     
@@ -26,10 +26,10 @@ export async function expireUnpaidConfirmed(): Promise<void> {
       logger.info(`[expireUnpaidConfirmed] ${count} réservation(s) confirmée(s) non payée(s) annulée(s)`);
       
       // Notifier les clients concernés
-      const { data: reservations, error: fetchError } = await supabaseAdmin
+      const { data: reservations, error: fetchError } = await dbAdmin
         .from('reservations')
         .select('id, client_email, room_title, date_debut, date_fin')
-        .in('id', (await supabaseAdmin
+        .in('id', (await dbAdmin
           .from('reservations')
           .select('id')
           .eq('statut', 'annulee')

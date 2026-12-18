@@ -1,6 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { randomUUID } from 'crypto';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { createClientLimiter } from '../utils/rateLimiters';
 import { newsletterSubscribeSchema } from '../validations/newsletter';
 
@@ -23,7 +23,7 @@ router.post('/', newsletterLimiter, async (req: Request, res: Response, next: Ne
 
     const { email, market } = parsedBody.data;
 
-    const { data: existing, error: fetchError } = await supabaseAdmin
+    const { data: existing, error: fetchError } = await dbAdmin
       .from('newsletter_subscribers')
       .select('id, unsubscribed_at')
       .eq('email', email)
@@ -37,7 +37,7 @@ router.post('/', newsletterLimiter, async (req: Request, res: Response, next: Ne
     }
 
     if (existing) {
-      const { error } = await supabaseAdmin
+      const { error } = await dbAdmin
         .from('newsletter_subscribers')
         .update({
           unsubscribed_at: null,
@@ -49,7 +49,7 @@ router.post('/', newsletterLimiter, async (req: Request, res: Response, next: Ne
       return res.status(200).json({ message: 'Merci ! Vous recevrez nos prochaines offres.' });
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('newsletter_subscribers')
       .insert({
         id: randomUUID(),

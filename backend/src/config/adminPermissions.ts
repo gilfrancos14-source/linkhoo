@@ -6,6 +6,7 @@
 export const ADMIN_PERMISSION_KEYS = [
   'gerants',
   'reservations',
+  'categories',
   'bannieres',
   'evenements',
   'destinations',
@@ -26,6 +27,7 @@ export interface AdminPermissionDef {
 export const ADMIN_PERMISSIONS: readonly AdminPermissionDef[] = [
   { key: 'gerants', label: 'Gérants', description: 'Vérification des comptes et des documents gérants' },
   { key: 'reservations', label: 'Réservations', description: 'Consultation et traitement des réservations' },
+  { key: 'categories', label: 'Cat�gories', description: 'Gestion des cat�gories de logements' },
   { key: 'bannieres', label: 'Bannières', description: "Gestion des bannières de la page d'accueil" },
   { key: 'evenements', label: 'Événements', description: 'Gestion des événements (passés inclus)' },
   { key: 'destinations', label: 'Destinations', description: 'Gestion des destinations touristiques' },

@@ -1,6 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { randomUUID } from 'crypto';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { requireClerkAuth } from '../middleware/clerkAuth';
 import { requirePrincipal } from '../middleware/requirePrincipal';
 import {
@@ -30,7 +30,7 @@ router.get('/', requireClerkAuth, async (req: Request, res: Response, next: Next
     const managerId = await requirePrincipal(req, res);
     if (!managerId) return;
     const data = await fetchAllRows<any>((from, to) =>
-      supabaseAdmin
+      dbAdmin
         .from('partners')
         .select(PARTNER_COLUMNS)
         .eq('manager_id', managerId)
@@ -51,7 +51,7 @@ router.post('/', requireClerkAuth, async (req: Request, res: Response, next: Nex
     if (!parsed.success) {
       return res.status(400).json({ error: 'Données du partenaire invalides' });
     }
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('partners')
       .insert({
         id: randomUUID(),
@@ -77,7 +77,7 @@ router.get('/:id', requireClerkAuth, async (req: Request, res: Response, next: N
     const parsedParams = idParamsSchema.safeParse(req.params);
     if (!parsedParams.success) return res.status(400).json({ error: 'Identifiant invalide' });
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('partners')
       .select(PARTNER_COLUMNS)
       .eq('id', parsedParams.data.id)
@@ -101,7 +101,7 @@ router.patch('/:id', requireClerkAuth, async (req: Request, res: Response, next:
       return res.status(400).json({ error: 'Données du partenaire invalides' });
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('partners')
       .update({ ...parsed.data, updated_at: new Date().toISOString() })
       .eq('id', parsedParams.data.id)
@@ -125,7 +125,7 @@ router.delete('/:id', requireClerkAuth, async (req: Request, res: Response, next
 
     // `rooms.partner_id` est en ON DELETE SET NULL : supprimer un contact ne
     // supprime pas les annonces, il retire seulement la relation privée.
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('partners')
       .delete()
       .eq('id', parsedParams.data.id)

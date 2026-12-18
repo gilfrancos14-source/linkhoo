@@ -2,19 +2,19 @@ import request from 'supertest';
 import { verifyToken } from '@clerk/backend';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import roomsRouter, { resetPremiumCacheForTests } from './rooms';
-import { supabaseAdmin, supabasePublic } from '../config/supabase';
+import { dbAdmin, dbPublic } from '../config/db';
 import {
   buildTestApp,
   clerkBearer,
   defaultVerifyToken,
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
   type FakeChain,
 } from '../testHelpers/supertestApp';
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('@clerk/backend', () => ({
@@ -59,13 +59,13 @@ let reservations: FakeChain;
 type TableName = 'rooms' | 'gerants' | 'reservations' | 'translations' | 'categories';
 
 function stubPublic(chain: FakeChain): void {
-  vi.mocked(supabasePublic.from).mockReturnValue(chain as never);
+  vi.mocked(dbPublic.from).mockReturnValue(chain as never);
 }
 
 /** Deux requêtes simultanées (count puis lignes) reçoivent chacune leur chaîne. */
 function stubPublicQueue(chains: FakeChain[]): void {
   let cursor = 0;
-  vi.mocked(supabasePublic.from).mockImplementation(() => {
+  vi.mocked(dbPublic.from).mockImplementation(() => {
     const chain = chains[Math.min(cursor, chains.length - 1)];
     cursor += 1;
     return chain as never;
@@ -73,7 +73,7 @@ function stubPublicQueue(chains: FakeChain[]): void {
 }
 
 function stubTables(tables: Partial<Record<TableName, FakeChain | FakeChain[]>>): void {
-  useSupabaseTables(supabaseAdmin.from, {
+  useDbTables(dbAdmin.from, {
     rooms,
     gerants,
     reservations,
@@ -84,7 +84,7 @@ function stubTables(tables: Partial<Record<TableName, FakeChain | FakeChain[]>>)
 
 /** Routage de la table `rooms` sur le client public (le gérant premium est lu côté admin). */
 function stubPublicRooms(chains: FakeChain | FakeChain[]): void {
-  useSupabaseTables(supabasePublic.from, { rooms: chains });
+  useDbTables(dbPublic.from, { rooms: chains });
 }
 
 /** Chambres à created_at décroissant (l'ordre organique attendu). */
@@ -140,7 +140,7 @@ describe('GET /api/rooms', () => {
 
     expect(res.status).toBe(200);
     expect(res.body[0].title).toBe('French Studio');
-    expect(supabaseAdmin.from).toHaveBeenCalledWith('translations');
+    expect(dbAdmin.from).toHaveBeenCalledWith('translations');
   });
 
   it('400 si prix_min dépasse prix_max', async () => {
@@ -1038,7 +1038,7 @@ describe('GET /api/rooms/by-market', () => {
       })),
       { id: 'bj-1', market: 'BJ', category: 'bj-appartements', disponible: true },
     ];
-    useSupabaseTables(supabasePublic.from, {
+    useDbTables(dbPublic.from, {
       rooms: fakeChain({ data: rows, error: null }),
     });
 

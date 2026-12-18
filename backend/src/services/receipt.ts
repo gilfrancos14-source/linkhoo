@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import jwt from 'jsonwebtoken';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { logger } from '../lib/logger';
 import { escapeHtml, sendReceiptEmail } from './mailer';
 
@@ -144,7 +144,7 @@ export async function loadReceiptData(
   reference: string,
   reservationId: string,
 ): Promise<ReceiptData | null> {
-  const { data: payment, error: paymentError } = await supabaseAdmin
+  const { data: payment, error: paymentError } = await dbAdmin
     .from('payments')
     .select('reference, reservation_id, status, purpose, amount, amount_xof, currency, market, paid_at, provider_payment_id, provider')
     .eq('reference', reference)
@@ -153,7 +153,7 @@ export async function loadReceiptData(
   if (!payment || payment.purpose !== 'booking' || payment.reservation_id !== reservationId) return null;
   if (payment.status !== 'succeeded') return null;
 
-  const { data: reservation } = await supabaseAdmin
+  const { data: reservation } = await dbAdmin
     .from('reservations')
     .select('id, client_name, client_email, room_id, room_title, date_debut, date_fin, duree_nombre, duree_unite')
     .eq('id', reservationId)
@@ -162,13 +162,13 @@ export async function loadReceiptData(
 
   let hostName = 'Hôte Linkehoo';
   if (reservation.room_id) {
-    const { data: room } = await supabaseAdmin
+    const { data: room } = await dbAdmin
       .from('rooms')
       .select('gerant_id')
       .eq('id', reservation.room_id)
       .maybeSingle();
     if (room?.gerant_id) {
-      const { data: host } = await supabaseAdmin
+      const { data: host } = await dbAdmin
         .from('gerants')
         .select('nom, prenom')
         .eq('clerk_user_id', room.gerant_id)
@@ -243,7 +243,7 @@ export function renderReceiptHtml(data: ReceiptData): string {
 /** Envoie l'e-mail de confirmation avec le lien du reçu signé. */
 export async function sendPaymentReceiptEmail(reference: string): Promise<void> {
   try {
-    const { data: payment } = await supabaseAdmin
+    const { data: payment } = await dbAdmin
       .from('payments')
       .select('reference, reservation_id, status, purpose')
       .eq('reference', reference)
@@ -253,7 +253,7 @@ export async function sendPaymentReceiptEmail(reference: string): Promise<void> 
     const data = await loadReceiptData(reference, String(payment.reservation_id));
     if (!data) return;
 
-    const { data: reservation } = await supabaseAdmin
+    const { data: reservation } = await dbAdmin
       .from('reservations')
       .select('client_email')
       .eq('id', payment.reservation_id)

@@ -758,23 +758,23 @@ export const apiAdmin = {
     if (market) searchParams.set('market', market);
     if (section) searchParams.set('section', section);
     const qs = searchParams.toString();
-    return adminRequest<AdminBanner[]>(`/banners${qs ? `?${qs}` : ''}`);
+    return adminRequest<AdminBanner[]>(`/public/banners${qs ? `?${qs}` : ''}`);
   },
 
   createBanner: (data: Omit<AdminBanner, 'id' | 'created_at'>) =>
-    adminRequest<AdminBanner>('/banners', {
+    adminRequest<AdminBanner>('/admin/banners', {
       method: 'POST',
       body: JSON.stringify(data),
     }),
 
   updateBanner: (id: string, data: Partial<Omit<AdminBanner, 'id' | 'created_at'>>) =>
-    adminRequest<AdminBanner>(`/banners/${id}`, {
+    adminRequest<AdminBanner>(`/admin/banners/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     }),
 
   deleteBanner: (id: string) =>
-    adminRequest<void>(`/banners/${id}`, { method: 'DELETE' }),
+    adminRequest<void>(`/admin/banners/${id}`, { method: 'DELETE' }),
 
   // `include_past=1` donne accès aux événements passés ET à TOUS les marchés
   // (réservé au back-office : la route exige un token admin + la permission
@@ -782,57 +782,57 @@ export const apiAdmin = {
   getEvents: () => adminRequest<AdminEvent[]>('/events?include_past=1'),
 
   createEvent: (data: Omit<AdminEvent, 'id' | 'created_at'>) =>
-    adminRequest<AdminEvent>('/events', {
+    adminRequest<AdminEvent>('/admin/events', {
       method: 'POST',
       body: JSON.stringify(data),
     }),
 
   updateEvent: (id: string, data: Partial<Omit<AdminEvent, 'id' | 'created_at'>>) =>
-    adminRequest<AdminEvent>(`/events/${id}`, {
+    adminRequest<AdminEvent>(`/admin/events/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     }),
 
   deleteEvent: (id: string) =>
-    adminRequest<void>(`/events/${id}`, { method: 'DELETE' }),
+    adminRequest<void>(`/admin/events/${id}`, { method: 'DELETE' }),
 
   // `market` est obligatoire : le GET /tourism exige ?market=CI|BJ (400 sinon).
   getDestinations: (market: string) =>
     adminRequest<AdminTourismPartition>(`/tourism?market=${market}`),
 
   createDestination: (data: Omit<AdminDestination, 'id' | 'created_at'>) =>
-    adminRequest<AdminDestination>('/tourism', {
+    adminRequest<AdminDestination>('/admin/tourism', {
       method: 'POST',
       body: JSON.stringify(data),
     }),
 
   updateDestination: (id: string, data: Partial<Omit<AdminDestination, 'id' | 'created_at'>>) =>
-    adminRequest<AdminDestination>(`/tourism/${id}`, {
+    adminRequest<AdminDestination>(`/admin/tourism/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     }),
 
   deleteDestination: (id: string) =>
-    adminRequest<void>(`/tourism/${id}`, { method: 'DELETE' }),
+    adminRequest<void>(`/admin/tourism/${id}`, { method: 'DELETE' }),
 
   // `market` est obligatoire : le GET /escapades exige ?market=CI|BJ (400 sinon).
   getEscapades: (market: string) =>
-    adminRequest<AdminEscapade[]>(`/escapades?market=${market}`),
+    adminRequest<AdminEscapade[]>(`/public/escapades?market=${market}`),
 
   createEscapade: (data: Omit<AdminEscapade, 'id' | 'created_at'>) =>
-    adminRequest<AdminEscapade>('/escapades', {
+    adminRequest<AdminEscapade>('/admin/escapades', {
       method: 'POST',
       body: JSON.stringify(data),
     }),
 
   updateEscapade: (id: string, data: Partial<Omit<AdminEscapade, 'id' | 'created_at'>>) =>
-    adminRequest<AdminEscapade>(`/escapades/${id}`, {
+    adminRequest<AdminEscapade>(`/admin/escapades/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     }),
 
   deleteEscapade: (id: string) =>
-    adminRequest<void>(`/escapades/${id}`, { method: 'DELETE' }),
+    adminRequest<void>(`/admin/escapades/${id}`, { method: 'DELETE' }),
 
   uploadFile: async (file: File): Promise<{ url: string; path: string }> => {
     const formData = new FormData();

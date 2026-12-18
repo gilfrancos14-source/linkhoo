@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { supabaseAdmin } from '../../config/supabase';
-import { fakeChain, useSupabaseTables } from '../../testHelpers/supertestApp';
+import { dbAdmin } from '../../config/db';
+import { fakeChain, useDbTables } from '../../testHelpers/supertestApp';
 import { publishNotificationChanged } from '../../utils/realtime';
 import { PawapayApiError } from '../pawapay/client';
 import { createPayout } from '../pawapay/payouts';
@@ -19,9 +19,9 @@ import {
   type PayoutSettings,
 } from './payout';
 
-vi.mock('../../config/supabase', async () => {
+vi.mock('../../config/db', async () => {
   const helper = await import('../../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('../pawapay/payouts', () => ({
@@ -182,7 +182,7 @@ describe('scheduleDuePayoutsPawapay', () => {
   const NOW = new Date('2026-10-28T12:00:00.000Z');
 
   it('ne fait rien quand aucune réservation n’est due', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: fakeChain({ data: [], error: null }),
     });
 
@@ -193,7 +193,7 @@ describe('scheduleDuePayoutsPawapay', () => {
 
   it('crée un payout dû et notifie quand la destination est valide', async () => {
     const insert = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: fakeChain({
         data: [
           {
@@ -251,7 +251,7 @@ describe('scheduleDuePayoutsPawapay', () => {
 
   it('bloque le payout et notifie quand les coordonnées ne sont pas valides', async () => {
     const insert = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: fakeChain({
         data: [
           {
@@ -297,7 +297,7 @@ describe('scheduleDuePayoutsPawapay', () => {
 
   it('ignore un séjour qui n’a pas encore atteint le délai de payout', async () => {
     const insert = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: fakeChain({
         data: [
           {
@@ -345,7 +345,7 @@ describe('processScheduledPayoutsPawapay', () => {
   it('envoie le transfert et marque le payout payé', async () => {
     const claim = fakeChain({ data: { id: 'payout-1' }, error: null });
     const paidUpdate = fakeChain({ data: { id: 'payout-1' }, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_payouts: [
         fakeChain({ data: [payoutRow({ status: 'scheduled' })], error: null }),
         claim,
@@ -382,7 +382,7 @@ describe('processScheduledPayoutsPawapay', () => {
   it('marque le payout en échec sur un refus définitif de pawaPay', async () => {
     const claim = fakeChain({ data: { id: 'payout-1' }, error: null });
     const failedUpdate = fakeChain({ data: { id: 'payout-1' }, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_payouts: [
         fakeChain({ data: [payoutRow({ status: 'scheduled' })], error: null }),
         claim,
@@ -405,7 +405,7 @@ describe('processScheduledPayoutsPawapay', () => {
 
   it('laisse le payout en attente quand les coordonnées ne sont pas valides', async () => {
     const deferredUpdate = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_payouts: [
         fakeChain({ data: [payoutRow({ status: 'scheduled' })], error: null }),
         deferredUpdate,
@@ -487,8 +487,8 @@ function walletStubs(input: WalletStubsInput) {
 
 describe('computeGerantBalance', () => {
   it('crédite le net des séjours terminés et déduit les versements', async () => {
-    useSupabaseTables(
-      supabaseAdmin.from,
+    useDbTables(
+      dbAdmin.from,
       walletStubs({
         settings: PAWAPAY_SETTINGS,
         rooms: [{ id: 'room-1', market: 'CI' }],
@@ -532,8 +532,8 @@ describe('computeGerantBalance', () => {
   });
 
   it('ignore une réservation dont le paiement n’est pas encaissé', async () => {
-    useSupabaseTables(
-      supabaseAdmin.from,
+    useDbTables(
+      dbAdmin.from,
       walletStubs({
         settings: PAWAPAY_SETTINGS,
         rooms: [{ id: 'room-1', market: 'CI' }],
@@ -549,8 +549,8 @@ describe('computeGerantBalance', () => {
   });
 
   it('ne rend jamais le solde disponible négatif', async () => {
-    useSupabaseTables(
-      supabaseAdmin.from,
+    useDbTables(
+      dbAdmin.from,
       walletStubs({
         settings: PAWAPAY_SETTINGS,
         rooms: [{ id: 'room-1', market: 'CI' }],
@@ -571,7 +571,7 @@ describe('computeGerantBalance', () => {
 
 describe('requestWithdrawal', () => {
   it('refuse une destination incomplète pour pawaPay', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       gerants: fakeChain({
         data: { ...PAWAPAY_SETTINGS, payout_provider: 'orange' },
         error: null,
@@ -581,11 +581,11 @@ describe('requestWithdrawal', () => {
     await expect(requestWithdrawal('user_gerant_1')).rejects.toMatchObject({
       code: 'PAYOUT_DETAILS_INCOMPLETE',
     });
-    expect(supabaseAdmin.from).toHaveBeenCalledTimes(1);
+    expect(dbAdmin.from).toHaveBeenCalledTimes(1);
   });
 
   it('refuse un montant supérieur au solde disponible', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       ...walletStubs({
         settings: PAWAPAY_SETTINGS,
         rooms: [{ id: 'room-1', market: 'CI' }],
@@ -602,7 +602,7 @@ describe('requestWithdrawal', () => {
   });
 
   it('refuse un second retrait tant que le premier est en cours', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       ...walletStubs({
         settings: PAWAPAY_SETTINGS,
         rooms: [{ id: 'room-1', market: 'CI' }],
@@ -638,7 +638,7 @@ describe('requestWithdrawal', () => {
     });
     const insertChain = fakeChain({ data: inserted, error: null });
 
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       ...walletStubs({
         settings: PAWAPAY_SETTINGS,
         rooms: [{ id: 'room-1', market: 'CI' }],

@@ -16,7 +16,7 @@ console.log('=====================================');
 async function runCommand(command, description) {
   console.log(`\n📋 ${description}...`);
   try {
-    const { stdout, stderr } = await execAsync(command);
+    const { stderr } = await execAsync(command);
     if (stderr) {
       console.log('⚠️  Warnings:', stderr);
     }
@@ -60,7 +60,7 @@ async function main() {
     await new Promise(resolve => setTimeout(resolve, 5000));
     
     // Run E2E tests
-    const { stdout, stderr } = await execAsync('npm run test:e2e -- --project=chromium --headed --grep="Location tracking"');
+    const { stderr } = await execAsync('npm run test:e2e -- --project=chromium --headed --grep="Location tracking"');
     
     // Stop the server
     serverProcess.kill();

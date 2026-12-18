@@ -175,4 +175,5 @@ router.post('/withdrawals',
   }
 );
 
+export const chauffeurRouter = router;
 export default router;

@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 
 export type PrincipalScope = 'none' | 'market' | 'global';
 
@@ -14,7 +14,7 @@ export async function requireGerantMarket(
     res.status(401).json({ error: 'Non autorisé' });
     return null;
   }
-  const { data: gerant, error } = await supabaseAdmin
+  const { data: gerant, error } = await dbAdmin
     .from('gerants')
     .select('market, is_verified, is_principal, principal_scope')
     .eq('clerk_user_id', authUserId)

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-// `checkouts.ts` importe supabaseAdmin (qui exige des variables d'env) :
+// `checkouts.ts` importe dbAdmin (qui exige des variables d'env) :
 // on le neutralise pour tester uniquement les helpers purs.
-vi.mock('../../config/supabase', () => ({ supabaseAdmin: {} }));
+vi.mock('../../config/db', () => ({ dbAdmin: {} }));
 
 import { buildMetadata, normalizePawapayReason, type PawapayCheckoutInput } from './checkouts';
 import { validateAmountForMarket } from './markets';

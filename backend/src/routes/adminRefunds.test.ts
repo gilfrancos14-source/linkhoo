@@ -1,12 +1,12 @@
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import adminRouter from './admin';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import {
   adminToken,
   buildTestApp,
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
 } from '../testHelpers/supertestApp';
 import { PaymentServiceError } from '../payments/errors';
 import {
@@ -19,9 +19,9 @@ vi.hoisted(() => {
   process.env.ADMIN_JWT_SECRET = 'secret-de-test';
 });
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('../utils/realtime', () => ({
@@ -45,7 +45,7 @@ function auth(token?: string) {
 }
 
 function superAdmin(): void {
-  useSupabaseTables(supabaseAdmin.from, {
+  useDbTables(dbAdmin.from, {
     admins: fakeChain({
       data: { id: 'admin-1', email: 'admin@test.ci', is_superadmin: true, permissions: [] },
       error: null,
@@ -54,7 +54,7 @@ function superAdmin(): void {
 }
 
 function adminWithoutReservations(): void {
-  useSupabaseTables(supabaseAdmin.from, {
+  useDbTables(dbAdmin.from, {
     admins: fakeChain({
       data: { id: 'admin-1', email: 'admin@test.ci', is_superadmin: false, permissions: ['gerants'] },
       error: null,

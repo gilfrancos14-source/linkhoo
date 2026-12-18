@@ -4,7 +4,7 @@ import path from 'node:path';
 /**
  * Runner de migrations SQL léger (P1 #6).
  *
- * Les fichiers de `supabase/migrations/` sont nommés `NNN_nom.sql` et
+ * Les fichiers de `migrations/` sont nommés `NNN_nom.sql` et
  * appliqués dans l'ordre numérique, chacun dans sa propre transaction, et
  * tracés dans la table `schema_migrations` (une ligne par version appliquée).
  * Seuls les fichiers jamais appliqués sont exécutés.
@@ -187,7 +187,7 @@ export function pendingGateLines(pending: MigrationStatusEntry[]): string[] {
     `${pending.length} migration(s) en attente :`,
     ...pending.map((entry) => `  [ ] ${entry.filename}`),
     '1. npm run migrate:check   (pré-vol lecture seule)',
-    '2. Snapshot : Supabase → Database → Backups',
+    '2. Snapshot : database backups',
     '3. npm run migrate -- --yes',
   ];
 }

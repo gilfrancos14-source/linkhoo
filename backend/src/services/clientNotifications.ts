@@ -15,7 +15,7 @@
  */
 
 import { randomUUID } from 'crypto';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { logger } from '../lib/logger';
 import { publishNotificationChanged } from '../utils/realtime';
 import { sendClientNotificationEmail } from './mailer';
@@ -59,7 +59,7 @@ export async function notifyClient(input: NotifyClientInput): Promise<boolean> {
 
   try {
     const id = input.id ?? randomUUID();
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('client_notifications')
       .upsert(
         {
@@ -161,7 +161,7 @@ async function findPayment(
   column: 'pawapay_checkout_id' | 'pawapay_deposit_id',
   value: string,
 ): Promise<PaymentRow | null> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('payments')
     .select('reference, status, purpose, reservation_id, market')
     .eq(column, value)
@@ -171,7 +171,7 @@ async function findPayment(
 }
 
 async function notifyClientFromPayment(reference: string): Promise<void> {
-  const { data: payment, error } = await supabaseAdmin
+  const { data: payment, error } = await dbAdmin
     .from('payments')
     .select('reference, status, purpose, reservation_id, market')
     .eq('reference', reference)
@@ -188,7 +188,7 @@ async function notifyClientFromPayment(reference: string): Promise<void> {
         : null;
   if (!type) return;
 
-  const { data: reservation } = await supabaseAdmin
+  const { data: reservation } = await dbAdmin
     .from('reservations')
     .select('client_email, room_id, room_title')
     .eq('id', payment.reservation_id)
@@ -219,7 +219,7 @@ async function notifyClientFromPayment(reference: string): Promise<void> {
 
 /** Remboursement pawaPay réussi, identifié par son ID provider. */
 async function notifyClientRefund(providerRefundId: string): Promise<void> {
-  const { data: refund, error } = await supabaseAdmin
+  const { data: refund, error } = await dbAdmin
     .from('payment_refunds')
     .select('id, reservation_id, status, amount, currency')
     .eq('provider_refund_id', providerRefundId)
@@ -227,7 +227,7 @@ async function notifyClientRefund(providerRefundId: string): Promise<void> {
   if (error) throw error;
   if (!refund || refund.status !== 'succeeded' || !refund.reservation_id) return;
 
-  const { data: reservation } = await supabaseAdmin
+  const { data: reservation } = await dbAdmin
     .from('reservations')
     .select('client_email, room_id, room_title')
     .eq('id', refund.reservation_id)

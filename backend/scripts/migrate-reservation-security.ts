@@ -7,12 +7,12 @@
  * (migrations 0040 et 0041). Ce script se contente d'exécuter une fois les
  * fonctions d'expiration sur les données existantes, de manière idempotente.
  *
- * Il repose sur SUPABASE_DB_URL / DATABASE_URL via l'adaptateur `supabaseAdmin`
- * (l'API Supabase n'est pas requise : le projet tourne sur PostgreSQL local).
+ * Il repose sur DATABASE_URL via l'adaptateur `dbAdmin`
+ * (Le projet tourne sur PostgreSQL local).
  */
 
 import 'dotenv/config';
-import { supabaseAdmin } from '../src/config/supabase';
+import { dbAdmin } from '../src/config/db';
 import { logger } from '../src/lib/logger';
 
 async function migrateReservationSecurity() {
@@ -21,7 +21,7 @@ async function migrateReservationSecurity() {
   try {
     // 1. Expirer les réservations confirmées non payées depuis plus de 24h
     logger.info("Exécution de l'expiration des réservations confirmées non payées");
-    const { count: expiredCount, error: expireError } = await supabaseAdmin.rpc(
+    const { count: expiredCount, error: expireError } = await dbAdmin.rpc(
       'expire_unpaid_confirmed_reservations',
       { p_payment_timeout_hours: 24 },
     );
@@ -39,7 +39,7 @@ async function migrateReservationSecurity() {
 
     // 2. Expirer les réservations en attente depuis plus de 24h
     logger.info("Exécution de l'expiration des réservations en attente périmées");
-    const { count: staleCount, error: staleError } = await supabaseAdmin.rpc(
+    const { count: staleCount, error: staleError } = await dbAdmin.rpc(
       'expire_stale_pending_reservations',
       { p_ttl_hours: 24 },
     );
@@ -56,7 +56,7 @@ async function migrateReservationSecurity() {
     }
 
     // 3. Contrôle des quotas (diagnostic, non bloquant)
-    const { data: pendingReservations, error: pendingError } = await supabaseAdmin
+    const { data: pendingReservations, error: pendingError } = await dbAdmin
       .from('reservations')
       .select('id, client_email, room_id, created_at')
       .eq('statut', 'en_attente')

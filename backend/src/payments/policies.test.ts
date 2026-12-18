@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { supabaseAdmin } from '../config/supabase';
-import { fakeChain, useSupabaseTables } from '../testHelpers/supertestApp';
+import { dbAdmin } from '../config/db';
+import { fakeChain, useDbTables } from '../testHelpers/supertestApp';
 import { getPaymentPolicy } from './policies';
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 beforeEach(() => {
@@ -14,7 +14,7 @@ beforeEach(() => {
 
 describe('getPaymentPolicy', () => {
   it('retombe sur une politique sûre quand le marché n’a pas de ligne', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_policies: fakeChain({ data: null, error: null }),
     });
 
@@ -28,7 +28,7 @@ describe('getPaymentPolicy', () => {
   });
 
   it('lit la politique du marché et normalise les numériques', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_policies: fakeChain({
         data: {
           market: 'CM',
@@ -51,7 +51,7 @@ describe('getPaymentPolicy', () => {
   });
 
   it('propage l’erreur de lecture', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_policies: fakeChain({ data: null, error: { message: 'boom' } }),
     });
 

@@ -89,7 +89,7 @@ describe('fetchAllRows', () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
-  it('propage l’erreur Supabase retournée par la page', async () => {
+  it('propage l’erreur la base retournée par la page', async () => {
     const { run } = makeRun([{ data: null, error: { message: 'connexion refusée' } }]);
 
     await expect(fetchAllRows(run)).rejects.toEqual({ message: 'connexion refusée' });

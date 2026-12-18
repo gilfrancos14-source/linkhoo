@@ -166,7 +166,7 @@ export class WebSocketManager extends EventEmitter {
 
   private handleLocationUpdate(driverId: string, location: any) {
     // Broadcast location update to all clients tracking this driver
-    this.clients.forEach((subscriptions, clientId) => {
+    this.clients.forEach((subscriptions) => {
       subscriptions.forEach(subscription => {
         subscription.ws.send(JSON.stringify({
           type: 'driver_location_update',
@@ -246,7 +246,7 @@ export class WebSocketManager extends EventEmitter {
 
   // Broadcast a message to all clients
   public broadcastToClients(message: any) {
-    this.clients.forEach((subscriptions, clientId) => {
+    this.clients.forEach((subscriptions) => {
       subscriptions.forEach(subscription => {
         subscription.ws.send(JSON.stringify(message));
       });
@@ -255,7 +255,7 @@ export class WebSocketManager extends EventEmitter {
 
   // Broadcast a message to all drivers
   public broadcastToDrivers(message: any) {
-    this.drivers.forEach((driver, driverId) => {
+    this.drivers.forEach((driver) => {
       driver.ws.send(JSON.stringify(message));
     });
   }

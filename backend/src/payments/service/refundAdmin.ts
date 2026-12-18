@@ -11,7 +11,7 @@
  * admins simultanés se heurtent donc au verrou SQL, pas à une estimation JS.
  */
 
-import { supabaseAdmin } from '../../config/supabase';
+import { dbAdmin } from '../../config/db';
 import { PaymentServiceError } from '../errors';
 import { getRefund } from '../pawapay/refunds';
 import {
@@ -128,7 +128,7 @@ interface ReservationRow {
 }
 
 async function fetchRefundRow(paymentRefundId: string): Promise<RefundRow | null> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('payment_refunds')
     .select(REFUND_COLUMNS)
     .eq('id', paymentRefundId)
@@ -138,7 +138,7 @@ async function fetchRefundRow(paymentRefundId: string): Promise<RefundRow | null
 }
 
 async function fetchPaymentRow(paymentId: string): Promise<PaymentRow | null> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('payments')
     .select('id, reservation_id, provider_payment_id, status')
     .eq('id', paymentId)
@@ -166,7 +166,7 @@ export async function listAdminRefunds(
   const scope = input.scope ?? 'attention';
   const limit = Math.min(Math.max(input.limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT);
 
-  const { data: countRows, error: countError } = await supabaseAdmin
+  const { data: countRows, error: countError } = await dbAdmin
     .from('payment_refunds')
     .select('status')
     .in('status', [...PANEL_STATUSES]);
@@ -185,7 +185,7 @@ export async function listAdminRefunds(
   }
   counts.total = counts.failed + counts.manual_required + counts.processing;
 
-  const { data: refundRows, error: refundError } = await supabaseAdmin
+  const { data: refundRows, error: refundError } = await dbAdmin
     .from('payment_refunds')
     .select(REFUND_COLUMNS)
     .in('status', [...PANEL_STATUSES])
@@ -200,7 +200,7 @@ export async function listAdminRefunds(
   const paymentIds = [...new Set(refunds.map((row) => row.payment_id))];
   const paymentsById = new Map<string, PaymentRow>();
   if (paymentIds.length > 0) {
-    const { data: paymentRows, error: paymentError } = await supabaseAdmin
+    const { data: paymentRows, error: paymentError } = await dbAdmin
       .from('payments')
       .select('id, reservation_id, provider_payment_id, status')
       .in('id', paymentIds);
@@ -219,7 +219,7 @@ export async function listAdminRefunds(
   ];
   const reservationsById = new Map<string, ReservationRow>();
   if (reservationIds.length > 0) {
-    const { data: reservationRows, error: reservationError } = await supabaseAdmin
+    const { data: reservationRows, error: reservationError } = await dbAdmin
       .from('reservations')
       .select(
         'id, client_name, client_email, room_title, date_debut, date_fin, statut, payment_status',
@@ -325,7 +325,7 @@ export async function retryAdminRefund(
   }
 
   if (refund.status === 'manual_required') {
-    const { error } = await supabaseAdmin.rpc('payment_cancel_refund', {
+    const { error } = await dbAdmin.rpc('payment_cancel_refund', {
       p_refund_id: refund.id,
     });
     if (error) {
@@ -357,7 +357,7 @@ export async function retryAdminRefund(
   // éternellement dans « Remboursements à traiter » et qu'on la relance en
   // boucle. L'historique de la nouvelle ligne porte l'action admin.
   if (outcome.refundId || outcome.reason === 'already_refunded') {
-    const { error: supersedeError } = await supabaseAdmin
+    const { error: supersedeError } = await dbAdmin
       .from('payment_refunds')
       .update({
         status: 'canceled',
@@ -391,7 +391,7 @@ export async function syncAdminRefund(
     return { status: 'succeeded', synced: false };
   }
   if (!refund.provider_refund_id) {
-    await supabaseAdmin
+    await dbAdmin
       .from('payment_refunds')
       .update({
         status: 'manual_required',

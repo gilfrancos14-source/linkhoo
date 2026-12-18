@@ -357,14 +357,14 @@ export const apiRooms = {
   // `fresh: true` contourne le cache mémoire : réservé aux écrans de gestion
   // (back-office) qui doivent refléter l'état exact de la base au montage.
   list: (market?: string, opts?: { fresh?: boolean }) => {
-    const path = withLang(market ? `/rooms?market=${market}` : '/rooms');
+    const path = withLang(market ? `/public/rooms?market=${market}` : '/public/rooms');
     if (opts?.fresh) return request<RoomData[]>(path, { cache: 'no-cache' });
     return cachedGet<RoomData[]>(path);
   },
   /** Catalogue groupé par marché, plafonné à `limit` annonces par marché. */
   byMarket: (limit = 6, category = 'appartement') =>
     cachedGet<MarketRoomGroup[]>(
-      withLang(`/rooms/by-market?limit=${limit}&category=${encodeURIComponent(category)}`),
+      withLang(`/public/rooms/by-market?limit=${limit}&category=${encodeURIComponent(category)}`),
     ),
   // Liste filtrée et paginée côté serveur : la page ne télécharge plus
   // tout le catalogue pour filtrer en mémoire.
@@ -385,33 +385,33 @@ export const apiRooms = {
     const lang = i18n.language?.split('-')[0];
     if (lang === 'en' || lang === 'es') search.set('lang', lang);
     const qs = search.toString();
-    return cachedGet<RoomListPage>(`/rooms${qs ? `?${qs}` : ''}`);
+    return cachedGet<RoomListPage>(`/public/rooms${qs ? `?${qs}` : ''}`);
   },
-  listMine: () => request<RoomData[]>('/rooms/mine'),
-  getPopular: (market: string) => cachedGet<RoomData[]>(withLang(`/rooms/popular?market=${market}`)),
+  listMine: () => request<RoomData[]>('/gerant/rooms/mine'),
+  getPopular: (market: string) => cachedGet<RoomData[]>(withLang(`/public/rooms/popular?market=${market}`)),
   listAvailable: (market: string, arrivee: string, depart: string, ville?: string) =>
     request<RoomData[]>(
       withLang(
-        `/rooms/available?market=${market}&arrivee=${arrivee}&depart=${depart}` +
+        `/public/rooms/available?market=${market}&arrivee=${arrivee}&depart=${depart}` +
           (ville ? `&ville=${encodeURIComponent(ville)}` : '')
       )
     ),
-  get: (id: string) => request<RoomData>(withLang(`/rooms/${id}`), { public: true }),
+  get: (id: string) => request<RoomData>(withLang(`/public/rooms/${id}`), { public: true }),
   villes: (market?: string) =>
-    request<string[]>(market ? `/rooms/villes?market=${market}` : '/rooms/villes', { public: true }),
+    request<string[]>(market ? `/public/rooms/villes?market=${market}` : '/public/rooms/villes', { public: true }),
   quartiers: (market?: string) =>
-    request<string[]>(market ? `/rooms/quartiers?market=${market}` : '/rooms/quartiers', { public: true }),
-  create: (data: Omit<RoomData, 'id'>) => request<RoomData>('/rooms', { method: 'POST', body: JSON.stringify(data) }),
-  update: (id: string, data: Partial<RoomData>) => request<RoomData>(`/rooms/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
-  delete: (id: string) => request<void>(`/rooms/${id}`, { method: 'DELETE' }),
-  toggle: (id: string) => request<RoomData>(`/rooms/${id}/toggle`, { method: 'PATCH' }),
+    request<string[]>(market ? `/public/rooms/quartiers?market=${market}` : '/public/rooms/quartiers', { public: true }),
+  create: (data: Omit<RoomData, 'id'>) => request<RoomData>('/gerant/rooms', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id: string, data: Partial<RoomData>) => request<RoomData>(`/gerant/rooms/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  delete: (id: string) => request<void>(`/gerant/rooms/${id}`, { method: 'DELETE' }),
+  toggle: (id: string) => request<RoomData>(`/gerant/rooms/${id}/toggle`, { method: 'PATCH' }),
 };
 
 // ── Favoris client ──
 // Endpoints authentifiés : le client ajoute/retire une chambre avec le cœur.
 // Une réservation n'a aucun effet sur cette liste.
 export const apiFavorites = {
-  list: () => request<FavoriteRoomData[]>('/favorites'),
+  list: () => request<FavoriteRoomData[]>('/client/favorites'),
   add: (roomId: string) =>
     request<{ room_id: string; favorite: boolean; room: FavoriteRoomData }>(
       `/favorites/${encodeURIComponent(roomId)}`,
@@ -476,19 +476,19 @@ export const apiDiscover = {
   market: () => {
     const override = discoverMarketOverride();
     const suffix = override ? `?market=${override}` : '';
-    return cachedGet<DetectedMarketResponse>(`/discover/market${suffix}`);
+    return cachedGet<DetectedMarketResponse>(`/public/discover/market${suffix}`);
   },
   localRooms: (limit = 4) => {
     const override = discoverMarketOverride();
     const suffix = override ? `&market=${override}` : '';
     return cachedGet<LocalRoomsResponse>(
-      withLang(`/discover/local-rooms?limit=${limit}${suffix}`),
+      withLang(`/public/discover/local-rooms?limit=${limit}${suffix}`),
     );
   },
   neighborRooms: (limit = 4) =>
-    cachedGet<LocalRoomsResponse>(withLang(`/discover/neighbor-rooms?limit=${limit}`)),
+    cachedGet<LocalRoomsResponse>(withLang(`/public/discover/neighbor-rooms?limit=${limit}`)),
   weekendRooms: (limit = 4) =>
-    cachedGet<LocalRoomsResponse>(withLang(`/discover/weekend-rooms?limit=${limit}`)),
+    cachedGet<LocalRoomsResponse>(withLang(`/public/discover/weekend-rooms?limit=${limit}`)),
   /**
    * Villes avec le plus de logements disponibles, avec celles du marché du
    * visiteur (IP) en premier. Réponse dépendante de l'IP : aucun cache public.
@@ -496,7 +496,7 @@ export const apiDiscover = {
   topCities: (limit = 8) => {
     const override = discoverMarketOverride();
     const suffix = override ? `&market=${override}` : '';
-    return request<TopCitiesResponse>(`/discover/top-cities?limit=${limit}${suffix}`, {
+    return request<TopCitiesResponse>(`/public/discover/top-cities?limit=${limit}${suffix}`, {
       public: true,
     });
   },
@@ -504,7 +504,7 @@ export const apiDiscover = {
   cityRooms: (market: string, ville: string, limit = 4) =>
     cachedGet<CityRoomsResponse>(
       withLang(
-        `/discover/city-rooms?market=${encodeURIComponent(market)}&ville=${encodeURIComponent(ville)}&limit=${limit}`,
+        `/public/discover/city-rooms?market=${encodeURIComponent(market)}&ville=${encodeURIComponent(ville)}&limit=${limit}`,
       ),
     ),
 };
@@ -527,8 +527,8 @@ export const apiBanners = {
     if (market) params.set('market', market);
     if (section) params.set('section', section);
     const query = params.toString();
-    const items = await cachedGet<BannerData[]>(withLang(query ? `/banners?${query}` : '/banners'));
-    return items.map((b) => ({ ...b, img: resolveMediaUrl(b.img) }));
+    const items = await cachedGet<BannerData[]>(withLang(query ? `/public/banners?${query}` : '/public/banners'));
+    return (Array.isArray(items) ? items : []).map((b) => ({ ...b, img: resolveMediaUrl(b.img) }));
   },
 };
 
@@ -548,7 +548,7 @@ export interface EventData {
 }
 
 export const apiEvents = {
-  list: (market: string) => cachedGet<EventData[]>(withLang(`/events?market=${market}`)),
+  list: (market: string) => cachedGet<EventData[]>(withLang(`/public/events?market=${market}`)),
 };
 
 // ── Tourisme ──
@@ -574,7 +574,7 @@ export interface TourismPartition {
 }
 
 export const apiTourism = {
-  list: (market: string) => cachedGet<TourismPartition>(withLang(`/tourism?market=${market}`)),
+  list: (market: string) => cachedGet<TourismPartition>(withLang(`/public/tourism?market=${market}`)),
 };
 
 // ── Escapades ──
@@ -592,7 +592,7 @@ export interface EscapadeData {
 }
 
 export const apiEscapades = {
-  list: (market: string) => cachedGet<EscapadeData[]>(withLang(`/escapades?market=${market}`)),
+  list: (market: string) => cachedGet<EscapadeData[]>(withLang(`/public/escapades?market=${market}`)),
 };
 
 // ── Reservations ──
@@ -733,25 +733,25 @@ export type ReservationCancelResult = ClientMineReservationData & {
 };
 
 export const apiReservations = {
-  list: () => request<ReservationData[]>('/reservations'),
+  list: () => request<ReservationData[]>('/gerant/reservations'),
   /** Demandes en attente du gérant (endpoint dédié, pas le fil client). */
-  gerantPending: () => request<{ count: number }>('/reservations/gerant-pending'),
-  listMine: () => request<ClientMineReservationData[]>('/reservations/mine'),
+  gerantPending: () => request<{ count: number }>('/gerant/reservations/pending'),
+  listMine: () => request<ClientMineReservationData[]>('/client/reservations'),
   cancelMine: (id: string) =>
-    request<ReservationCancelResult>(`/reservations/${id}/cancel`, { method: 'POST' }),
-  create: (data: ReservationCreatePayload) => request<ReservationData>('/reservations', { method: 'POST', body: JSON.stringify(data) }),
-  updateStatut: (id: string, statut: string) => request<ReservationData>(`/reservations/${id}`, { method: 'PATCH', body: JSON.stringify({ statut }) }),
+    request<ReservationCancelResult>(`/client/reservations/${id}/cancel`, { method: 'POST' }),
+  create: (data: ReservationCreatePayload) => request<ReservationData>('/client/reservations', { method: 'POST', body: JSON.stringify(data) }),
+  updateStatut: (id: string, statut: string) => request<ReservationData>(`/gerant/reservations/${id}`, { method: 'PATCH', body: JSON.stringify({ statut }) }),
   /** (Ré)ouvre le checkout pawaPay d'une réservation. Aucun montant n'est envoyé. */
   startPayment: (id: string) =>
-    request<ReservationPaymentStart>(`/reservations/${id}/payment`, { method: 'POST' }),
+    request<ReservationPaymentStart>(`/client/reservations/${id}/payment`, { method: 'POST' }),
   /** Confirme le retour de checkout ; le webhook reste le chemin nominal. */
   confirmPayment: (reference: string, token?: string) =>
-    request<ReservationPaymentConfirmation>('/reservations/payment/confirm', {
+    request<ReservationPaymentConfirmation>('/client/reservations/payment/confirm', {
       method: 'POST',
       body: JSON.stringify({ reference, confirm_token: token }),
     }),
   checkConflict: (roomId: string, dateDebut: string, dateFin: string, excludeId?: string) =>
-    request<{ hasConflict: boolean }>(`/reservations/check?room_id=${roomId}&date_debut=${dateDebut}&date_fin=${dateFin}${excludeId ? `&exclude_id=${excludeId}` : ''}`),
+    request<{ hasConflict: boolean }>(`/public/reservations/check?room_id=${roomId}&date_debut=${dateDebut}&date_fin=${dateFin}${excludeId ? `&exclude_id=${excludeId}` : ''}`),
 };
 
 // ── Newsletter ──
@@ -762,7 +762,7 @@ interface NewsletterSubscribeData {
 
 export const apiNewsletter = {
   subscribe: (data: NewsletterSubscribeData) =>
-    request<{ id?: string; email?: string; message?: string }>('/newsletter', {
+    request<{ id?: string; email?: string; message?: string }>('/public/newsletter', {
       method: 'POST',
       body: JSON.stringify(data),
     }),
@@ -778,7 +778,7 @@ export interface TranslationReportData {
 
 export const apiTranslations = {
   report: (data: TranslationReportData) =>
-    request<void>('/translations/report', {
+    request<void>('/public/translations/report', {
       method: 'POST',
       body: JSON.stringify(data),
     }),
@@ -800,7 +800,7 @@ export interface ContactPayload {
 
 export const apiContact = {
   send: (data: ContactPayload) =>
-    request<{ message: string; id?: string }>('/contact', {
+    request<{ message: string; id?: string }>('/public/contact', {
       method: 'POST',
       body: JSON.stringify(data),
     }),
@@ -808,11 +808,11 @@ export const apiContact = {
 
 // ── Notifications ──
 export const apiNotifications = {
-  listAdmin: () => request<any[]>('/notifications'),
-  listClient: () => request<any[]>('/notifications/client'),
-  markRead: (id: string) => request<void>(`/notifications/${id}/read`, { method: 'PATCH' }),
-  markReadClient: (id: string) => request<void>(`/notifications/client/${id}/read`, { method: 'PATCH' }),
-  createClient: (data: any) => request<any>('/notifications/client', { method: 'POST', body: JSON.stringify(data) }),
+  listAdmin: () => request<any[]>('/gerant/notifications'),
+  listClient: () => request<any[]>('/client/notifications'),
+  markRead: (id: string) => request<void>(`/gerant/notifications/${id}/read`, { method: 'PATCH' }),
+  markReadClient: (id: string) => request<void>(`/client/notifications/${id}/read`, { method: 'PATCH' }),
+  createClient: (data: any) => request<any>('/gerant/notifications/client', { method: 'POST', body: JSON.stringify(data) }),
 };
 
 // ── Upload ──
@@ -902,7 +902,7 @@ export interface VerificationStatusResponse extends PropertyAddress {
 
 export const apiGerants = {
   getMe: () => {
-    return request<GerantData>('/gerants/me');
+    return request<GerantData>('/gerant/profile');
   },
   updateMe: (data: {
     nom?: string;
@@ -911,13 +911,13 @@ export const apiGerants = {
     address?: string;
     date_of_birth?: string;
     nationality?: string;
-  }) => request<GerantData>('/gerants/me', { method: 'PATCH', body: JSON.stringify(data) }),
-  deleteDocument: (id: string, docId: string) =>
-    request<void>(`/gerants/${id}/documents/${docId}`, { method: 'DELETE' }),
-  getDocuments: (id: string) =>
-    request<VerificationDocument[]>(`/gerants/${id}/documents`),
+  }) => request<GerantData>('/gerant/profile', { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteDocument: (_id: string, docId: string) =>
+    request<void>(`/gerant/profile/documents/${docId}`, { method: 'DELETE' }),
+  getDocuments: (_id: string) =>
+    request<VerificationDocument[]>('/gerant/profile/documents'),
   addDocument: (
-    id: string,
+    _id: string,
     data: {
       document_type: VerificationDocType;
       file_path: string;
@@ -927,19 +927,19 @@ export const apiGerants = {
       replace?: boolean;
     },
   ) =>
-    request<VerificationDocument>(`/gerants/${id}/documents`, {
+    request<VerificationDocument>('/gerant/profile/documents', {
       method: 'POST',
       body: JSON.stringify(data),
     }),
-  submitVerification: (id: string) =>
-    request<{ success: boolean; gerant: GerantData }>(`/gerants/${id}/submit-verification`, { method: 'POST' }),
-  setPropertyAddress: (id: string, mapsUrl: string, lat?: number, lng?: number) =>
-    request<PropertyAddress & { verification_status: string }>(`/gerants/${id}/property-address`, {
+  submitVerification: (_id: string) =>
+    request<{ success: boolean; gerant: GerantData }>('/gerant/profile/submit-verification', { method: 'POST' }),
+  setPropertyAddress: (_id: string, mapsUrl: string, lat?: number, lng?: number) =>
+    request<PropertyAddress & { verification_status: string }>('/gerant/profile/property-address', {
       method: 'PATCH',
       body: JSON.stringify(lat !== undefined && lng !== undefined ? { maps_url: mapsUrl, lat, lng } : { maps_url: mapsUrl }),
     }),
-  getVerificationStatus: (id: string) =>
-    request<VerificationStatusResponse>(`/gerants/${id}/verification-status`),
+  getVerificationStatus: (_id: string) =>
+    request<VerificationStatusResponse>('/gerant/profile/verification-status'),
 };
 
 // ── Contacts partenaires (gérant principal uniquement) ──
@@ -960,13 +960,13 @@ export interface Partner {
 }
 
 export const apiPartners = {
-  list: () => request<Partner[]>('/partners'),
+  list: () => request<Partner[]>('/gerant/partners'),
   create: (data: { nom: string; prenom?: string; phone: string; email?: string }) =>
-    request<Partner>('/partners', { method: 'POST', body: JSON.stringify(data) }),
-  get: (id: string) => request<Partner>(`/partners/${id}`),
+    request<Partner>('/gerant/partners', { method: 'POST', body: JSON.stringify(data) }),
+  get: (id: string) => request<Partner>(`/gerant/partners/${id}`),
   update: (id: string, data: Partial<Pick<Partner, 'nom' | 'prenom' | 'phone' | 'email'>>) =>
-    request<Partner>(`/partners/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
-  delete: (id: string) => request<void>(`/partners/${id}`, { method: 'DELETE' }),
+    request<Partner>(`/gerant/partners/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  delete: (id: string) => request<void>(`/gerant/partners/${id}`, { method: 'DELETE' }),
 };
 
 // ── Reversements (phase 4) ──
@@ -1049,17 +1049,17 @@ export interface PayoutWithdrawalData {
 }
 
 export const apiPayouts = {
-  getSettings: () => request<PayoutSettingsData>('/payouts/settings'),
+  getSettings: () => request<PayoutSettingsData>('/gerant/payouts/settings'),
   saveSettings: (data: PayoutSettingsInput) =>
-    request<PayoutSettingsData>('/payouts/settings', {
+    request<PayoutSettingsData>('/gerant/payouts/settings', {
       method: 'PUT',
       body: JSON.stringify(data),
     }),
-  listMine: () => request<PayoutData[]>('/payouts/mine'),
-  getBalance: () => request<PayoutBalanceData>('/payouts/balance'),
+  listMine: () => request<PayoutData[]>('/gerant/payouts/mine'),
+  getBalance: () => request<PayoutBalanceData>('/gerant/payouts/balance'),
   /** Sans montant : demande tout le solde disponible. */
   requestWithdrawal: (amount?: number) =>
-    request<PayoutWithdrawalData>('/payouts/withdrawals', {
+    request<PayoutWithdrawalData>('/gerant/payouts/withdrawals', {
       method: 'POST',
       body: JSON.stringify(amount === undefined ? {} : { amount }),
     }),
@@ -1096,12 +1096,12 @@ export const apiPremium = {
    * le serveur résout prix et durée à partir de `plan`.
    */
   initiate: (market: string, plan?: PremiumPlanId) =>
-    request<PremiumInitiateResponse>('/premium/initiate', {
+    request<PremiumInitiateResponse>('/gerant/premium/initiate', {
       method: 'POST',
       body: JSON.stringify(plan ? { market, plan } : { market }),
     }),
   confirm: (reference: string) =>
-    request<PremiumConfirmResponse>('/premium/confirm', {
+    request<PremiumConfirmResponse>('/gerant/premium/confirm', {
       method: 'POST',
       body: JSON.stringify({ reference }),
     }),
@@ -1140,7 +1140,7 @@ export interface ClientProfileData {
 }
 
 export const apiClients = {
-  getMe: () => request<ClientProfileData>('/clients/me'),
+  getMe: () => request<ClientProfileData>('/client/profile'),
   create: (data: {
     clerk_user_id: string;
     email: string;
@@ -1148,9 +1148,9 @@ export const apiClients = {
     prenom?: string;
     telephone?: string;
     market: MarketCode;
-  }) => request<ClientProfileData>('/clients', { method: 'POST', body: JSON.stringify(data) }),
+  }) => request<ClientProfileData>('/client/register', { method: 'POST', body: JSON.stringify(data) }),
   updateMe: (data: { nom?: string; prenom?: string; telephone?: string }) =>
-    request<ClientProfileData>('/clients/me', { method: 'PATCH', body: JSON.stringify(data) }),
+    request<ClientProfileData>('/client/profile', { method: 'PATCH', body: JSON.stringify(data) }),
 };
 
 // ── Reviews ──
@@ -1217,18 +1217,18 @@ export interface FeaturedReviewData {
 export const apiReviews = {
   listByRoom: (roomId: string) =>
     request<RoomReviewsResponse>(
-      withLang(`/reviews?room_id=${encodeURIComponent(roomId)}`),
+      withLang(`/public/reviews?room_id=${encodeURIComponent(roomId)}`),
       { public: true },
     ),
-  listMine: () => request<ReviewData[]>('/reviews/mine'),
-  featured: () => cachedGet<FeaturedReviewData[]>(withLang('/reviews/featured')),
+  listMine: () => request<ReviewData[]>('/client/reviews/mine'),
+  featured: () => cachedGet<FeaturedReviewData[]>(withLang('/public/reviews/featured')),
   create: (data: {
     reservation_id: string;
     note_appartement: number;
     note_gerant: number;
     commentaire?: string;
   } & Partial<ReviewScores>) =>
-    request<ReviewData>('/reviews', { method: 'POST', body: JSON.stringify(data) }),
+    request<ReviewData>('/client/reviews', { method: 'POST', body: JSON.stringify(data) }),
 };
 
 // ── Messagerie client ↔ gérant (par chambre) ──
@@ -1274,32 +1274,32 @@ export interface InboxPage {
 
 export const apiMessages = {
   inbox: (page = 1) =>
-    request<InboxPage>(`/messages/conversations?page=${page}`),
+    request<InboxPage>(`/client/messages/conversations?page=${page}`),
   gerantInbox: (page = 1) =>
-    request<InboxPage>(`/messages/gerant/conversations?page=${page}`),
+    request<InboxPage>(`/gerant/messages/conversations?page=${page}`),
   getOrCreateConversation: (roomId: string) =>
-    request<Conversation>('/messages/conversations', {
+    request<Conversation>('/client/messages/conversations', {
       method: 'POST',
       body: JSON.stringify({ room_id: roomId }),
     }),
   getConversation: (id: string) =>
-    request<Conversation>(`/messages/conversations/${encodeURIComponent(id)}`),
+    request<Conversation>(`/client/messages/conversations/${encodeURIComponent(id)}`),
   listMessages: (id: string, page = 1) =>
     request<Message[]>(
-      `/messages/conversations/${encodeURIComponent(id)}/messages?page=${page}`,
+      `/client/messages/conversations/${encodeURIComponent(id)}/messages?page=${page}`,
     ),
   sendMessage: (id: string, body: string) =>
     request<Message>(
-      `/messages/conversations/${encodeURIComponent(id)}/messages`,
+      `/client/messages/conversations/${encodeURIComponent(id)}/messages`,
       { method: 'POST', body: JSON.stringify({ body }) },
     ),
   markRead: (id: string) =>
     request<{ updated: number }>(
-      `/messages/conversations/${encodeURIComponent(id)}/read`,
+      `/client/messages/conversations/${encodeURIComponent(id)}/read`,
       { method: 'POST' },
     ),
   /** Compteur non lus du client connecté (badge d'en-tête). */
-  unread: () => request<{ count: number }>('/messages/unread'),
+  unread: () => request<{ count: number }>('/client/messages/unread'),
   /** Compteur non lus du gérant connecté (badge de la barre latérale). */
-  gerantUnread: () => request<{ count: number }>('/messages/gerant/unread'),
+  gerantUnread: () => request<{ count: number }>('/gerant/messages/unread'),
 };

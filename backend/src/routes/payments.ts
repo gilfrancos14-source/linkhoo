@@ -1,5 +1,6 @@
 /**
- * Consultation d'un paiement — `GET /api/payments/:reference`.
+ * Consultation d'un paiement — `GET /api/payments/:reference` (legacy) et
+ * `GET /api/client/payments/:reference` (surface client).
  *
  * Le front s'en sert après le retour du checkout hébergé pour suivre l'état
  * réel (le webhook peut arriver avec quelques secondes de retard). Aucune
@@ -9,11 +10,13 @@
 
 import { Router } from 'express';
 import type { Request, Response, NextFunction } from 'express';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { requireClerkOrAdminAuth } from '../middleware/clerkAuth';
 import { paymentReferenceParamsSchema } from '../validations/payments';
 
 const router = Router();
+/** Surface client : consultation de ses propres paiements uniquement. */
+export const clientRouter = Router();
 
 interface PaymentRow {
   reference: string;
@@ -36,6 +39,24 @@ interface PaymentRow {
 const SELECT_COLUMNS =
   'reference, purpose, status, amount, currency, amount_xof, checkout_url, expires_at, paid_at, fulfilled_at, failure_code, payer_clerk_user_id, gerant_clerk_user_id, created_at, updated_at' as const;
 
+function publicPayment(payment: PaymentRow) {
+  return {
+    reference: payment.reference,
+    purpose: payment.purpose,
+    status: payment.status,
+    amount: Number(payment.amount),
+    currency: payment.currency,
+    amount_xof: Number(payment.amount_xof),
+    checkout_url: payment.checkout_url,
+    expires_at: payment.expires_at,
+    paid_at: payment.paid_at,
+    fulfilled_at: payment.fulfilled_at,
+    failure_code: payment.failure_code,
+    created_at: payment.created_at,
+    updated_at: payment.updated_at,
+  };
+}
+
 router.get('/:reference', requireClerkOrAdminAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const authUserId = req.auth?.userId || req.admin?.adminId;
@@ -48,7 +69,7 @@ router.get('/:reference', requireClerkOrAdminAuth, async (req: Request, res: Res
       return res.status(400).json({ error: 'Référence de paiement invalide' });
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('payments')
       .select(SELECT_COLUMNS)
       .eq('reference', parsed.data.reference)
@@ -73,21 +94,41 @@ router.get('/:reference', requireClerkOrAdminAuth, async (req: Request, res: Res
       return res.status(404).json({ error: 'Paiement introuvable' });
     }
 
-    return res.json({
-      reference: payment.reference,
-      purpose: payment.purpose,
-      status: payment.status,
-      amount: Number(payment.amount),
-      currency: payment.currency,
-      amount_xof: Number(payment.amount_xof),
-      checkout_url: payment.checkout_url,
-      expires_at: payment.expires_at,
-      paid_at: payment.paid_at,
-      fulfilled_at: payment.fulfilled_at,
-      failure_code: payment.failure_code,
-      created_at: payment.created_at,
-      updated_at: payment.updated_at,
-    });
+    return res.json(publicPayment(payment));
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Surface client : seul le payeur (le client lui-même) voit son paiement.
+ * Jamais un paiement dont il n'est que bénéficiaire ou tiers.
+ */
+clientRouter.get('/:reference', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const authUserId = req.actor?.clerkUserId ?? req.auth?.userId;
+    if (!authUserId) {
+      return res.status(401).json({ error: 'Non autorisé' });
+    }
+
+    const parsed = paymentReferenceParamsSchema.safeParse(req.params);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Référence de paiement invalide' });
+    }
+
+    const { data, error } = await dbAdmin
+      .from('payments')
+      .select(SELECT_COLUMNS)
+      .eq('reference', parsed.data.reference)
+      .maybeSingle();
+    if (error) throw error;
+
+    const payment = data as PaymentRow | null;
+    if (!payment || payment.payer_clerk_user_id !== authUserId) {
+      return res.status(404).json({ error: 'Paiement introuvable' });
+    }
+
+    return res.json(publicPayment(payment));
   } catch (err) {
     next(err);
   }

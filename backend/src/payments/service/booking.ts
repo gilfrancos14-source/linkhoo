@@ -7,7 +7,7 @@
  * remboursement total.
  */
 
-import { supabaseAdmin } from '../../config/supabase';
+import { dbAdmin } from '../../config/db';
 import type { MarketCode } from '../../config/markets';
 import { isMarketSupported } from '../pawapay/config';
 import { PaymentServiceError } from '../errors';
@@ -80,7 +80,7 @@ const RESERVATION_PAYMENT_COLUMNS =
   'id, room_id, montant, statut, payment_status, payment_id';
 
 async function fetchReservation(reservationId: string): Promise<ReservationRow | null> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('reservations')
     .select(RESERVATION_PAYMENT_COLUMNS)
     .eq('id', reservationId)
@@ -90,7 +90,7 @@ async function fetchReservation(reservationId: string): Promise<ReservationRow |
 }
 
 async function fetchRoom(roomId: string): Promise<RoomRow | null> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('rooms')
     .select('id, market, gerant_id, title')
     .eq('id', roomId)
@@ -100,7 +100,7 @@ async function fetchRoom(roomId: string): Promise<RoomRow | null> {
 }
 
 async function findPaymentId(reference: string): Promise<string | null> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('payments')
     .select('id')
     .eq('reference', reference)
@@ -113,7 +113,7 @@ async function attachPaymentToReservation(
   reservationId: string,
   paymentId: string,
 ): Promise<void> {
-  const { error } = await supabaseAdmin
+  const { error } = await dbAdmin
     .from('reservations')
     .update({ payment_status: 'pending', payment_id: paymentId })
     .eq('id', reservationId)
@@ -134,7 +134,7 @@ export async function startBookingPayment(reservationId: string): Promise<Bookin
     throw new PaymentServiceError('PAYMENT_NOT_PAYABLE', 'Cette réservation est annulée.', 409);
   }
   if (reservation.payment_status === 'paid' || reservation.payment_status === 'deposit_paid') {
-    const { data } = await supabaseAdmin
+    const { data } = await dbAdmin
       .from('payments')
       .select('reference')
       .eq('reservation_id', reservation.id)
@@ -213,7 +213,7 @@ export async function startBookingPayment(reservationId: string): Promise<Bookin
 }
 
 async function fetchPayment(reference: string): Promise<PaymentRow | null> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('payments')
     .select(
       'id, reference, purpose, status, amount, currency, reservation_id, provider_payment_link_id, fulfilled_at',
@@ -232,7 +232,7 @@ async function buildConfirmation(
     return { alreadyPaid, paymentStatus: 'paid', paidAt: null, reservation: null };
   }
 
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('reservations')
     .select('id, room_title, date_debut, date_fin, montant, statut, payment_status, paid_at')
     .eq('id', reservationId)
@@ -319,7 +319,7 @@ export async function confirmBookingPayment(
     );
   }
 
-  const { data, error } = await supabaseAdmin.rpc('payment_claim_booking', {
+  const { data, error } = await dbAdmin.rpc('payment_claim_booking', {
     p_reference: payment.reference,
     p_provider_payment_id: providerPayment.id,
     p_amount: providerPayment.amount ?? payment.amount,

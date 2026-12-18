@@ -1,17 +1,17 @@
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import newsletterRouter from './newsletter';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import {
   buildTestApp,
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
   type FakeChain,
 } from '../testHelpers/supertestApp';
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 const app = buildTestApp('/api/newsletter', newsletterRouter);
@@ -21,7 +21,7 @@ let subscribers: FakeChain;
 beforeEach(() => {
   vi.clearAllMocks();
   subscribers = fakeChain({ data: null, error: null });
-  useSupabaseTables(supabaseAdmin.from, { newsletter_subscribers: subscribers });
+  useDbTables(dbAdmin.from, { newsletter_subscribers: subscribers });
 });
 
 describe('POST /api/newsletter', () => {
@@ -33,7 +33,7 @@ describe('POST /api/newsletter', () => {
       error: 'Adresse email invalide',
       code: 'NEWSLETTER_INVALID_EMAIL',
     });
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('400 sur un champ inconnu (strict)', async () => {
@@ -46,7 +46,7 @@ describe('POST /api/newsletter', () => {
       error: 'Adresse email invalide',
       code: 'NEWSLETTER_INVALID_EMAIL',
     });
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('201 : insère le nouvel abonné avec son marché', async () => {
@@ -55,7 +55,7 @@ describe('POST /api/newsletter', () => {
       data: { id: 'n1', email: 'lecteur@exemple.ci', created_at: '2026-09-28' },
       error: null,
     });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       newsletter_subscribers: [fetchChain, insertChain],
     });
 
@@ -81,7 +81,7 @@ describe('POST /api/newsletter', () => {
       data: { id: 'n2', email: 'lecteur@exemple.ci', created_at: '2026-09-28' },
       error: null,
     });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       newsletter_subscribers: [fakeChain({ data: null, error: null }), insertChain],
     });
 
@@ -95,18 +95,18 @@ describe('POST /api/newsletter', () => {
 
   it('200 : répond « déjà inscrit » si l’abonnement est actif', async () => {
     const fetchChain = fakeChain({ data: { id: 'n1', unsubscribed_at: null }, error: null });
-    useSupabaseTables(supabaseAdmin.from, { newsletter_subscribers: fetchChain });
+    useDbTables(dbAdmin.from, { newsletter_subscribers: fetchChain });
 
     const res = await request(app).post('/api/newsletter').send({ email: 'lecteur@exemple.ci' });
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ message: 'Vous êtes déjà inscrit.' });
-    expect(supabaseAdmin.from).toHaveBeenCalledTimes(1);
+    expect(dbAdmin.from).toHaveBeenCalledTimes(1);
   });
 
   it('200 : réactive l’abonnement d’un ancien désinscrit', async () => {
     const updateChain = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       newsletter_subscribers: [
         fakeChain({ data: { id: 'n1', unsubscribed_at: '2026-01-02' }, error: null }),
         updateChain,
@@ -134,7 +134,7 @@ describe('POST /api/newsletter', () => {
       data: null,
       error: { code: '23505', message: 'duplicate key value violates unique constraint' },
     });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       newsletter_subscribers: [fakeChain({ data: null, error: null }), insertChain],
     });
 
@@ -145,7 +145,7 @@ describe('POST /api/newsletter', () => {
   });
 
   it('500 quand la lecture initiale échoue', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       newsletter_subscribers: fakeChain({ data: null, error: { message: 'boom' } }),
     });
 
@@ -156,7 +156,7 @@ describe('POST /api/newsletter', () => {
   });
 
   it('500 quand l’insertion échoue pour une autre raison', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       newsletter_subscribers: [
         fakeChain({ data: null, error: null }),
         fakeChain({ data: null, error: { code: 'XX000', message: 'boom' } }),
@@ -170,7 +170,7 @@ describe('POST /api/newsletter', () => {
   });
 
   it('500 quand la réactivation échoue', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       newsletter_subscribers: [
         fakeChain({ data: { id: 'n1', unsubscribed_at: '2026-01-02' }, error: null }),
         fakeChain({ data: null, error: { message: 'boom' } }),

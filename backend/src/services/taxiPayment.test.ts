@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { pool } from '../db/pool';
 import { createCheckout } from '../payments/service/checkout';
 import { createTaxiMissionPayment, getTaxiMissionPaymentSession, isTaxiMissionPaid } from './taxiPayment';
-import { fakeChain, useSupabaseTables } from '../testHelpers/supertestApp';
+import { fakeChain, useDbTables } from '../testHelpers/supertestApp';
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('../db/pool', () => ({
@@ -90,7 +90,7 @@ describe('isTaxiMissionPaid', () => {
   });
 
   it('retourne true quand le paiement pawaPay est reussi', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payments: fakeChain({ data: { status: 'succeeded' }, error: null }),
     });
     vi.mocked(pool.query).mockResolvedValue({
@@ -99,7 +99,7 @@ describe('isTaxiMissionPaid', () => {
     } as never);
 
     await expect(isTaxiMissionPaid('m-1')).resolves.toBe(true);
-    expect(vi.mocked(supabaseAdmin.from)).toHaveBeenCalledWith('payments');
+    expect(vi.mocked(dbAdmin.from)).toHaveBeenCalledWith('payments');
   });
 });
 
@@ -115,11 +115,11 @@ describe('getTaxiMissionPaymentSession', () => {
     } as never);
 
     await expect(getTaxiMissionPaymentSession('m-1')).resolves.toBeNull();
-    expect(vi.mocked(supabaseAdmin.from)).not.toHaveBeenCalled();
+    expect(vi.mocked(dbAdmin.from)).not.toHaveBeenCalled();
   });
 
   it('renvoie une session de checkout encore valide', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payments: fakeChain({
         data: {
           reference: 'PAY-1',
@@ -148,7 +148,7 @@ describe('getTaxiMissionPaymentSession', () => {
   });
 
   it('ignore une session expirée', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payments: fakeChain({
         data: {
           reference: 'PAY-1',
@@ -172,7 +172,7 @@ describe('getTaxiMissionPaymentSession', () => {
   });
 
   it('ignore un paiement déjà réussi', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payments: fakeChain({
         data: {
           reference: 'PAY-1',

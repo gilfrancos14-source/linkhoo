@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from 'vite
 import { verify, decode } from 'jsonwebtoken';
 import { authenticateWebSocket, AuthenticatedWebSocket } from './websocketAuth';
 
-
 // Mock dependencies
 vi.mock('jsonwebtoken', () => ({
   verify: vi.fn(),
@@ -10,7 +9,6 @@ vi.mock('jsonwebtoken', () => ({
 }));
 vi.mock('../utils/jwt');
 
-type MockWebSocket = any;
 type MockRequest = { url: string; headers: Record<string, string> };
 
 /** `verify` est mocké sans implémentation : on assouplit le type de retour. */
@@ -117,7 +115,6 @@ describe('WebSocket Authentication Middleware', () => {
     it('should extract mission ID from query parameters', async () => {
       mockReq.url = '?token=test-token&missionId=test-mission';
       
-      const { verify } = await import('jsonwebtoken');
       mockVerify({
         id: 'test-user',
         role: 'client'
@@ -131,7 +128,6 @@ describe('WebSocket Authentication Middleware', () => {
     it('should not set mission ID if not provided', async () => {
       mockReq.url = '?token=test-token';
       
-      const { verify } = await import('jsonwebtoken');
       mockVerify({
         id: 'test-user',
         role: 'client'
@@ -145,7 +141,6 @@ describe('WebSocket Authentication Middleware', () => {
 
   describe('Authentication', () => {
     it('should authenticate valid token', async () => {
-      const { verify } = await import('jsonwebtoken');
       mockVerify({
         id: 'test-user',
         role: 'client'
@@ -217,7 +212,6 @@ describe('WebSocket Authentication Middleware', () => {
     });
 
     it('should handle malformed tokens', async () => {
-      const { verify } = await import('jsonwebtoken');
       mockVerify({
         // Missing required fields
       });

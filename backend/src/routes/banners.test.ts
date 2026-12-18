@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import bannersRouter from './banners';
-import { supabaseAdmin, supabasePublic } from '../config/supabase';
+import { dbAdmin, dbPublic } from '../config/db';
 import {
   adminToken,
   buildTestApp,
@@ -14,9 +14,9 @@ vi.hoisted(() => {
   process.env.ADMIN_JWT_SECRET = 'secret-de-test';
 });
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 const app = buildTestApp('/api/banners', bannersRouter);
@@ -45,7 +45,7 @@ function superadminChain(): FakeChain {
 // requirePermission lit la table admins à chaque requête authentifiée :
 // on la route vers un superadmin, le reste vers la chaîne du test.
 function mockAdminFrom(chain: FakeChain): void {
-  vi.mocked(supabaseAdmin.from).mockImplementation(
+  vi.mocked(dbAdmin.from).mockImplementation(
     ((table: string) => (table === 'admins' ? superadminChain() : chain)) as never,
   );
 }
@@ -54,14 +54,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   publicChain = fakeChain({ data: [], error: null });
   adminChain = fakeChain({ data: null, error: null });
-  vi.mocked(supabasePublic.from).mockReturnValue(publicChain as never);
+  vi.mocked(dbPublic.from).mockReturnValue(publicChain as never);
   mockAdminFrom(adminChain);
 });
 
 describe('GET /api/banners', () => {
   it('200 : renvoie la liste triée puis filtrée par marché et section', async () => {
     publicChain = fakeChain({ data: [{ id: 'b1', section: 'promos' }], error: null });
-    vi.mocked(supabasePublic.from).mockReturnValue(publicChain as never);
+    vi.mocked(dbPublic.from).mockReturnValue(publicChain as never);
 
     const res = await request(app).get('/api/banners?market=CI&section=promos');
 
@@ -84,8 +84,8 @@ describe('GET /api/banners', () => {
     const res = await request(app).get('/api/banners?market=XX');
 
     expect(res.status).toBe(400);
-    expect(res.body).toEqual({ error: 'Paramètres invalides' });
-    expect(supabasePublic.from).not.toHaveBeenCalled();
+    expect(res.body).toEqual({ error: 'Param�tres invalides' });
+    expect(dbPublic.from).not.toHaveBeenCalled();
   });
 
   it('400 sur une section inconnue', async () => {
@@ -104,9 +104,9 @@ describe('GET /api/banners', () => {
     expect(publicChain.eq).not.toHaveBeenCalled();
   });
 
-  it('500 quand Supabase renvoie une erreur', async () => {
+  it('500 quand la base renvoie une erreur', async () => {
     publicChain = fakeChain({ data: null, error: { message: 'boom' } });
-    vi.mocked(supabasePublic.from).mockReturnValue(publicChain as never);
+    vi.mocked(dbPublic.from).mockReturnValue(publicChain as never);
 
     const res = await request(app).get('/api/banners?market=CI');
 
@@ -120,7 +120,7 @@ describe('POST /api/banners', () => {
     const res = await request(app).post('/api/banners').send(validBanner);
 
     expect(res.status).toBe(401);
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('401 avec un jeton Clerk (non admin)', async () => {
@@ -130,7 +130,7 @@ describe('POST /api/banners', () => {
       .send(validBanner);
 
     expect(res.status).toBe(401);
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('400 si la section manque', async () => {
@@ -146,9 +146,9 @@ describe('POST /api/banners', () => {
       });
 
     expect(res.status).toBe(400);
-    expect(res.body).toEqual({ error: 'Données de bannière invalides' });
+    expect(res.body).toEqual({ error: 'Donn�es de banni�re invalides' });
     // La permission est vérifiée avant la validation du corps.
-    expect(vi.mocked(supabaseAdmin.from).mock.calls.map((call) => call[0])).toEqual(['admins']);
+    expect(vi.mocked(dbAdmin.from).mock.calls.map((call) => call[0])).toEqual(['admins']);
   });
 
   it('400 si un champ inconnu est présent (strict)', async () => {
@@ -158,8 +158,8 @@ describe('POST /api/banners', () => {
       .send({ ...validBanner, titre: 'Bannière' });
 
     expect(res.status).toBe(400);
-    expect(res.body).toEqual({ error: 'Données de bannière invalides' });
-    expect(vi.mocked(supabaseAdmin.from).mock.calls.map((call) => call[0])).toEqual(['admins']);
+    expect(res.body).toEqual({ error: 'Donn�es de banni�re invalides' });
+    expect(vi.mocked(dbAdmin.from).mock.calls.map((call) => call[0])).toEqual(['admins']);
   });
 
   it('400 si order n’est pas un entier entre 0 et 10000', async () => {
@@ -177,11 +177,11 @@ describe('POST /api/banners', () => {
 
     expect(resHaut.status).toBe(400);
     // Deux requêtes (une par corps invalide) : une lecture de permission chacune.
-    expect(vi.mocked(supabaseAdmin.from).mock.calls.map((call) => call[0])).toEqual(['admins', 'admins']);
+    expect(vi.mocked(dbAdmin.from).mock.calls.map((call) => call[0])).toEqual(['admins', 'admins']);
   });
 
   it('403 si l’admin connecté n’a pas la permission bannieres', async () => {
-    vi.mocked(supabaseAdmin.from).mockImplementation(
+    vi.mocked(dbAdmin.from).mockImplementation(
       ((table: string) =>
         table === 'admins'
           ? fakeChain({
@@ -242,7 +242,7 @@ describe('POST /api/banners', () => {
     expect(adminChain.insert.mock.calls[0][0].link).toBeUndefined();
   });
 
-  it('500 quand Supabase renvoie une erreur', async () => {
+  it('500 quand la base renvoie une erreur', async () => {
     adminChain = fakeChain({ data: null, error: { message: 'boom' } });
     mockAdminFrom(adminChain);
 
@@ -261,7 +261,7 @@ describe('PUT /api/banners/:id', () => {
     const res = await request(app).put('/api/banners/b1').send({ order: 5 });
 
     expect(res.status).toBe(401);
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('400 sur un identifiant vide', async () => {
@@ -271,8 +271,8 @@ describe('PUT /api/banners/:id', () => {
       .send({ order: 5 });
 
     expect(res.status).toBe(400);
-    expect(res.body).toEqual({ error: 'Données de bannière invalides' });
-    expect(vi.mocked(supabaseAdmin.from).mock.calls.map((call) => call[0])).toEqual(['admins']);
+    expect(res.body).toEqual({ error: 'Donn�es de banni�re invalides' });
+    expect(vi.mocked(dbAdmin.from).mock.calls.map((call) => call[0])).toEqual(['admins']);
   });
 
   it('400 sur un champ invalide', async () => {
@@ -282,7 +282,7 @@ describe('PUT /api/banners/:id', () => {
       .send({ order: -1 });
 
     expect(res.status).toBe(400);
-    expect(vi.mocked(supabaseAdmin.from).mock.calls.map((call) => call[0])).toEqual(['admins']);
+    expect(vi.mocked(dbAdmin.from).mock.calls.map((call) => call[0])).toEqual(['admins']);
   });
 
   it('400 sur un champ inconnu (strict)', async () => {
@@ -292,7 +292,7 @@ describe('PUT /api/banners/:id', () => {
       .send({ section: 'popular', inconnu: true });
 
     expect(res.status).toBe(400);
-    expect(vi.mocked(supabaseAdmin.from).mock.calls.map((call) => call[0])).toEqual(['admins']);
+    expect(vi.mocked(dbAdmin.from).mock.calls.map((call) => call[0])).toEqual(['admins']);
   });
 
   it('404 quand la bannière n’existe pas', async () => {
@@ -305,7 +305,7 @@ describe('PUT /api/banners/:id', () => {
       .send({ order: 5 });
 
     expect(res.status).toBe(404);
-    expect(res.body).toEqual({ error: 'Bannière introuvable' });
+    expect(res.body).toEqual({ error: 'Banni�re introuvable' });
   });
 
   it('200 : met à jour la bannière', async () => {
@@ -336,7 +336,7 @@ describe('PUT /api/banners/:id', () => {
     expect(adminChain.update).toHaveBeenCalledWith({ alt: '' });
   });
 
-  it('500 quand Supabase renvoie une erreur', async () => {
+  it('500 quand la base renvoie une erreur', async () => {
     adminChain = fakeChain({ data: null, error: { message: 'boom' } });
     mockAdminFrom(adminChain);
 
@@ -355,7 +355,7 @@ describe('DELETE /api/banners/:id', () => {
     const res = await request(app).delete('/api/banners/b1');
 
     expect(res.status).toBe(401);
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('400 sur un identifiant vide', async () => {
@@ -363,7 +363,7 @@ describe('DELETE /api/banners/:id', () => {
 
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ error: 'Identifiant invalide' });
-    expect(vi.mocked(supabaseAdmin.from).mock.calls.map((call) => call[0])).toEqual(['admins']);
+    expect(vi.mocked(dbAdmin.from).mock.calls.map((call) => call[0])).toEqual(['admins']);
   });
 
   it('404 quand la bannière n’existe pas', async () => {
@@ -373,7 +373,7 @@ describe('DELETE /api/banners/:id', () => {
     const res = await request(app).delete('/api/banners/inconnue').set('Authorization', bearer());
 
     expect(res.status).toBe(404);
-    expect(res.body).toEqual({ error: 'Bannière introuvable' });
+    expect(res.body).toEqual({ error: 'Banni�re introuvable' });
   });
 
   it('204 : supprime la bannière', async () => {
@@ -388,7 +388,7 @@ describe('DELETE /api/banners/:id', () => {
     expect(adminChain.eq).toHaveBeenCalledWith('id', 'b1');
   });
 
-  it('500 quand Supabase renvoie une erreur', async () => {
+  it('500 quand la base renvoie une erreur', async () => {
     adminChain = fakeChain({ data: null, error: { message: 'boom' } });
     mockAdminFrom(adminChain);
 

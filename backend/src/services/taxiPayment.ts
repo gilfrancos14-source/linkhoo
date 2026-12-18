@@ -12,7 +12,7 @@
  *      qu'une fois la course effectivement payée.
  */
 
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { pool } from '../db/pool';
 import { createCheckout } from '../payments/service/checkout';
 import { getPawapayConfig, isMarketSupported } from '../payments/pawapay/config';
@@ -93,7 +93,7 @@ export async function getTaxiMissionPaymentSession(
     ?.payment_reference;
   if (!reference) return null;
 
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('payments')
     .select('reference, checkout_url, amount, currency, amount_xof, fx_rate, expires_at, status')
     .eq('reference', reference)
@@ -132,7 +132,7 @@ export async function isTaxiMissionPaid(missionId: string): Promise<boolean> {
   if (!mission || !mission.is_paid) return false;
   if (!mission.payment_reference) return false;
 
-  const { data: payment, error: readError } = await supabaseAdmin
+  const { data: payment, error: readError } = await dbAdmin
     .from('payments')
     .select('status')
     .eq('reference', mission.payment_reference)

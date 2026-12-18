@@ -4,23 +4,23 @@ import jwt from 'jsonwebtoken';
 import { verifyToken } from '@clerk/backend';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { requireAdminOrGerant, requireClerkAuth, requireClerkOrAdminAuth } from './clerkAuth';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import {
   adminToken,
   buildTestApp,
   clerkBearer,
   defaultVerifyToken,
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
 } from '../testHelpers/supertestApp';
 
 vi.hoisted(() => {
   process.env.ADMIN_JWT_SECRET = 'secret-de-test';
 });
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('@clerk/backend', () => ({
@@ -47,7 +47,7 @@ const gerantOnlyApp = buildTestApp('/api/gerant-only', router, {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(verifyToken).mockImplementation(defaultVerifyToken);
-  useSupabaseTables(supabaseAdmin.from, { gerants: fakeChain({ data: null, error: null }) });
+  useDbTables(dbAdmin.from, { gerants: fakeChain({ data: null, error: null }) });
 });
 
 describe('requireClerkAuth', () => {
@@ -177,17 +177,17 @@ describe('requireAdminOrGerant', () => {
     expect(res.body.error).toBe('Non autorisé');
   });
 
-  it('200 pour l’admin JWT sans requête Supabase', async () => {
+  it('200 pour l’admin JWT sans requ�te DB', async () => {
     const res = await request(roleApp)
       .get('/api/role/whoami')
       .set('Authorization', `Bearer ${adminToken()}`);
     expect(res.status).toBe(200);
     expect(res.body.admin.adminId).toBe('admin-1');
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('200 pour un compte gérant existant', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       gerants: fakeChain({ data: { id: 'g1' }, error: null }),
     });
     const res = await request(roleApp)
@@ -195,12 +195,12 @@ describe('requireAdminOrGerant', () => {
       .set('Authorization', clerkBearer('user_1'));
     expect(res.status).toBe(200);
     expect(res.body.auth.userId).toBe('user_1');
-    expect(supabaseAdmin.from).toHaveBeenCalledWith('gerants');
+    expect(dbAdmin.from).toHaveBeenCalledWith('gerants');
   });
 
   it('interroge gerants sur clerk_user_id', async () => {
     const gerants = fakeChain({ data: { id: 'g1' }, error: null });
-    useSupabaseTables(supabaseAdmin.from, { gerants });
+    useDbTables(dbAdmin.from, { gerants });
     await request(roleApp)
       .get('/api/role/whoami')
       .set('Authorization', clerkBearer('user_1'));
@@ -216,8 +216,8 @@ describe('requireAdminOrGerant', () => {
     expect(res.body.error).toBe('Accès réservé aux comptes gérant');
   });
 
-  it('500 quand la requête Supabase échoue (erreur remontée à errorHandler)', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+  it('500 quand la requ�te DB �choue (erreur remontée à errorHandler)', async () => {
+    useDbTables(dbAdmin.from, {
       gerants: fakeChain({ data: null, error: { message: 'relation manquante' } }),
     });
     const res = await request(roleApp)

@@ -1,12 +1,12 @@
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import tourismRouter from './tourism';
-import { supabaseAdmin, supabasePublic } from '../config/supabase';
+import { dbAdmin, dbPublic } from '../config/db';
 import {
   adminToken,
   buildTestApp,
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
   type FakeChain,
 } from '../testHelpers/supertestApp';
 import { UPCOMING_WINDOW_DAYS } from '../utils/tourism';
@@ -15,9 +15,9 @@ vi.hoisted(() => {
   process.env.ADMIN_JWT_SECRET = 'secret-de-test';
 });
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 const validDestination = {
@@ -50,7 +50,7 @@ function superadminChain(): FakeChain {
 // requirePermission lit la table admins à chaque requête authentifiée :
 // on la route vers un superadmin, le reste vers la chaîne du test.
 function mockAdminFrom(chain: FakeChain): void {
-  vi.mocked(supabaseAdmin.from).mockImplementation(
+  vi.mocked(dbAdmin.from).mockImplementation(
     ((table: string) => (table === 'admins' ? superadminChain() : chain)) as never,
   );
 }
@@ -60,7 +60,7 @@ beforeEach(() => {
   eventsChain = fakeChain({ data: [], error: null });
   destinationsChain = fakeChain({ data: [], error: null });
   adminChain = fakeChain({ data: null, error: null });
-  useSupabaseTables(supabasePublic.from, {
+  useDbTables(dbPublic.from, {
     events: eventsChain,
     tourism_destinations: destinationsChain,
   });
@@ -105,7 +105,7 @@ describe('GET /api/tourism', () => {
       ],
       error: null,
     });
-    useSupabaseTables(supabasePublic.from, {
+    useDbTables(dbPublic.from, {
       events: eventsChain,
       tourism_destinations: destinationsChain,
     });
@@ -119,7 +119,7 @@ describe('GET /api/tourism', () => {
 
   it('500 quand la lecture des événements du marché échoue', async () => {
     eventsChain = fakeChain({ data: null, error: { message: 'boom' } });
-    useSupabaseTables(supabasePublic.from, {
+    useDbTables(dbPublic.from, {
       events: eventsChain,
       tourism_destinations: destinationsChain,
     });
@@ -137,7 +137,7 @@ describe('GET /api/tourism', () => {
       ],
       error: null,
     });
-    useSupabaseTables(supabasePublic.from, {
+    useDbTables(dbPublic.from, {
       events: eventsChain,
       tourism_destinations: destinationsChain,
     });
@@ -165,7 +165,7 @@ describe('POST /api/tourism', () => {
   });
 
   it('403 si l’admin connecté n’a pas la permission destinations', async () => {
-    vi.mocked(supabaseAdmin.from).mockImplementation(
+    vi.mocked(dbAdmin.from).mockImplementation(
       ((table: string) =>
         table === 'admins'
           ? fakeChain({

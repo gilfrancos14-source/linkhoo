@@ -170,7 +170,7 @@ export async function getAvailableVehicles(params: {
     destinationLocation: params.destinationLocation,
   });
   appendJourneyParams(qs, params);
-  return request<AvailableVehiclesResponse>(`/taxi-bookings/available-vehicles?${qs.toString()}`);
+  return request<AvailableVehiclesResponse>(`/client/taxi/vehicles?${qs.toString()}`);
 }
 
 /** Crée une mission de taxi (et initie le paiement PawaPay purpose `taxi`). */
@@ -210,13 +210,13 @@ export async function getTaxiVehicleDetail(params: {
 }> {
   const qs = new URLSearchParams({ clientId: params.clientId });
   appendJourneyParams(qs, params);
-  return request(`/taxi-bookings/vehicle/${encodeURIComponent(params.vehicleId)}?${qs.toString()}`);
+  return request(`/client/taxi/vehicles/${encodeURIComponent(params.vehicleId)}?${qs.toString()}`);
 }
 
 export async function createTaxiMission(
   input: CreateTaxiMissionInput,
 ): Promise<CreateTaxiMissionResponse> {
-  return request<CreateTaxiMissionResponse>('/taxi-bookings/create-mission', {
+  return request<CreateTaxiMissionResponse>('/client/taxi/missions', {
     method: 'POST',
     body: JSON.stringify(input),
   });
@@ -225,7 +225,7 @@ export async function createTaxiMission(
 /** Suivi d'une course : statut, prix définitif et session de paiement. */
 export async function getTaxiMissionSummary(missionId: string): Promise<TaxiMissionSummary> {
   return request<TaxiMissionSummary>(
-    `/taxi-bookings/missions/${encodeURIComponent(missionId)}/summary`,
+    `/client/taxi/missions/${encodeURIComponent(missionId)}/summary`,
   );
 }
 
@@ -259,7 +259,7 @@ export async function getClientMissions(
   const qs = new URLSearchParams({ clientId });
   if (reservationId) qs.set('reservationId', reservationId);
   const res = await request<{ missions?: ClientMissionRow[] }>(
-    `/taxi-bookings/client-missions?${qs.toString()}`,
+    `/client/taxi/missions?${qs.toString()}`,
   );
   return res.missions ?? [];
 }
@@ -272,7 +272,7 @@ export async function createTaxiMissionPaymentSession(
   missionId: string,
 ): Promise<{ state: 'checkout'; session: TaxiPaymentSession } | { state: 'paid' }> {
   return request<{ state: 'checkout'; session: TaxiPaymentSession } | { state: 'paid' }>(
-    `/taxi-bookings/missions/${encodeURIComponent(missionId)}/payment-session`,
+    `/client/taxi/missions/${encodeURIComponent(missionId)}/payment-session`,
     { method: 'POST' },
   );
 }

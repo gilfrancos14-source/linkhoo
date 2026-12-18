@@ -1,7 +1,7 @@
 # Analyse Ilehya — dysfonctionnements et dégradations à 5-10 ans
 
 > Rapport d'analyse technique (lecture seule du code, octobre 2026).
-> Stack : Express 4 + Supabase (PostgREST) + Clerk + FedaPay / React 19 + Vite 8 + PWA (service worker maison).
+> Stack : Express 4 + PostgreSQL/la plateforme pr�c�dente (PostgREST) + Clerk + FedaPay / React 19 + Vite 8 + PWA (service worker maison).
 > Volume : ~46 000 LOC (15 000 backend / 31 000 frontend).
 
 **Verdict global** : code globalement très défensif — validations Zod partout, RPC SQL atomiques pour les réservations et les paiements, comments de sécurité explicites. Les risques à 5-10 ans ne sont pas dans la logique métier, mais dans **le volume de données, les caches, et la dette de structure**.
@@ -26,7 +26,7 @@ Chaque point : **quoi** → **symptôme dans X ans** → sévérité (🔴 criti
 | # | Problème | Fichier | Symptôme |
 |---|---|---|---|
 | 2.1 🔴 | `GET /reservations/check` : **aucune limite** → troncature PostgREST à 1000 lignes → faux « aucun conflit » | `backend/src/routes/reservations.ts:344-376` | Au-delà de 1000 réservations sur une chambre, l'UI annonce des dates libres qui ne le sont pas (la création via RPC reste protégée, mais l'UI ment) |
-| 2.2 🔴 | `date_debut` / `date_fin` stockées en **TEXT** sans CHECK de format | `backend/supabase/schema.sql:68-69` | Comparaison lexicographique dans le SQL (`schema.sql:379-380`) : une date hors format ISO casse **silencieusement** le test de conflit |
+| 2.2 🔴 | `date_debut` / `date_fin` stockées en **TEXT** sans CHECK de format | `backend/migrations/schema.sql:68-69` | Comparaison lexicographique dans le SQL (`schema.sql:379-380`) : une date hors format ISO casse **silencieusement** le test de conflit |
 | 2.3 🟠 | Pas d'index composite `(room_id, date_debut, date_fin)` | `schema.sql:155` | Balayage par chambre de plus en plus lent |
 | 2.4 🟠 | Réservations gérant : fetch de **tous** les ids de chambres puis `.in('room_id', ids)` | `reservations.ts:40-60` | Requête géante + 2 allers-retours dès un gérant multi-biens |
 | 2.5 🟠 | `POST /reservations` public, sans rate-limiter dédié (global 200/15 min seulement) | `reservations.ts:131`, `index.ts:142` | Spam de réservations → tables `reservations` + `notifications` qui gonflent |
@@ -64,7 +64,7 @@ Chaque point : **quoi** → **symptôme dans X ans** → sévérité (🔴 criti
 
 | # | Problème | Fichier | Symptôme |
 |---|---|---|---|
-| 6.1 🟠 | Aucun quota de stockage par gérant / global | `backend/src/routes/upload.ts` | Bucket Supabase qui explose en coût (10 Mo/appel, illimité) |
+| 6.1 🟠 | Aucun quota de stockage par gérant / global | `backend/src/routes/upload.ts` | Bucket PostgreSQL/la plateforme pr�c�dente qui explose en coût (10 Mo/appel, illimité) |
 | 6.2 🟡 | GIF animé écrasé en WebP fixe ; PDF stocké brut sans contrôle structurel | `upload.ts:26-31,87` | Perte de contenu, PDF volumineux acceptés |
 | 6.3 🟠 | `file_url` signé (1 h) **persisté** en base à l'upload, sert de repli si la signature échoue | `gerants.ts:183`, repli `gerants.ts:233` | URL morte en cas d'échec de re-signature ⇒ documents de vérification invisibles |
 
@@ -72,7 +72,7 @@ Chaque point : **quoi** → **symptôme dans X ans** → sévérité (🔴 criti
 
 | # | Problème | Fichier | Symptôme |
 |---|---|---|---|
-| 7.1 🟠 | Polling **30 s par client connecté** sur `/notifications/client` | `frontend/src/components/ClientNotificationBanner.tsx:11,34` | 1 000 connectés = ~33 req/s juste pour ça ; Supabase Realtime disponible mais non utilisé |
+| 7.1 🟠 | Polling **30 s par client connecté** sur `/notifications/client` | `frontend/src/components/ClientNotificationBanner.tsx:11,34` | 1 000 connectés = ~33 req/s juste pour ça ; PostgreSQL/la plateforme pr�c�dente Realtime disponible mais non utilisé |
 | 7.2 🟠 | Aucune purge/rotation : `notifications`, `client_notifications`, `newsletter_subscribers`, événements passés | `schema.sql:80-105` | Tables qui croissent sans fin, lectures de plus en plus lentes |
 | 7.3 🟡 | GET gérant dédoublonne **deux sources** en mémoire (`gerant_id` + `room_id`) | `backend/src/routes/notifications.ts:60-75` | Coût croissant avec le volume |
 
@@ -101,7 +101,7 @@ Chaque point : **quoi** → **symptôme dans X ans** → sévérité (🔴 criti
 
 | # | Problème | Fichier | Symptôme |
 |---|---|---|---|
-| 10.1 🔴 | **Aucun outil de migration** : `schema.sql` + `migrations.sql` + 4 fichiers `.sql` `IF NOT EXISTS` à exécuter à la main | `backend/supabase/*.sql` | Dans 5 ans : impossible de savoir quel état a quelle base ; `DROP FUNCTION` manuel (`schema.sql:351`) |
+| 10.1 🔴 | **Aucun outil de migration** : `schema.sql` + `migrations.sql` + 4 fichiers `.sql` `IF NOT EXISTS` à exécuter à la main | `backend/migrations/*.sql` | Dans 5 ans : impossible de savoir quel état a quelle base ; `DROP FUNCTION` manuel (`schema.sql:351`) |
 | 10.2 🟠 | Seed upsert par ids fixes | `backend/src/seed.ts:393-398` | Un `npm run seed` écrase les éditions admin |
 | 10.3 🟡 | `price TEXT` + `price_num INTEGER` + `price_unit TEXT` en triple, cohérence non contrôlée | `schema.sql:12-14` | Divergence affiché / calcclé |
 | 10.4 🟠 | `unitFromPriceUnit` mappe tout ce qui n'est pas `/ mois` → `nuit` | `backend/src/utils/duration.ts` | Un futur `price_unit = '/ semaine'` serait facturé **par nuit** |
@@ -125,13 +125,13 @@ Chaque point : **quoi** → **symptôme dans X ans** → sévérité (🔴 criti
 1. **Idempotence de la file offline** : clé client sur la payload + dédup côté serveur ; purge des items en échec permanent (`offlineQueue.ts`, `reservations.ts`).
 2. **Contrainte de format** sur `date_debut` / `date_fin` (`CHECK ... ~ '^\d{4}-\d{2}-\d{2}$'`) + migration SQL.
 3. **Expiration premium unifiée** : une fonction `isPremiumActive(row)` réutilisée partout (badges, API, admin) + correction de `GET /reservations/check` (limite ou agrégation SQL).
-4. **Rate-limit partagé** (store Supabase/Redis) + vérification obligatoire de `TRUST_PROXY` en prod.
+4. **Rate-limit partagé** (store PostgreSQL/la plateforme pr�c�dente/Redis) + vérification obligatoire de `TRUST_PROXY` en prod.
 
 ### P1 — performance (bloquant dès la croissance)
 5. **Pagination + filtres côté serveur** (ville, quartier, catégorie, prix, dates) sur `/api/rooms` ; supprimer `fetchRoomsByMarket` de `RoomDetailPage` / `CategoryPage`.
 6. **Index composites dates** + introduction d'un outil de migration (migration versionnée unique, remplacer les `.sql` manuels).
 7. **`/admin/stats` et `/admin/reservations`** : agrégats SQL + pagination, plus de chargement de table entière en mémoire.
-8. **Supabase Realtime** à la place du polling 30 s ; rotation/purge des notifications et vieilles tables.
+8. **PostgreSQL/la plateforme pr�c�dente Realtime** à la place du polling 30 s ; rotation/purge des notifications et vieilles tables.
 
 ### P2 — dette de maintenance
 9. **Tondre les caches SW** : `SW_VERSION` auto (hash de build) + `trimCache` sur `PRECACHE` / `PAGES`.

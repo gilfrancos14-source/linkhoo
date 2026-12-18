@@ -12,7 +12,7 @@ import { resolveObjectPath, verifyObjectUrl } from '../db/storage';
  *    passage par Node) ; cette route reste le fallback de développement.
  *  - `/api/media/verification-docs/<chemin>?exp=…&sig=…` : documents privés,
  *    accessibles uniquement par URL signée HMAC avec expiration, l'équivalent
- *    des URLs signées de Supabase Storage.
+ *    des URLs signées de la base Storage.
  */
 
 const router = Router();

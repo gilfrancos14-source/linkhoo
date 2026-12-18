@@ -2,18 +2,18 @@ import request from 'supertest';
 import { verifyToken } from '@clerk/backend';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import paymentsRouter from './payments';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import {
   buildTestApp,
   clerkBearer,
   defaultVerifyToken,
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
 } from '../testHelpers/supertestApp';
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('@clerk/backend', () => ({
@@ -42,7 +42,7 @@ const PAYMENT = {
 };
 
 function stubPayment(payment: Record<string, unknown> | null): void {
-  useSupabaseTables((supabaseAdmin as unknown as { from: unknown }).from, {
+  useDbTables((dbAdmin as unknown as { from: unknown }).from, {
     payments: fakeChain({ data: payment, error: null }),
   });
 }

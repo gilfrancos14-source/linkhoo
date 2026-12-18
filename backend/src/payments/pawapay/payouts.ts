@@ -7,7 +7,7 @@
  * et doit continuer à être pollé.
  */
 
-import { supabaseAdmin } from '../../config/supabase';
+import { dbAdmin } from '../../config/db';
 import { getPawapayConfig } from './config';
 import { PawapayClient } from './client';
 import { logger } from '../../lib/logger';
@@ -47,7 +47,7 @@ export async function createPayout(input: CreatePayoutInput): Promise<CreatePayo
   const payoutId = createPayoutId();
 
   if (input.paymentPayoutId) {
-    const { data: existing } = await supabaseAdmin
+    const { data: existing } = await dbAdmin
       .from('payment_payouts')
       .select('provider_transfer_id')
       .eq('id', input.paymentPayoutId)
@@ -64,7 +64,7 @@ export async function createPayout(input: CreatePayoutInput): Promise<CreatePayo
     }
 
     // Persisté AVANT l'appel : un callback peut arriver avant la réponse.
-    const { error: reserveError } = await supabaseAdmin
+    const { error: reserveError } = await dbAdmin
       .from('payment_payouts')
       .update({ provider_transfer_id: payoutId, status: 'processing' })
       .eq('id', input.paymentPayoutId);
@@ -143,7 +143,7 @@ export async function updatePayoutInDatabase(
     status === 'COMPLETED' ? 'paid' : status === 'FAILED' ? 'failed' : 'processing';
   const isCompleted = status === 'COMPLETED';
 
-  let query = supabaseAdmin
+  let query = dbAdmin
     .from('payment_payouts')
     .update({
       status: mappedStatus,

@@ -27,13 +27,13 @@ describe('maquetteApi — propagation de la langue', () => {
     await i18n.changeLanguage('en');
     await maquetteApi.categories('CI');
 
-    expect(fetchMock.mock.calls[0][0]).toContain('/api/categories?market=CI&lang=en');
+    expect(fetchMock.mock.calls[0][0]).toContain('/api/public/categories?market=CI&lang=en');
   });
 
   it('n’envoie pas lang en français', async () => {
     await i18n.changeLanguage('fr');
     await maquetteApi.categories('BJ');
 
-    expect(fetchMock.mock.calls[0][0]).toBe('/api/categories?market=BJ');
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/public/categories?market=BJ');
   });
 });

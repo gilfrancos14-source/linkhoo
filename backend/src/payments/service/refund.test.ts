@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { supabaseAdmin } from '../../config/supabase';
-import { fakeChain, useSupabaseTables } from '../../testHelpers/supertestApp';
+import { dbAdmin } from '../../config/db';
+import { fakeChain, useDbTables } from '../../testHelpers/supertestApp';
 import type { PawapayWebhookEvent } from '../pawapay/webhooks';
 import { applyPawapayRefundEvent, requestReservationRefund } from './refund';
 
-vi.mock('../../config/supabase', async () => {
+vi.mock('../../config/db', async () => {
   const helper = await import('../../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 const PAWAPAY_ENV: Record<string, string> = {
@@ -76,7 +76,7 @@ afterEach(() => {
 
 describe('requestReservationRefund', () => {
   it('404 quand la réservation est inconnue', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: fakeChain({ data: null, error: null }),
     });
 
@@ -90,7 +90,7 @@ describe('requestReservationRefund', () => {
   });
 
   it('ne fait rien quand la réservation est déjà remboursée', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: fakeChain({
         data: { ...RESERVATION, payment_status: 'refunded' },
         error: null,
@@ -109,11 +109,11 @@ describe('requestReservationRefund', () => {
       refundId: null,
       reason: 'already_refunded',
     });
-    expect(supabaseAdmin.rpc).not.toHaveBeenCalled();
+    expect(dbAdmin.rpc).not.toHaveBeenCalled();
   });
 
   it('ne fait rien quand aucun paiement réussi n’existe', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: fakeChain({
         data: { ...RESERVATION, payment_id: null, payment_status: 'unpaid' },
         error: null,
@@ -136,7 +136,7 @@ describe('requestReservationRefund', () => {
   });
 
   it('ne redemande rien quand le solde est déjà remboursé', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: fakeChain({ data: RESERVATION, error: null }),
       payments: fakeChain({ data: PAYMENT, error: null }),
       payment_refunds: fakeChain({
@@ -152,17 +152,17 @@ describe('requestReservationRefund', () => {
     });
 
     expect(outcome.reason).toBe('already_refunded');
-    expect(supabaseAdmin.rpc).not.toHaveBeenCalled();
+    expect(dbAdmin.rpc).not.toHaveBeenCalled();
   });
 
   it('rembourse le solde total et transmet le dépôt pawaPay', async () => {
     const refundUpdate = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: fakeChain({ data: RESERVATION, error: null }),
       payments: fakeChain({ data: PAYMENT, error: null }),
       payment_refunds: [fakeChain({ data: [], error: null }), refundUpdate],
     });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: [{ refund_id: 'refund-db-1', already_refunded: 0, remaining: 0 }],
       error: null,
     } as never);
@@ -180,7 +180,7 @@ describe('requestReservationRefund', () => {
       requestedBy: 'client:user_1',
     });
 
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith(
+    expect(dbAdmin.rpc).toHaveBeenCalledWith(
       'payment_request_refund',
       // Annulation : retenue 3 % (4 500) partagée 2 250 / 2 250,
       // le client reçoit 145 500 (97 %).
@@ -232,7 +232,7 @@ describe('requestReservationRefund', () => {
       },
       error: null,
     });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: fakeChain({ data: RESERVATION, error: null }),
       payments: fakeChain({ data: PAYMENT, error: null }),
       payment_refunds: [
@@ -242,7 +242,7 @@ describe('requestReservationRefund', () => {
       gerants: gerantChain,
       payment_payouts: payoutChain,
     });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: [{ refund_id: 'refund-db-1', already_refunded: 0, remaining: 0 }],
       error: null,
     } as never);
@@ -277,12 +277,12 @@ describe('requestReservationRefund', () => {
 
   it('rembourse la totalité hors annulation client (pas de frais)', async () => {
     const refundUpdate = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: fakeChain({ data: RESERVATION, error: null }),
       payments: fakeChain({ data: PAYMENT, error: null }),
       payment_refunds: [fakeChain({ data: [], error: null }), refundUpdate],
     });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: [{ refund_id: 'refund-db-1', already_refunded: 0, remaining: 0 }],
       error: null,
     } as never);
@@ -300,7 +300,7 @@ describe('requestReservationRefund', () => {
       requestedBy: 'admin:admin-1',
     });
 
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith(
+    expect(dbAdmin.rpc).toHaveBeenCalledWith(
       'payment_request_refund',
       expect.objectContaining({ p_amount: 150_000, p_platform_fee: 0, p_gerant_fee: 0 }),
     );
@@ -310,12 +310,12 @@ describe('requestReservationRefund', () => {
 
   it('ne prélève pas de frais quand c’est le gérant qui annule', async () => {
     const refundUpdate = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: fakeChain({ data: RESERVATION, error: null }),
       payments: fakeChain({ data: PAYMENT, error: null }),
       payment_refunds: [fakeChain({ data: [], error: null }), refundUpdate],
     });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: [{ refund_id: 'refund-db-1', already_refunded: 0, remaining: 0 }],
       error: null,
     } as never);
@@ -333,7 +333,7 @@ describe('requestReservationRefund', () => {
       requestedBy: 'gerant:user_1',
     });
 
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith(
+    expect(dbAdmin.rpc).toHaveBeenCalledWith(
       'payment_request_refund',
       expect.objectContaining({ p_amount: 150_000, p_platform_fee: 0, p_gerant_fee: 0 }),
     );
@@ -343,7 +343,7 @@ describe('requestReservationRefund', () => {
 
   it('passe en traitement manuel sans identifiant de dépôt pawaPay', async () => {
     const refundUpdate = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: fakeChain({ data: RESERVATION, error: null }),
       payments: fakeChain({
         data: { ...PAYMENT, provider_payment_id: null },
@@ -351,7 +351,7 @@ describe('requestReservationRefund', () => {
       }),
       payment_refunds: [fakeChain({ data: [], error: null }), refundUpdate],
     });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: [{ refund_id: 'refund-db-1' }],
       error: null,
     } as never);
@@ -376,12 +376,12 @@ describe('requestReservationRefund', () => {
 
   it('compense quand pawaPay refuse définitivement (4xx)', async () => {
     const refundUpdate = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: fakeChain({ data: RESERVATION, error: null }),
       payments: fakeChain({ data: PAYMENT, error: null }),
       payment_refunds: [fakeChain({ data: [], error: null }), refundUpdate],
     });
-    vi.mocked(supabaseAdmin.rpc)
+    vi.mocked(dbAdmin.rpc)
       .mockResolvedValueOnce({ data: [{ refund_id: 'refund-db-1' }], error: null } as never)
       .mockResolvedValueOnce({ data: null, error: null } as never);
     stubFetch({ error: 'solde insuffisant' }, { ok: false, status: 400 });
@@ -392,7 +392,7 @@ describe('requestReservationRefund', () => {
       requestedBy: 'gerant:user_1',
     });
 
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('payment_cancel_refund', {
+    expect(dbAdmin.rpc).toHaveBeenCalledWith('payment_cancel_refund', {
       p_refund_id: 'refund-db-1',
     });
     expect(outcome).toMatchObject({
@@ -404,12 +404,12 @@ describe('requestReservationRefund', () => {
 
   it('laisse en traitement une issue incertaine (5xx) sans compenser', async () => {
     const refundUpdate = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: fakeChain({ data: RESERVATION, error: null }),
       payments: fakeChain({ data: PAYMENT, error: null }),
       payment_refunds: [fakeChain({ data: [], error: null }), refundUpdate],
     });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: [{ refund_id: 'refund-db-1' }],
       error: null,
     } as never);
@@ -421,7 +421,7 @@ describe('requestReservationRefund', () => {
       requestedBy: 'client:user_1',
     });
 
-    expect(supabaseAdmin.rpc).not.toHaveBeenCalledWith('payment_cancel_refund', expect.anything());
+    expect(dbAdmin.rpc).not.toHaveBeenCalledWith('payment_cancel_refund', expect.anything());
     expect(refundUpdate.update).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'processing', provider_status: 'unconfirmed' }),
     );
@@ -429,12 +429,12 @@ describe('requestReservationRefund', () => {
   });
 
   it('convertit un refus de plafond en « déjà remboursé »', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: fakeChain({ data: RESERVATION, error: null }),
       payments: fakeChain({ data: PAYMENT, error: null }),
       payment_refunds: fakeChain({ data: [], error: null }),
     });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: null,
       error: { message: 'REFUND_EXCEEDS_PAYMENT' },
     } as never);
@@ -450,7 +450,7 @@ describe('requestReservationRefund', () => {
 
   it("stocke le libellé par défaut du motif quand aucun détail libre n'est fourni", async () => {
     const refundUpdate = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: fakeChain({ data: RESERVATION, error: null }),
       payments: fakeChain({
         data: { ...PAYMENT, provider_payment_id: null },
@@ -458,7 +458,7 @@ describe('requestReservationRefund', () => {
       }),
       payment_refunds: [fakeChain({ data: [], error: null }), refundUpdate],
     });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: [{ refund_id: 'refund-pawa-1' }],
       error: null,
     } as never);
@@ -471,7 +471,7 @@ describe('requestReservationRefund', () => {
 
     // pawaPay ne peut pas recevoir le motif (API sans champ `reason`) : il
     // doit être enregistré en base avec le libellé de repli, jamais vide.
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith(
+    expect(dbAdmin.rpc).toHaveBeenCalledWith(
       'payment_request_refund',
       expect.objectContaining({
         p_payment_id: 'pay-1',
@@ -483,7 +483,7 @@ describe('requestReservationRefund', () => {
 
   it("transmet le détail libre fourni, trimé et tronqué à 500 caractères", async () => {
     const refundUpdate = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: fakeChain({ data: RESERVATION, error: null }),
       payments: fakeChain({
         data: { ...PAYMENT, provider_payment_id: null },
@@ -491,7 +491,7 @@ describe('requestReservationRefund', () => {
       }),
       payment_refunds: [fakeChain({ data: [], error: null }), refundUpdate],
     });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: [{ refund_id: 'refund-pawa-1' }],
       error: null,
     } as never);
@@ -503,7 +503,7 @@ describe('requestReservationRefund', () => {
       reasonDetails: '  Litige numéro 42  ',
     });
 
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith(
+    expect(dbAdmin.rpc).toHaveBeenCalledWith(
       'payment_request_refund',
       expect.objectContaining({ p_reason_details: 'Litige numéro 42' }),
     );
@@ -515,18 +515,18 @@ describe('applyPawapayRefundEvent', () => {
     const result = await applyPawapayRefundEvent(refundEvent({}, 'deposit'));
 
     expect(result).toEqual({ handled: false, reason: 'not_a_refund_event' });
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('ignore un remboursement sans identifiant', async () => {
     const result = await applyPawapayRefundEvent(refundEvent({}));
 
     expect(result).toEqual({ handled: false, reason: 'missing_refund_id' });
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('trace un remboursement inconnu sans échouer', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_refunds: fakeChain({ data: null, error: null }),
     });
 
@@ -539,7 +539,7 @@ describe('applyPawapayRefundEvent', () => {
 
   it('marque le remboursement réussi', async () => {
     const update = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_refunds: [
         fakeChain({
           data: { id: 'refund-db-1', status: 'processing', payment_id: null },
@@ -563,7 +563,7 @@ describe('applyPawapayRefundEvent', () => {
   });
 
   it('ne rétrograde pas un remboursement déjà réussi', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_refunds: fakeChain({
         data: { id: 'refund-db-1', status: 'succeeded', payment_id: null },
         error: null,
@@ -575,12 +575,12 @@ describe('applyPawapayRefundEvent', () => {
     );
 
     expect(result).toEqual({ handled: true });
-    expect(supabaseAdmin.rpc).not.toHaveBeenCalled();
+    expect(dbAdmin.rpc).not.toHaveBeenCalled();
   });
 
   it('compense un remboursement refusé par pawaPay', async () => {
     const update = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_refunds: [
         fakeChain({
           data: { id: 'refund-db-1', status: 'processing', payment_id: null },
@@ -589,14 +589,14 @@ describe('applyPawapayRefundEvent', () => {
         update,
       ],
     });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: null, error: null } as never);
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({ data: null, error: null } as never);
 
     const result = await applyPawapayRefundEvent(
       refundEvent({ refundId: 'refund-pawa-1', status: 'REJECTED' }),
     );
 
     expect(result).toEqual({ handled: true });
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('payment_cancel_refund', {
+    expect(dbAdmin.rpc).toHaveBeenCalledWith('payment_cancel_refund', {
       p_refund_id: 'refund-db-1',
     });
     expect(update.update).toHaveBeenCalledWith(
@@ -606,7 +606,7 @@ describe('applyPawapayRefundEvent', () => {
 
   it('marque un remboursement échoué', async () => {
     const update = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_refunds: [
         fakeChain({
           data: { id: 'refund-db-1', status: 'processing', payment_id: null },
@@ -628,7 +628,7 @@ describe('applyPawapayRefundEvent', () => {
 
   it('laisse un remboursement en traitement tant qu’il est accepté', async () => {
     const update = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_refunds: [
         fakeChain({
           data: { id: 'refund-db-1', status: 'processing', payment_id: null },

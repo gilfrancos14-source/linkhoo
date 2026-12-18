@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { randomUUID } from 'crypto';
 import { z } from 'zod';
-import { supabaseAdmin, supabasePublic } from '../config/supabase';
+import { dbAdmin, dbPublic } from '../config/db';
 import { requireClerkAuth } from '../middleware/clerkAuth';
 import { requireGerantMarket } from '../middleware/requireGerantMarket';
 import { idParamsSchema, marketQuerySchema } from '../validations/common';
@@ -27,6 +27,10 @@ import { resolveManagedPartnerId } from '../utils/partnerAccess';
 import { MARKETS } from '../config/markets';
 
 const router = Router();
+/** Surface publique : lectures uniquement. */
+export const publicRouter = Router();
+/** Surface g�rant (`/api/gerant/rooms`) : acteur d�j� r�solu par la surface. */
+export const gerantRouter = Router();
 
 type RoomListFilters = z.infer<typeof roomListQuerySchema>;
 
@@ -112,7 +116,7 @@ async function loadGerantSignals(): Promise<GerantSignals> {
 
   gerantSignalsInflight = (async () => {
     try {
-      const { data, error } = await supabaseAdmin
+      const { data, error } = await dbAdmin
         .from('gerants')
         .select('clerk_user_id, is_premium, premium_expires_at, is_verified')
         .or('is_premium.eq.true,is_verified.eq.true');
@@ -168,7 +172,7 @@ function rankAvailableRows(rows: any[], signals: GerantSignals): any[] {
     .map(({ room }) => room);
 }
 
-router.get('/popular', async (req: Request, res: Response, next: NextFunction) => {
+const getPopularRooms = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedQuery = marketQuerySchema.safeParse(req.query);
     if (!parsedQuery.success) {
@@ -179,12 +183,12 @@ router.get('/popular', async (req: Request, res: Response, next: NextFunction) =
 
     const [{ data: allRooms, error: roomsError }, { data: reservations, error: resError }] =
       await Promise.all([
-        supabasePublic
+        dbPublic
           .from('rooms')
           .select(ROOM_COLUMNS)
           .eq('market', market)
           .order('created_at', { ascending: false }),
-        supabaseAdmin
+        dbAdmin
           .from('reservations')
           .select('room_id')
           .eq('statut', 'confirmee')
@@ -213,14 +217,17 @@ router.get('/popular', async (req: Request, res: Response, next: NextFunction) =
   } catch (err) {
     next(err);
   }
-});
+};
+
+router.get('/popular', getPopularRooms);
+publicRouter.get('/popular', getPopularRooms);
 
 /**
  * Catalogue groupé par marché, avec un nombre maximal d'annonces par marché.
  * Évite de télécharger tout le catalogue côté client (page « Appartements ») :
  * le rendu reste groupé, chaque lien « Voir tous » mène à la recherche filtrée.
  */
-router.get('/by-market', async (req: Request, res: Response, next: NextFunction) => {
+const getRoomsByMarket = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = z
       .object({
@@ -237,7 +244,7 @@ router.get('/by-market', async (req: Request, res: Response, next: NextFunction)
     const keyword = parsed.data.category ?? 'appartement';
 
     const rows = await fetchAllRows<Record<string, unknown>>((from, to) =>
-      supabasePublic
+      dbPublic
         .from('rooms')
         .select(ROOM_COLUMNS)
         .eq('disponible', true)
@@ -257,9 +264,12 @@ router.get('/by-market', async (req: Request, res: Response, next: NextFunction)
   } catch (err) {
     next(err);
   }
-});
+};
 
-router.get('/', async (req: Request, res: Response, next: NextFunction) => {
+router.get('/by-market', getRoomsByMarket);
+publicRouter.get('/by-market', getRoomsByMarket);
+
+const listRooms = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedQuery = roomListQuerySchema.safeParse(req.query);
     if (!parsedQuery.success) {
@@ -271,7 +281,7 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
     if (filters.page === undefined && filters.limit === undefined) {
       const rowsPromise = fetchAllRows<any>((from, to) => {
         const query = applyRoomFilters(
-          supabasePublic
+          dbPublic
             .from('rooms')
             .select(ROOM_COLUMNS)
             .order('created_at', { ascending: false })
@@ -290,13 +300,13 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
     const offset = (page - 1) * limit;
 
     const countQuery = applyRoomFilters(
-      supabasePublic.from('rooms').select('id', { count: 'exact', head: true }),
+      dbPublic.from('rooms').select('id', { count: 'exact', head: true }),
       filters,
     );
 
     const windowRows = rankWindowRows(offset, limit);
     const rowsQuery = applyRoomFilters(
-      supabasePublic
+      dbPublic
         .from('rooms')
         .select(ROOM_COLUMNS)
         .order('created_at', { ascending: false })
@@ -328,9 +338,12 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
   } catch (err) {
     next(err);
   }
-});
+};
 
-router.get('/available', async (req: Request, res: Response, next: NextFunction) => {
+router.get('/', listRooms);
+publicRouter.get('/', listRooms);
+
+const listAvailableRooms = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedQuery = roomAvailableQuerySchema.safeParse(req.query);
     if (!parsedQuery.success) {
@@ -342,7 +355,7 @@ router.get('/available', async (req: Request, res: Response, next: NextFunction)
     const normalizedVille = ville ? normalizeCity(ville) : null;
 
     const overlapping = await fetchAllRows<{ room_id: string | null }>((from, to) =>
-      supabaseAdmin
+      dbAdmin
         .from('reservations')
         .select('room_id')
         .neq('statut', 'annulee')
@@ -360,7 +373,7 @@ router.get('/available', async (req: Request, res: Response, next: NextFunction)
       // annonces qu'elle va écarter. La ville est exclue volontairement : le
       // rapprochement normalisé (accents/casse) est fait plus bas.
       const query = applyRoomFilters(
-        supabasePublic
+        dbPublic
           .from('rooms')
           .select(ROOM_COLUMNS)
           .eq('disponible', true)
@@ -401,9 +414,12 @@ router.get('/available', async (req: Request, res: Response, next: NextFunction)
   } catch (err) {
     next(err);
   }
-});
+};
 
-router.get('/villes', async (req: Request, res: Response, next: NextFunction) => {
+router.get('/available', listAvailableRooms);
+publicRouter.get('/available', listAvailableRooms);
+
+const listVilles = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedQuery = marketQuerySchema.safeParse(req.query);
     if (!parsedQuery.success) {
@@ -411,7 +427,7 @@ router.get('/villes', async (req: Request, res: Response, next: NextFunction) =>
     }
 
     const rows = await fetchAllRows<{ ville: string | null }>((from, to) => {
-      let query = supabasePublic
+      let query = dbPublic
         .from('rooms')
         .select('ville')
         .order('ville', { ascending: true })
@@ -433,9 +449,12 @@ router.get('/villes', async (req: Request, res: Response, next: NextFunction) =>
   } catch (err) {
     next(err);
   }
-});
+};
 
-router.get('/quartiers', async (req: Request, res: Response, next: NextFunction) => {
+router.get('/villes', listVilles);
+publicRouter.get('/villes', listVilles);
+
+const listQuartiers = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedQuery = marketQuerySchema.safeParse(req.query);
     if (!parsedQuery.success) {
@@ -443,7 +462,7 @@ router.get('/quartiers', async (req: Request, res: Response, next: NextFunction)
     }
 
     const rows = await fetchAllRows<{ quartier: string | null }>((from, to) => {
-      let query = supabasePublic
+      let query = dbPublic
         .from('rooms')
         .select('quartier')
         .order('quartier', { ascending: true })
@@ -465,17 +484,18 @@ router.get('/quartiers', async (req: Request, res: Response, next: NextFunction)
   } catch (err) {
     next(err);
   }
-});
+};
 
-router.get('/mine', requireClerkAuth, async (req: Request, res: Response, next: NextFunction) => {
+router.get('/quartiers', listQuartiers);
+publicRouter.get('/quartiers', listQuartiers);
+
+const listMineRooms = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const authUserId = req.auth?.userId;
-    if (!authUserId) return res.status(401).json({ error: 'Non autorisé' });
+    const authUserId = req.actor?.clerkUserId ?? req.auth?.userId;
+    if (!authUserId) return res.status(401).json({ error: 'Non autoris�' });
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('rooms')
-      // `partner_id` reste hors de ROOM_COLUMNS : cette colonne privée n'est
-      // renvoyée que dans « mes chambres », jamais sur les routes publiques.
       .select(`${ROOM_COLUMNS}, partner_id`)
       .eq('gerant_id', authUserId)
       .order('created_at', { ascending: false });
@@ -484,16 +504,19 @@ router.get('/mine', requireClerkAuth, async (req: Request, res: Response, next: 
   } catch (err) {
     next(err);
   }
-});
+};
 
-router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
+router.get('/mine', requireClerkAuth, listMineRooms);
+gerantRouter.get('/mine', listMineRooms);
+
+const getRoomById = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedParams = idParamsSchema.safeParse(req.params);
     if (!parsedParams.success) {
       return res.status(400).json({ error: 'Identifiant invalide' });
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('rooms')
       .select(ROOM_COLUMNS)
       .eq('id', parsedParams.data.id)
@@ -515,7 +538,7 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
     let gerantRow: GerantRow | null = null;
     let adminOwnerCreatedAt: string | null = null;
     if (data.gerant_id) {
-      const result = await supabaseAdmin
+      const result = await dbAdmin
         .from('gerants')
         .select('nom, prenom, phone, is_verified, is_premium, premium_expires_at, created_at')
         .eq('clerk_user_id', data.gerant_id)
@@ -538,7 +561,7 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
     // admin (ou le délégué), pas un gérant. On affiche ce dernier comme hôte
     // vérifié, sans exposer ses coordonnées.
     if (!gerant && data.is_admin_owned && data.admin_owner_id) {
-      const { data: admin } = await supabaseAdmin
+      const { data: admin } = await dbAdmin
         .from('admins')
         .select('nom, prenom, created_at')
         .eq('id', data.admin_owner_id)
@@ -559,7 +582,7 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
     // informations, elles doivent venir de la base et non d'un texte codé.
     let categoryTitle: string | null = null;
     if (data.category) {
-      const { data: category } = await supabaseAdmin
+      const { data: category } = await dbAdmin
         .from('categories')
         .select('title')
         .eq('id', data.category)
@@ -601,9 +624,12 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
   } catch (err) {
     next(err);
   }
-});
+};
 
-router.post('/', requireClerkAuth, async (req: Request, res: Response, next: NextFunction) => {
+router.get('/:id', getRoomById);
+publicRouter.get('/:id', getRoomById);
+
+const createRoom = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedBody = roomCreateSchema.safeParse(req.body);
     if (!parsedBody.success) {
@@ -642,7 +668,7 @@ router.post('/', requireClerkAuth, async (req: Request, res: Response, next: Nex
       ...payload
     } = parsedBody.data as Record<string, unknown>;
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('rooms')
       .insert({
         ...payload,
@@ -659,9 +685,12 @@ router.post('/', requireClerkAuth, async (req: Request, res: Response, next: Nex
   } catch (err) {
     next(err);
   }
-});
+};
 
-router.put('/:id', requireClerkAuth, async (req: Request, res: Response, next: NextFunction) => {
+router.post('/', requireClerkAuth, createRoom);
+gerantRouter.post('/', createRoom);
+
+const updateRoom = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedParams = idParamsSchema.safeParse(req.params);
     const parsedBody = roomUpdateSchema.safeParse(req.body);
@@ -672,7 +701,7 @@ router.put('/:id', requireClerkAuth, async (req: Request, res: Response, next: N
     const gerantInfo = await requireGerantMarket(req, res, { requireVerified: false });
     if (!gerantInfo) return;
 
-    const { data: existingRoom, error: fetchError } = await supabaseAdmin
+    const { data: existingRoom, error: fetchError } = await dbAdmin
       .from('rooms')
       .select('market, gerant_id, img, images')
       .eq('id', parsedParams.data.id)
@@ -739,7 +768,7 @@ router.put('/:id', requireClerkAuth, async (req: Request, res: Response, next: N
       }
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('rooms')
       .update(patch)
       .eq('id', parsedParams.data.id)
@@ -752,9 +781,12 @@ router.put('/:id', requireClerkAuth, async (req: Request, res: Response, next: N
   } catch (err) {
     next(err);
   }
-});
+};
 
-router.delete('/:id', requireClerkAuth, async (req: Request, res: Response, next: NextFunction) => {
+router.put('/:id', requireClerkAuth, updateRoom);
+gerantRouter.put('/:id', updateRoom);
+
+const deleteRoom = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedParams = idParamsSchema.safeParse(req.params);
     if (!parsedParams.success) {
@@ -764,7 +796,7 @@ router.delete('/:id', requireClerkAuth, async (req: Request, res: Response, next
     const gerantInfo = await requireGerantMarket(req, res, { requireVerified: false });
     if (!gerantInfo) return;
 
-    const { data: existingRoom, error: fetchError } = await supabaseAdmin
+    const { data: existingRoom, error: fetchError } = await dbAdmin
       .from('rooms')
       .select('market, gerant_id')
       .eq('id', parsedParams.data.id)
@@ -775,7 +807,7 @@ router.delete('/:id', requireClerkAuth, async (req: Request, res: Response, next
       return res.status(403).json({ error: 'Cette chambre ne vous appartient pas' });
     }
 
-    const { data: activeReservations, error: reservationError } = await supabaseAdmin
+    const { data: activeReservations, error: reservationError } = await dbAdmin
       .from('reservations')
       .select('id')
       .eq('room_id', parsedParams.data.id)
@@ -786,7 +818,7 @@ router.delete('/:id', requireClerkAuth, async (req: Request, res: Response, next
       return res.status(409).json({ error: 'Impossible de supprimer cette chambre : des réservations actives existent' });
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('rooms')
       .delete()
       .eq('id', parsedParams.data.id)
@@ -798,9 +830,12 @@ router.delete('/:id', requireClerkAuth, async (req: Request, res: Response, next
   } catch (err) {
     next(err);
   }
-});
+};
 
-router.patch('/:id/toggle', requireClerkAuth, async (req: Request, res: Response, next: NextFunction) => {
+router.delete('/:id', requireClerkAuth, deleteRoom);
+gerantRouter.delete('/:id', deleteRoom);
+
+const toggleRoom = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedParams = idParamsSchema.safeParse(req.params);
     if (!parsedParams.success) {
@@ -810,7 +845,7 @@ router.patch('/:id/toggle', requireClerkAuth, async (req: Request, res: Response
     const gerantInfo = await requireGerantMarket(req, res, { requireVerified: false });
     if (!gerantInfo) return;
 
-    const { data: room, error: fetchError } = await supabaseAdmin
+    const { data: room, error: fetchError } = await dbAdmin
       .from('rooms')
       .select('disponible, market, gerant_id')
       .eq('id', parsedParams.data.id)
@@ -821,7 +856,7 @@ router.patch('/:id/toggle', requireClerkAuth, async (req: Request, res: Response
       return res.status(403).json({ error: 'Cette chambre ne vous appartient pas' });
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('rooms')
       .update({ disponible: !room.disponible })
       .eq('id', parsedParams.data.id)
@@ -833,6 +868,9 @@ router.patch('/:id/toggle', requireClerkAuth, async (req: Request, res: Response
   } catch (err) {
     next(err);
   }
-});
+};
+
+router.patch('/:id/toggle', requireClerkAuth, toggleRoom);
+gerantRouter.patch('/:id/toggle', toggleRoom);
 
 export default router;

@@ -18,12 +18,12 @@ import { dbIssues, snapshotFromRows, staticIssues, type MigrationIssue } from '.
  *   --yes        exécution explicite : sans lui, une migration en attente
  *                n'est pas appliquée (rappel du snapshot à prendre d'abord).
  *
- * Connexion via DATABASE_URL (.env) — ou SUPABASE_DB_URL en repli, pour ne pas
- * casser les environnements Supabase existants. En local :
+ * Connexion via DATABASE_URL (.env) — ou DATABASE_URL_LEGACY en repli, pour ne pas
+ * En local :
  * postgresql://ilehya:ilehya_dev_password@localhost:5434/ilehya
  */
 
-const migrationsDir = path.resolve(__dirname, '../../supabase/migrations');
+const migrationsDir = path.resolve(__dirname, '../../migrations');
 
 async function readSnapshot(client: Client) {
   const [tables, columns] = await Promise.all([
@@ -51,12 +51,12 @@ function report(issues: MigrationIssue[], label: string): boolean {
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
-  const connectionString = process.env.DATABASE_URL ?? process.env.SUPABASE_DB_URL;
+  const connectionString = process.env.DATABASE_URL;
 
   if (!connectionString) {
     console.error(
       'DATABASE_URL manquant : renseignez la chaîne de connexion PostgreSQL ' +
-        'dans backend/.env (SUPABASE_DB_URL reste accepté en repli)',
+        'dans backend/.env (DATABASE_URL_LEGACY reste accepté en repli)',
     );
     process.exitCode = 1;
     return;
@@ -70,7 +70,7 @@ async function main(): Promise<void> {
     if (args.includes('--status')) {
       const status = await migrationStatus(client, migrationsDir);
       if (status.length === 0) {
-        console.log('Aucun fichier de migration dans supabase/migrations/');
+        console.log('Aucun fichier de migration dans migrations/');
         return;
       }
       for (const entry of status) {
@@ -114,7 +114,7 @@ async function main(): Promise<void> {
       console.log(`${baseline ? '  enregistrée' : '  appliquée'} — ${filename}`);
     }
     if (result.applied.length === 0 && result.skipped.length === 0) {
-      console.log('Aucun fichier de migration dans supabase/migrations/');
+      console.log('Aucun fichier de migration dans migrations/');
     } else {
       console.log(
         `${result.applied.length} migration(s) traitée(s), ` +

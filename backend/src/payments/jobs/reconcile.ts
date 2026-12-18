@@ -10,7 +10,7 @@
  * les checkouts pawaPay CANCELLED ne sont jamais clôturés.
  */
 
-import { supabaseAdmin } from '../../config/supabase';
+import { dbAdmin } from '../../config/db';
 import { getPawapayConfig, PawapayConfigError } from '../pawapay/config';
 import type { PawapayCurrency } from '../pawapay/types';
 import {
@@ -64,7 +64,7 @@ export async function reconcilePendingPayments(
   }
 
   const cutoff = new Date(now.getTime() - RECONCILE_MIN_AGE_MS).toISOString();
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('payments')
     .select('reference, purpose, amount, currency')
     .in('status', [...OPEN_PAYMENT_STATUSES])

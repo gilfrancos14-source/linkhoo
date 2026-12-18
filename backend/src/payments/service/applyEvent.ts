@@ -7,7 +7,7 @@
  * réussi.
  */
 
-import { supabaseAdmin } from '../../config/supabase';
+import { dbAdmin } from '../../config/db';
 import { premiumDaysFromMetadata } from '../premiumPlans';
 import { processPawapayWebhook } from '../pawapay/webhooks';
 import { logger } from '../../lib/logger';
@@ -29,7 +29,7 @@ export async function setPaymentStatusIfOpen(
   reference: string,
   status: NonTerminalStatus,
 ): Promise<void> {
-  const { error } = await supabaseAdmin
+  const { error } = await dbAdmin
     .from('payments')
     .update({ status, updated_at: new Date().toISOString() })
     .eq('reference', reference)
@@ -48,7 +48,7 @@ export interface ClaimSucceededInput {
 
 export async function claimSucceededPayment(input: ClaimSucceededInput): Promise<void> {
   if (input.purpose === 'premium') {
-    const { data: row, error: readError } = await supabaseAdmin
+    const { data: row, error: readError } = await dbAdmin
       .from('payments')
       .select('metadata')
       .eq('reference', input.reference)
@@ -56,7 +56,7 @@ export async function claimSucceededPayment(input: ClaimSucceededInput): Promise
     if (readError) throw readError;
     const metadata = (row as { metadata?: Record<string, unknown> | null } | null)?.metadata;
 
-    const { error } = await supabaseAdmin.rpc('payment_claim_premium', {
+    const { error } = await dbAdmin.rpc('payment_claim_premium', {
       p_reference: input.reference,
       p_provider_payment_id: input.providerPaymentId,
       p_amount: input.amount,
@@ -68,7 +68,7 @@ export async function claimSucceededPayment(input: ClaimSucceededInput): Promise
   }
 
   if (input.purpose === 'booking') {
-    const { error } = await supabaseAdmin.rpc('payment_claim_booking', {
+    const { error } = await dbAdmin.rpc('payment_claim_booking', {
       p_reference: input.reference,
       p_provider_payment_id: input.providerPaymentId,
       p_amount: input.amount,
@@ -81,7 +81,7 @@ export async function claimSucceededPayment(input: ClaimSucceededInput): Promise
   if (input.purpose === 'taxi') {
     // Course de taxi : le claim générique clôt le paiement, puis on rattache
     // la mission concernée (metadata `mission_id` du checkout).
-    const { error } = await supabaseAdmin.rpc('payment_claim_succeeded', {
+    const { error } = await dbAdmin.rpc('payment_claim_succeeded', {
       p_reference: input.reference,
       p_provider_payment_id: input.providerPaymentId,
       p_amount: input.amount,
@@ -89,7 +89,7 @@ export async function claimSucceededPayment(input: ClaimSucceededInput): Promise
     });
     if (error) throw error;
 
-    const { data: payment, error: readError } = await supabaseAdmin
+    const { data: payment, error: readError } = await dbAdmin
       .from('payments')
       .select('metadata')
       .eq('reference', input.reference)
@@ -108,7 +108,7 @@ export async function claimSucceededPayment(input: ClaimSucceededInput): Promise
     return;
   }
 
-  const { error } = await supabaseAdmin.rpc('payment_claim_succeeded', {
+  const { error } = await dbAdmin.rpc('payment_claim_succeeded', {
     p_reference: input.reference,
     p_provider_payment_id: input.providerPaymentId,
     p_amount: input.amount,

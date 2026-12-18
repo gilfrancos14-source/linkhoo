@@ -11,9 +11,9 @@
 | Auth | Clerk |
 | Paiement | pawaPay |
 
-> Historique : la base était Supabase. La pile est désormais auto-hébergée.
-> Le pilote `DB_DRIVER=supabase` reste disponible comme filet de sécurité
-> pendant la bascule (voir `backend/src/config/supabase.ts`).
+> Historique : la base était PostgreSQL/la plateforme pr�c�dente. La pile est désormais auto-hébergée.
+> Le pilote `DB_DRIVER=postgres` reste disponible comme filet de sécurité
+> pendant la bascule (voir `backend/src/config/db.ts`).
 
 ## Structure
 
@@ -64,9 +64,9 @@ npm run dev
 
 ## Base de données
 
-Le schéma et les migrations SQL sont dans `backend/supabase/migrations/`
+Le schéma et les migrations SQL sont dans `backend/migrations/`
 (fichiers numérotés `NNN_nom.sql`, appliqués dans l'ordre).
-`backend/supabase/bootstrap.sql` est le préambule exécuté avant les migrations :
+`backend/migrations/bootstrap.sql` est le préambule exécuté avant les migrations :
 il crée le schéma `storage`, la table `storage.buckets`, les rôles
 `anon`/`authenticated`/`service_role` et l'extension `uuid-ossp`, afin que les
 migrations s'appliquent **sans être réécrites** sur un PostgreSQL nu.
@@ -158,7 +158,7 @@ démarrage** du serveur (fail-fast).
 
 ## Base de données
 
-Le schéma et les migrations SQL sont dans `backend/supabase/migrations/`
+Le schéma et les migrations SQL sont dans `backend/migrations/`
 (fichiers numérotés `NNN_nom.sql`, appliqués dans l'ordre).
 Le script de seed est dans `backend/src/seed.ts`.
 
@@ -182,5 +182,5 @@ npm run seed
   et les tests, qui incluent le lint statique des migrations
   (`backend/src/db/migrationLint.test.ts`, donc la CI).
 - **Avant d'exécuter sur la production** : `npm run migrate:check`, puis un
-  snapshot (Supabase → Database → Backups), puis `npm run migrate -- --yes`.
+  snapshot (PostgreSQL/la plateforme pr�c�dente → Database → Backups), puis `npm run migrate -- --yes`.
 

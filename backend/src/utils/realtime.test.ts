@@ -1,12 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RealtimeChannel } from '@supabase/supabase-js';
 
-const supabaseMock = vi.hoisted(() => ({
+const dbMock = vi.hoisted(() => ({
   channel: vi.fn(),
 }));
 
-vi.mock('../config/supabase', () => ({
-  supabaseAdmin: supabaseMock,
+vi.mock('../config/db', () => ({
+  dbAdmin: dbMock,
 }));
 
 interface FakeChannel {
@@ -40,14 +39,14 @@ afterEach(() => {
 });
 
 describe('publishNotificationChanged', () => {
-  it("publie un broadcast sur le canal de l'audience demandée", async () => {
+  it("publie un broadcast sur le canal de l'audience demand�e", async () => {
     const fake = makeFakeChannel();
-    supabaseMock.channel.mockReturnValue(fake as unknown as RealtimeChannel);
+    dbMock.channel.mockReturnValue(fake as unknown);
 
     const publish = await importPublish();
     await publish('admin');
 
-    expect(supabaseMock.channel).toHaveBeenCalledWith('ilehya:notifications:admin');
+    expect(dbMock.channel).toHaveBeenCalledWith('ilehya:notifications:admin');
     expect(fake.subscribe).toHaveBeenCalledTimes(1);
     expect(fake.send).toHaveBeenCalledWith({
       type: 'broadcast',
@@ -56,36 +55,36 @@ describe('publishNotificationChanged', () => {
     });
   });
 
-  it("réutilise le canal (un seul abonnement) pour les publications suivantes d'un même public", async () => {
+  it("r�utilise le canal (un seul abonnement) pour les publications suivantes d'un m�me public", async () => {
     const fake = makeFakeChannel();
-    supabaseMock.channel.mockReturnValue(fake as unknown as RealtimeChannel);
+    dbMock.channel.mockReturnValue(fake as unknown);
 
     const publish = await importPublish();
     await publish('gerant');
     await publish('gerant');
 
-    expect(supabaseMock.channel).toHaveBeenCalledTimes(1);
+    expect(dbMock.channel).toHaveBeenCalledTimes(1);
     expect(fake.subscribe).toHaveBeenCalledTimes(1);
     expect(fake.send).toHaveBeenCalledTimes(2);
   });
 
-  it('publie sur chaque audience demandée', async () => {
+  it('publie sur chaque audience demand�e', async () => {
     const fake = makeFakeChannel();
-    supabaseMock.channel.mockReturnValue(fake as unknown as RealtimeChannel);
+    dbMock.channel.mockReturnValue(fake as unknown);
 
     const publish = await importPublish();
     await publish('admin', 'gerant');
 
-    expect(supabaseMock.channel).toHaveBeenCalledWith('ilehya:notifications:admin');
-    expect(supabaseMock.channel).toHaveBeenCalledWith('ilehya:notifications:gerant');
+    expect(dbMock.channel).toHaveBeenCalledWith('ilehya:notifications:admin');
+    expect(dbMock.channel).toHaveBeenCalledWith('ilehya:notifications:gerant');
     expect(fake.send).toHaveBeenCalledTimes(2);
   });
 
-  it("ne lève jamais d'erreur quand l'envoi échoue", async () => {
+  it("ne l�ve jamais d'erreur quand l'envoi �choue", async () => {
     const fake = makeFakeChannel({
-      send: vi.fn(async () => ({ error: new Error('socket fermée') })),
+      send: vi.fn(async () => ({ error: new Error('socket ferm�e') })),
     });
-    supabaseMock.channel.mockReturnValue(fake as unknown as RealtimeChannel);
+    dbMock.channel.mockReturnValue(fake as unknown);
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const publish = await importPublish();
@@ -94,17 +93,15 @@ describe('publishNotificationChanged', () => {
     spy.mockRestore();
   });
 
-  it("ignore silencieusement un client Supabase sans Realtime (doubles de test sans `channel`)", async () => {
-    // `createSupabaseMock()` ne définit pas `channel` : on reproduit le même
-    // absent en retirant puis en restaurant la propriété.
-    const original = supabaseMock.channel;
-    delete (supabaseMock as { channel?: unknown }).channel;
+  it("ignore silencieusement un client sans canal realtime (doubles de test sans `channel`)", async () => {
+    const original = dbMock.channel;
+    delete (dbMock as { channel?: unknown }).channel;
 
     try {
       const publish = await importPublish();
       await expect(publish('admin', 'client')).resolves.toBeUndefined();
     } finally {
-      supabaseMock.channel = original;
+      dbMock.channel = original;
     }
   });
 });

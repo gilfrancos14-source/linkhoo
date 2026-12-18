@@ -24,6 +24,17 @@ import { notifyClientTaxiAccepted } from '../services/clientNotifications';
 import type { MarketCode } from '../config/markets';
 
 const router = Router();
+/** Surface client (`/api/client/tracking/drivers`) : position du chauffeur suivi. */
+export const clientRouter = Router();
+/** Surface chauffeur canonique */
+export const chauffeurAuthRouter = Router();
+export const chauffeurProfileRouter = Router();
+export const chauffeurMissionsRouter = Router();
+
+const regAuth = (method: 'get'|'post'|'patch'|'put'|'delete', path: string, ...handlers: any[]) => {
+  (router as any)[method](path, ...handlers);
+  (chauffeurAuthRouter as any)[method](path, ...handlers);
+};
 
 type Coordinates = { lat: number; lng: number };
 
@@ -75,7 +86,7 @@ async function loadLatestDriverLocation(
 }
 
 // Driver registration step 1
-router.post('/register-step-1',
+regAuth('post', '/register-step-1',
   [
     body('firstName').notEmpty().withMessage('First name is required'),
     body('lastName').notEmpty().withMessage('Last name is required'),
@@ -130,7 +141,7 @@ router.post('/register-step-1',
 );
 
 // Driver registration step 2 - Upload verification documents
-router.post('/register-step-2',
+regAuth('post', '/register-step-2',
   requireDriverRegistrationAuth,
   uploadFiles('verification-docs', 3).fields([
     { name: 'facePhoto', maxCount: 1 },
@@ -198,7 +209,7 @@ router.post('/register-step-2',
 );
 
 // Driver registration step 3 - Add vehicle
-router.post('/register-step-3',
+regAuth('post', '/register-step-3',
   requireDriverRegistrationAuth,
   // multer doit tourner AVANT la validation : les champs sont dans req.body
   // une fois le multipart parsé.
@@ -270,7 +281,7 @@ router.post('/register-step-3',
 );
 
 // Driver login
-router.post('/login',
+regAuth('post', '/login',
   [
     body('email').isEmail().withMessage('Valid email is required'),
     body('password').notEmpty().withMessage('Password is required'),
@@ -331,7 +342,7 @@ router.post('/login',
 );
 
 // Driver login with phone number
-router.post('/login/phone',
+regAuth('post', '/login/phone',
   [
     body('phoneNumber').notEmpty().withMessage('Phone number is required'),
     body('password').notEmpty().withMessage('Password is required'),
@@ -395,7 +406,7 @@ router.post('/login/phone',
 );
 
 // Get driver profile (own profile only)
-router.get('/profile', requireDriverAuth, async (req: Request, res: Response) => {
+const getProfileHandler = async (req: Request, res: Response) => {
   try {
     const driverId = getDriverIdentity(req)!.id;
     
@@ -452,10 +463,12 @@ router.get('/profile', requireDriverAuth, async (req: Request, res: Response) =>
     console.error('Get driver profile error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
-});
+};
+router.get('/profile', requireDriverAuth, getProfileHandler);
+chauffeurProfileRouter.get('/', requireDriverAuth, getProfileHandler);
 
 // Save driver push/device token
-router.patch('/device-token', requireDriverAuth, async (req: Request, res: Response) => {
+const patchDeviceTokenHandler = async (req: Request, res: Response) => {
   try {
     const driverId = getDriverIdentity(req)!.id;
     const token = String(req.body?.token || '').trim();
@@ -466,10 +479,12 @@ router.patch('/device-token', requireDriverAuth, async (req: Request, res: Respo
     console.error('Save driver device token error:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
-});
+};
+router.patch('/device-token', requireDriverAuth, patchDeviceTokenHandler);
+chauffeurProfileRouter.patch('/device-token', requireDriverAuth, patchDeviceTokenHandler);
 
 // Update driver availability (own status only)
-router.patch('/availability', requireDriverAuth, async (req: Request, res: Response) => {
+const patchAvailabilityHandler = async (req: Request, res: Response) => {
   try {
     const driverId = getDriverIdentity(req)!.id;
     const isAvailable = req.body.isAvailable;
@@ -492,12 +507,14 @@ router.patch('/availability', requireDriverAuth, async (req: Request, res: Respo
     console.error('Update driver availability error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
-});
+};
+router.patch('/availability', requireDriverAuth, patchAvailabilityHandler);
+chauffeurProfileRouter.patch('/availability', requireDriverAuth, patchAvailabilityHandler);
 
-// Position actuelle d'un chauffeur (utilisée par la carte de suivi client).
-// Sécurisée : chauffeur authentifié (lui-même uniquement) ou client authentifié
-// (Clerk) engagé dans une mission avec ce chauffeur. Plus d'accès public.
-router.get('/:driverId/location', requireDriverOrClerkAuth, async (req: Request, res: Response) => {
+// Position actuelle d'un chauffeur (utilisAce par la carte de suivi client).
+// SAccurisAce : chauffeur authentifiAc (lui-mA?me uniquement) ou client authentifiAc
+// (Clerk) engagAc dans une mission avec ce chauffeur. Plus d'accA"s public.
+const getDriverLocationHandler = async (req: Request, res: Response) => {
   try {
     const { driverId } = req.params;
     const driverIdentity = getDriverIdentity(req);
@@ -544,10 +561,13 @@ router.get('/:driverId/location', requireDriverOrClerkAuth, async (req: Request,
     console.error('Get driver location error:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
-});
+};
 
+router.get('/:driverId/location', requireDriverOrClerkAuth, getDriverLocationHandler);
+// Surface client (/api/client/tracking/drivers/:driverId/location) - garde acteur d�j� appliqu�e
+clientRouter.get('/:driverId/location', getDriverLocationHandler);
 // Get driver missions (own missions only)
-router.get('/missions', requireDriverAuth, async (req: Request, res: Response) => {
+const getMissionsHandler = async (req: Request, res: Response) => {
   try {
     const driverId = getDriverIdentity(req)!.id;
     const status = req.query.status as string;
@@ -593,7 +613,9 @@ router.get('/missions', requireDriverAuth, async (req: Request, res: Response) =
     console.error('Get driver missions error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
-});
+};
+router.get('/missions', requireDriverAuth, getMissionsHandler);
+chauffeurMissionsRouter.get('/', requireDriverAuth, getMissionsHandler);
 
 // Accept mission (only the assigned driver can accept it).
 //
@@ -601,7 +623,7 @@ router.get('/missions', requireDriverAuth, async (req: Request, res: Response) =
 // client : on fige donc le prix définitif à partir de sa position réelle
 // (approche) et du trajet client → destination. Le client paie ensuite ce
 // montant ; le chauffeur ne peut pas démarrer (`pickup_client`) avant.
-router.patch('/missions/:missionId/accept', requireDriverAuth,
+const acceptMissionArgs: any[] = [requireDriverAuth,
   [
     // Position optionnelle : si l'app l'envoie, elle est utilisée en priorité
     // (elle vient d'être lue sur le téléphone, donc plus fiable que l'historique).
@@ -878,6 +900,9 @@ router.patch('/missions/:missionId/accept', requireDriverAuth,
     console.error('Accept mission error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
-});
+}
+];
+router.patch('/missions/:missionId/accept', ...acceptMissionArgs);
+chauffeurMissionsRouter.patch('/:missionId/accept', ...acceptMissionArgs);
 
 export default router;

@@ -1,17 +1,17 @@
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import contactRouter from './contact';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import {
   buildTestApp,
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
   type FakeChain,
 } from '../testHelpers/supertestApp';
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('../services/mailer', () => ({
@@ -35,7 +35,7 @@ let messages: FakeChain;
 beforeEach(() => {
   vi.clearAllMocks();
   messages = fakeChain({ data: null, error: null });
-  useSupabaseTables(supabaseAdmin.from, { contact_messages: messages });
+  useDbTables(dbAdmin.from, { contact_messages: messages });
 });
 
 describe('POST /api/contact — limite de débit', () => {

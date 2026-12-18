@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 
 type AllowedRole = 'client' | 'gerant';
 
@@ -12,7 +12,7 @@ export function requireProfile(role: AllowedRole) {
       }
 
       const table = role === 'client' ? 'clients' : 'gerants';
-      const { data, error } = await supabaseAdmin
+      const { data, error } = await dbAdmin
         .from(table)
         .select('id')
         .eq('clerk_user_id', authUserId)

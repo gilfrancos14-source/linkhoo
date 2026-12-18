@@ -2,7 +2,7 @@ import { Pool, types } from 'pg';
 
 /**
  * Pool PostgreSQL partagé par l'API, les scripts et l'adaptateur de
- * compatibilité (`config/supabase`).
+ * compatibilité (`config/db`).
  *
  * Deux réglages importants pour rester iso-comportement avec PostgREST :
  *

@@ -1,18 +1,18 @@
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import contactRouter from './contact';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { sendContactEmail } from '../services/mailer';
 import {
   buildTestApp,
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
   type FakeChain,
 } from '../testHelpers/supertestApp';
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('../services/mailer', () => ({
@@ -37,7 +37,7 @@ let messages: FakeChain;
 beforeEach(() => {
   vi.clearAllMocks();
   messages = fakeChain({ data: null, error: null });
-  useSupabaseTables(supabaseAdmin.from, { contact_messages: messages });
+  useDbTables(dbAdmin.from, { contact_messages: messages });
 });
 
 // Fichier réservé aux chemins d'échec : le routeur n'autorise que 5
@@ -50,14 +50,14 @@ describe('POST /api/contact — échecs', () => {
 
     expect(res.status).toBe(400);
     expect(typeof res.body.error).toBe('string');
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
     expect(sendContactEmail).not.toHaveBeenCalled();
   });
 
   it('502 quand l\u2019envoi du mail échoue : le message passe en failed', async () => {
     const insertChain = fakeChain({ data: null, error: null });
     const updateChain = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, { contact_messages: [insertChain, updateChain] });
+    useDbTables(dbAdmin.from, { contact_messages: [insertChain, updateChain] });
     vi.mocked(sendContactEmail).mockRejectedValueOnce(new Error('Resend a répondu 401'));
 
     const res = await request(app).post('/api/contact').send(payloadValide);
@@ -72,7 +72,7 @@ describe('POST /api/contact — échecs', () => {
   });
 
   it('500 quand l\u2019enregistrement en base échoue', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       contact_messages: fakeChain({ data: null, error: { message: 'boom' } }),
     });
 

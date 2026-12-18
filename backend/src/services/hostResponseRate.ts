@@ -12,7 +12,7 @@
  * simplement l'information plutôt que d'afficher un chiffre inventé.
  */
 
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { fetchAllRows } from '../utils/fetchAll';
 import { SecureCache } from '../utils/SecureCache';
 import { logger } from '../lib/logger';
@@ -37,7 +37,7 @@ export async function hostResponseRate(
   if (cached !== undefined) return cached;
 
   try {
-    const { data: owned } = await supabaseAdmin
+    const { data: owned } = await dbAdmin
       .from('rooms')
       .select('id')
       .eq('gerant_id', hostClerkUserId);
@@ -47,7 +47,7 @@ export async function hostResponseRate(
     if (roomIds.length === 0) return EMPTY;
 
     const reservations = await fetchAllRows<{ responded_at: string | null }>((from, to) =>
-      supabaseAdmin
+      dbAdmin
         .from('reservations')
         .select('responded_at')
         .in('room_id', roomIds)

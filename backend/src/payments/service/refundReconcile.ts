@@ -29,7 +29,7 @@
  *     (le flux est encore en vol, un humain peut devoir intervenir).
  */
 
-import { supabaseAdmin } from '../../config/supabase';
+import { dbAdmin } from '../../config/db';
 
 type RefundStatus = 'requested' | 'processing' | 'succeeded' | 'failed' | 'manual_required';
 
@@ -56,7 +56,7 @@ export async function reconcileReservationRefundState(
   reservationId: string,
   now: Date = new Date(),
 ): Promise<RefundReconcileResult> {
-  const { data: reservationRow, error: reservationError } = await supabaseAdmin
+  const { data: reservationRow, error: reservationError } = await dbAdmin
     .from('reservations')
     .select('id, statut, payment_status, payment_id')
     .eq('id', reservationId)
@@ -76,7 +76,7 @@ export async function reconcileReservationRefundState(
     return { changed: false, reason: 'already_cancelled_refunded', finalStatus: 'succeeded' };
   }
 
-  const { data: refundRows, error: refundError } = await supabaseAdmin
+  const { data: refundRows, error: refundError } = await dbAdmin
     .from('payment_refunds')
     .select('status')
     .eq('payment_id', reservation.payment_id);
@@ -103,7 +103,7 @@ export async function reconcileReservationRefundState(
     if (reservation.statut === 'annulee' && reservation.payment_status === 'refunded') {
       return { changed: false, reason: 'already_cancelled_refunded', finalStatus: 'succeeded' };
     }
-    const { error: updateError } = await supabaseAdmin
+    const { error: updateError } = await dbAdmin
       .from('reservations')
       .update({
         statut: 'annulee',
@@ -124,7 +124,7 @@ export async function reconcileReservationRefundState(
     if (reservation.payment_status === 'paid') {
       return { changed: false, reason: 'already_paid_after_failed_refund', finalStatus: 'failed' };
     }
-    const { error: updateError } = await supabaseAdmin
+    const { error: updateError } = await dbAdmin
       .from('reservations')
       .update({
         payment_status: 'paid',
@@ -149,7 +149,7 @@ export async function reconcileReservationRefundState(
 export async function isRefundDefinitivelySucceeded(
   reservationId: string,
 ): Promise<boolean> {
-  const { data: reservationRow, error: reservationError } = await supabaseAdmin
+  const { data: reservationRow, error: reservationError } = await dbAdmin
     .from('reservations')
     .select('payment_id')
     .eq('id', reservationId)
@@ -159,7 +159,7 @@ export async function isRefundDefinitivelySucceeded(
   const paymentId = (reservationRow as { payment_id?: string | null } | null)?.payment_id;
   if (!paymentId) return false;
 
-  const { data: refundRows, error: refundError } = await supabaseAdmin
+  const { data: refundRows, error: refundError } = await dbAdmin
     .from('payment_refunds')
     .select('status')
     .eq('payment_id', paymentId);

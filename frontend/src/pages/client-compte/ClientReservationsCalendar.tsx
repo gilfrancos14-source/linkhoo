@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { ClientMineReservationData } from '../../lib/api';
+import { canPayReservation } from '../../lib/reservations';
 import { formatPrice } from '../../lib/roomDisplay';
 import ClientIcon from '../../components/client/ClientIcon';
 import RoomHeartButton from '../../components/RoomHeartButton';
@@ -40,9 +41,11 @@ interface Props {
   todayIso: string;
   onDetail?: (reservation: ClientMineReservationData) => void;
   onPay?: (reservation: ClientMineReservationData) => void;
+  onCancel?: (id: string) => void;
+  cancellingId?: string | null;
 }
 
-export default function ClientReservationsCalendar({ reservations, todayIso, onDetail, onPay }: Props) {
+export default function ClientReservationsCalendar({ reservations, todayIso, onDetail, onPay, onCancel, cancellingId }: Props) {
   const today = new Date();
   const effectiveTodayIso = todayIso || isoOf(today);
   const [viewDate, setViewDate] = useState(() => new Date(Date.UTC(today.getFullYear(), today.getMonth(), 1)));
@@ -126,7 +129,13 @@ export default function ClientReservationsCalendar({ reservations, todayIso, onD
         })}
       </div>
 
-      {selected && (
+      {selected && (() => {
+        const canPay = !!onPay && canPayReservation(selected.payment_status, selected.statut);
+        const deadline = selected.cancellation_deadline ? new Date(selected.cancellation_deadline) : null;
+        const cancellable = !deadline || Number.isNaN(deadline.getTime()) ? true : deadline.getTime() >= Date.now();
+        const showCancel = !canPay && !!onCancel && selected.statut !== 'annulee' && selected.statut !== 'terminee' && cancellable;
+        const isCancelling = cancellingId === selected.id;
+        return (
         <div className="rounded-md bg-light-surface-container-low border border-light-surface-variant p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="relative shrink-0">
@@ -138,16 +147,18 @@ export default function ClientReservationsCalendar({ reservations, todayIso, onD
                 <h3 className="font-headline text-title-sm text-light-on-surface">{selected.room_title}</h3>
                 <span className="px-2 py-0.5 rounded-full bg-light-success-container text-light-on-success-container font-label text-label-md">{statutOf(selected) === 'confirmee' ? 'Confirmée' : 'En cours'}</span>
               </div>
-              <p className="text-body-sm text-light-on-surface-variant tabular-nums">{selected.date_debut} – {selected.date_fin}</p>
+              <p className="text-body-sm text-light-on-surface-variant tabular-nums">{selected.date_debut} — {selected.date_fin}</p>
               <p className="font-headline text-title-sm text-light-primary-container tabular-nums">{totalOf(selected) != null ? `${formatPrice(totalOf(selected)!)} FCFA total` : 'Prix communiqué par le gérant'}</p>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <button type="button" onClick={() => onDetail?.(selected)} className="px-4 py-2 rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-primary-container font-label text-label-md hover:bg-light-surface-container-low">Voir le détail</button>
-            <button type="button" onClick={() => onPay?.(selected)} className="px-4 py-2 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-md hover:opacity-95">Payer maintenant</button>
+            {canPay && <button type="button" onClick={() => onPay?.(selected)} className="px-4 py-2 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-md hover:opacity-95">Payer maintenant</button>}
+            {showCancel && <button type="button" disabled={isCancelling} onClick={() => onCancel?.(selected.id)} className="px-4 py-2 rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-primary-container font-label text-label-md hover:bg-light-surface-container-low disabled:opacity-60">{isCancelling ? 'Annulation…' : 'Annuler'}</button>}
           </div>
         </div>
-      )}
+        );
+      })()}
     </section>
   );
 }

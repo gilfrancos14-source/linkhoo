@@ -187,7 +187,7 @@ describe('migrationRunner', () => {
         '  [ ] 001_alpha.sql',
         '  [ ] 002_beta.sql',
         '1. npm run migrate:check   (pré-vol lecture seule)',
-        '2. Snapshot : Supabase → Database → Backups',
+        '2. Snapshot : database backups',
         '3. npm run migrate -- --yes',
       ]);
     });

@@ -2,7 +2,7 @@
 // à la main qui doivent comparer égaux. Normalisation : casse + accents, puis
 // on retire espaces/tirets/ponctuation pour que « Bouaké » = « bouake »,
 // « San-Pédro » = « sanpedro », « Tori Bossito » = « toribossito ».
-// Accepte `unknown` : la valeur vient d'une colonne Supabase ou d'un query
+// Accepte `unknown` : la valeur vient d'une colonne DB ou d'un query
 // string, jamais d'un type garanti string.
 export function normalizeCity(value: unknown): string {
   return String(value ?? '')

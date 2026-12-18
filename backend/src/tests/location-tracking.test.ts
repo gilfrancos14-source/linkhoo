@@ -9,6 +9,11 @@ import { createToken } from '../utils/jwt';
 // jamais accepté seul.
 process.env.DRIVER_JWT_SECRET = 'location-rest-test-secret';
 
+vi.mock('../middleware/requireAdminAuth', () => ({
+  requireAdminAuth: (req: any, _res: any, next: any) => { req.admin = { id: 'admin-1', email: 'a@b.com', role: 'superadmin' }; next(); },
+  signAdminToken: vi.fn(),
+}));
+
 vi.mock('../services/locationTrackingApi', () => ({
   locationTrackingApiService: {
     updateDriverLocation: vi.fn(),

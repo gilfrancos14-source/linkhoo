@@ -88,7 +88,7 @@ describe('setAuthTokenGetter / en-tête Authorization', () => {
     await api.apiRooms.listMine();
 
     expect(lastHeaders().Authorization).toBeUndefined();
-    expect(lastCall().url).toBe('/api/rooms/mine');
+    expect(lastCall().url).toBe('/api/gerant/rooms/mine');
   });
 
   it('envoie Authorization: Bearer <jeton> quand le getter renvoie un jeton', async () => {
@@ -217,7 +217,7 @@ describe('contenus traduits', () => {
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse([])));
     try {
       await api.apiRooms.list('CI');
-      expect(lastCall().url).toBe('/api/rooms?market=CI&lang=en');
+      expect(lastCall().url).toBe('/api/public/rooms?market=CI&lang=en');
 
       // Une seconde requête en anglais doit être servie par le cache.
       await api.apiRooms.list('CI');
@@ -226,7 +226,7 @@ describe('contenus traduits', () => {
       // Après changement de langue, une nouvelle requête est nécessaire.
       await i18n.changeLanguage('fr');
       await api.apiRooms.list('CI');
-      expect(lastCall().url).toBe('/api/rooms?market=CI');
+      expect(lastCall().url).toBe('/api/public/rooms?market=CI');
       expect(fetchMock).toHaveBeenCalledTimes(2);
     } finally {
       await i18n.changeLanguage('fr');
@@ -271,14 +271,14 @@ describe('apiRooms', () => {
     await api.apiRooms.list('CI');
 
     const { url, init } = lastCall();
-    expect(url).toBe('/api/rooms?market=CI');
+    expect(url).toBe('/api/public/rooms?market=CI');
     expect(init.cache).toBe('no-cache');
   });
 
   it('list() sans marché interroge /rooms', async () => {
     await api.apiRooms.list();
 
-    expect(lastCall().url).toBe('/api/rooms');
+    expect(lastCall().url).toBe('/api/public/rooms');
   });
 
   it('list(..., { fresh: true }) contourne le cache mémoire', async () => {
@@ -286,14 +286,14 @@ describe('apiRooms', () => {
     await api.apiRooms.list('CI', { fresh: true });
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(lastCall().url).toBe('/api/rooms?market=CI');
+    expect(lastCall().url).toBe('/api/public/rooms?market=CI');
   });
 
   it('listMine interroge /rooms/mine', async () => {
     await api.apiRooms.listMine();
 
     const { url, init } = lastCall();
-    expect(url).toBe('/api/rooms/mine');
+    expect(url).toBe('/api/gerant/rooms/mine');
     // Aucun `method` explicite = GET par défaut de fetch.
     expect(init.method ?? 'GET').toBe('GET');
   });
@@ -301,14 +301,14 @@ describe('apiRooms', () => {
   it('getPopular interroge /rooms/popular?market=…', async () => {
     await api.apiRooms.getPopular('BJ');
 
-    expect(lastCall().url).toBe('/api/rooms/popular?market=BJ');
+    expect(lastCall().url).toBe('/api/public/rooms/popular?market=BJ');
   });
 
   it('listAvailable construit la requête avec les dates et encode la ville', async () => {
     await api.apiRooms.listAvailable('CI', '2030-02-01', '2030-02-05', 'Abidjan Plateau');
 
     expect(lastCall().url).toBe(
-      '/api/rooms/available?market=CI&arrivee=2030-02-01&depart=2030-02-05&ville=Abidjan%20Plateau',
+      '/api/public/rooms/available?market=CI&arrivee=2030-02-01&depart=2030-02-05&ville=Abidjan%20Plateau',
     );
   });
 
@@ -316,31 +316,31 @@ describe('apiRooms', () => {
     await api.apiRooms.listAvailable('BJ', '2030-02-01', '2030-02-05');
 
     expect(lastCall().url).toBe(
-      '/api/rooms/available?market=BJ&arrivee=2030-02-01&depart=2030-02-05',
+      '/api/public/rooms/available?market=BJ&arrivee=2030-02-01&depart=2030-02-05',
     );
   });
 
   it('get interroge /rooms/:id', async () => {
     await api.apiRooms.get('42');
 
-    expect(lastCall().url).toBe('/api/rooms/42');
+    expect(lastCall().url).toBe('/api/public/rooms/42');
   });
 
   it('villes construit les deux variantes de chemin', async () => {
     await api.apiRooms.villes();
-    expect(lastCall().url).toBe('/api/rooms/villes');
+    expect(lastCall().url).toBe('/api/public/rooms/villes');
 
     await api.apiRooms.villes('BJ');
-    expect(lastCall().url).toBe('/api/rooms/villes?market=BJ');
+    expect(lastCall().url).toBe('/api/public/rooms/villes?market=BJ');
   });
 
-  it('create POST /rooms avec le corps sérialisé', async () => {
+  it('create POST /gerant/rooms avec le corps sérialisé', async () => {
     const payload = roomInput();
 
     await api.apiRooms.create(payload);
 
     expect(lastCall().init.method).toBe('POST');
-    expect(lastCall().url).toBe('/api/rooms');
+    expect(lastCall().url).toBe('/api/gerant/rooms');
     expect(lastBody()).toEqual(payload);
   });
 
@@ -348,7 +348,7 @@ describe('apiRooms', () => {
     await api.apiRooms.update('7', { title: 'Nouveau titre' });
 
     const { url, init } = lastCall();
-    expect(url).toBe('/api/rooms/7');
+    expect(url).toBe('/api/gerant/rooms/7');
     expect(init.method).toBe('PUT');
     expect(lastBody()).toEqual({ title: 'Nouveau titre' });
   });
@@ -358,14 +358,14 @@ describe('apiRooms', () => {
 
     await expect(api.apiRooms.delete('7')).resolves.toBeUndefined();
 
-    expect(lastCall().url).toBe('/api/rooms/7');
+    expect(lastCall().url).toBe('/api/gerant/rooms/7');
     expect(lastCall().init.method).toBe('DELETE');
   });
 
   it('toggle PATCH /rooms/:id/toggle', async () => {
     await api.apiRooms.toggle('7');
 
-    expect(lastCall().url).toBe('/api/rooms/7/toggle');
+    expect(lastCall().url).toBe('/api/gerant/rooms/7/toggle');
     expect(lastCall().init.method).toBe('PATCH');
   });
 
@@ -380,19 +380,19 @@ describe('apiBanners / apiEvents', () => {
   it('apiBanners.list avec marché', async () => {
     await api.apiBanners.list('CI');
 
-    expect(lastCall().url).toBe('/api/banners?market=CI');
+    expect(lastCall().url).toBe('/api/public/banners?market=CI');
   });
 
   it('apiBanners.list sans marché', async () => {
     await api.apiBanners.list();
 
-    expect(lastCall().url).toBe('/api/banners');
+    expect(lastCall().url).toBe('/api/public/banners');
   });
 
   it('apiEvents.list exige le marché dans la query', async () => {
     await api.apiEvents.list('BJ');
 
-    expect(lastCall().url).toBe('/api/events?market=BJ');
+    expect(lastCall().url).toBe('/api/public/events?market=BJ');
   });
 });
 
@@ -402,7 +402,7 @@ describe('apiTourism', () => {
 
     const partition = await api.apiTourism.list('CI');
 
-    expect(lastCall().url).toBe('/api/tourism?market=CI');
+    expect(lastCall().url).toBe('/api/public/tourism?market=CI');
     expect(partition).toEqual({ big: [], small: [] });
   });
 
@@ -423,7 +423,7 @@ describe('apiEscapades', () => {
 
     const escapades = await api.apiEscapades.list('BJ');
 
-    expect(lastCall().url).toBe('/api/escapades?market=BJ');
+    expect(lastCall().url).toBe('/api/public/escapades?market=BJ');
     expect(escapades).toEqual([]);
   });
 
@@ -439,40 +439,40 @@ describe('apiEscapades', () => {
 });
 
 describe('apiReservations', () => {
-  it('list GET /reservations', async () => {
+  it('list GET /gerant/reservations', async () => {
     await api.apiReservations.list();
 
-    expect(lastCall().url).toBe('/api/reservations');
+    expect(lastCall().url).toBe('/api/gerant/reservations');
     expect(lastCall().init.method ?? 'GET').toBe('GET');
   });
 
   it('listMine GET /reservations/mine', async () => {
     await api.apiReservations.listMine();
 
-    expect(lastCall().url).toBe('/api/reservations/mine');
+    expect(lastCall().url).toBe('/api/client/reservations');
   });
 
   it('cancelMine POST /reservations/:id/cancel', async () => {
     await api.apiReservations.cancelMine('res-1');
 
-    expect(lastCall().url).toBe('/api/reservations/res-1/cancel');
+    expect(lastCall().url).toBe('/api/client/reservations/res-1/cancel');
     expect(lastCall().init.method).toBe('POST');
   });
 
-  it('create POST /reservations avec les données du client', async () => {
+  it('create POST /client/reservations avec les données du client', async () => {
     const payload = reservationInput();
 
     await api.apiReservations.create(payload);
 
-    expect(lastCall().url).toBe('/api/reservations');
+    expect(lastCall().url).toBe('/api/client/reservations');
     expect(lastCall().init.method).toBe('POST');
     expect(lastBody()).toEqual(payload);
   });
 
-  it('updateStatut PATCH /reservations/:id avec { statut }', async () => {
+  it('updateStatut PATCH /gerant/reservations/:id avec { statut }', async () => {
     await api.apiReservations.updateStatut('res-1', 'confirmee');
 
-    expect(lastCall().url).toBe('/api/reservations/res-1');
+    expect(lastCall().url).toBe('/api/gerant/reservations/res-1');
     expect(lastCall().init.method).toBe('PATCH');
     expect(lastBody()).toEqual({ statut: 'confirmee' });
   });
@@ -481,7 +481,7 @@ describe('apiReservations', () => {
     await api.apiReservations.checkConflict('room-1', '2030-02-01', '2030-02-05');
 
     expect(lastCall().url).toBe(
-      '/api/reservations/check?room_id=room-1&date_debut=2030-02-01&date_fin=2030-02-05',
+      '/api/public/reservations/check?room_id=room-1&date_debut=2030-02-01&date_fin=2030-02-05',
     );
   });
 
@@ -489,7 +489,7 @@ describe('apiReservations', () => {
     await api.apiReservations.checkConflict('room-1', '2030-02-01', '2030-02-05', 'res-9');
 
     expect(lastCall().url).toBe(
-      '/api/reservations/check?room_id=room-1&date_debut=2030-02-01&date_fin=2030-02-05&exclude_id=res-9',
+      '/api/public/reservations/check?room_id=room-1&date_debut=2030-02-01&date_fin=2030-02-05&exclude_id=res-9',
     );
   });
 });
@@ -498,7 +498,7 @@ describe('apiNewsletter', () => {
   it('subscribe POST /newsletter avec l’email', async () => {
     await api.apiNewsletter.subscribe({ email: 'aya@example.com' });
 
-    expect(lastCall().url).toBe('/api/newsletter');
+    expect(lastCall().url).toBe('/api/public/newsletter');
     expect(lastCall().init.method).toBe('POST');
     expect(lastBody()).toEqual({ email: 'aya@example.com' });
   });
@@ -527,7 +527,7 @@ describe('apiContact', () => {
 
     const result = await api.apiContact.send(payload);
 
-    expect(lastCall().url).toBe('/api/contact');
+    expect(lastCall().url).toBe('/api/public/contact');
     expect(lastCall().init.method).toBe('POST');
     expect(lastBody()).toEqual(payload);
     expect(result).toEqual({ message: 'Envoyé.', id: 'c-1' });
@@ -552,26 +552,26 @@ describe('apiNotifications', () => {
   it('listAdmin GET /notifications', async () => {
     await api.apiNotifications.listAdmin();
 
-    expect(lastCall().url).toBe('/api/notifications');
+    expect(lastCall().url).toBe('/api/gerant/notifications');
   });
 
-  it('listClient GET /notifications/client', async () => {
+  it('listClient GET /client/notifications', async () => {
     await api.apiNotifications.listClient();
 
-    expect(lastCall().url).toBe('/api/notifications/client');
+    expect(lastCall().url).toBe('/api/client/notifications');
   });
 
   it('markRead PATCH /notifications/:id/read', async () => {
     await api.apiNotifications.markRead('n-1');
 
-    expect(lastCall().url).toBe('/api/notifications/n-1/read');
+    expect(lastCall().url).toBe('/api/gerant/notifications/n-1/read');
     expect(lastCall().init.method).toBe('PATCH');
   });
 
   it('markReadClient PATCH /notifications/client/:id/read', async () => {
     await api.apiNotifications.markReadClient('n-2');
 
-    expect(lastCall().url).toBe('/api/notifications/client/n-2/read');
+    expect(lastCall().url).toBe('/api/client/notifications/n-2/read');
     expect(lastCall().init.method).toBe('PATCH');
   });
 
@@ -580,7 +580,7 @@ describe('apiNotifications', () => {
 
     await api.apiNotifications.createClient(payload);
 
-    expect(lastCall().url).toBe('/api/notifications/client');
+    expect(lastCall().url).toBe('/api/gerant/notifications/client');
     expect(lastCall().init.method).toBe('POST');
     expect(lastBody()).toEqual(payload);
   });
@@ -652,13 +652,13 @@ describe('apiGerants', () => {
   it('getMe GET /gerants/me', async () => {
     await api.apiGerants.getMe();
 
-    expect(lastCall().url).toBe('/api/gerants/me');
+    expect(lastCall().url).toBe('/api/gerant/profile');
   });
 
   it('updateMe PATCH /gerants/me avec le corps', async () => {
     await api.apiGerants.updateMe({ nom: 'Koffi', phone: '+2250102030405' });
 
-    expect(lastCall().url).toBe('/api/gerants/me');
+    expect(lastCall().url).toBe('/api/gerant/profile');
     expect(lastCall().init.method).toBe('PATCH');
     expect(lastBody()).toEqual({ nom: 'Koffi', phone: '+2250102030405' });
   });
@@ -668,7 +668,7 @@ describe('apiGerants', () => {
 
     await expect(api.apiGerants.deleteDocument('g-1', 'd-1')).resolves.toBeUndefined();
 
-    expect(lastCall().url).toBe('/api/gerants/g-1/documents/d-1');
+    expect(lastCall().url).toBe('/api/gerant/profile/documents/d-1');
     expect(lastCall().init.method).toBe('DELETE');
   });
 
@@ -677,7 +677,7 @@ describe('apiGerants', () => {
 
     const result = await api.apiGerants.submitVerification('g-1');
 
-    expect(lastCall().url).toBe('/api/gerants/g-1/submit-verification');
+    expect(lastCall().url).toBe('/api/gerant/profile/submit-verification');
     expect(lastCall().init.method).toBe('POST');
     expect(result).toEqual({ success: true, gerant: { id: 'g-1' } });
   });
@@ -685,7 +685,7 @@ describe('apiGerants', () => {
   it('setPropertyAddress envoie maps_url, lat et lng quand ils sont fournis', async () => {
     await api.apiGerants.setPropertyAddress('g-1', 'https://maps/x', 5.3, -4.0);
 
-    expect(lastCall().url).toBe('/api/gerants/g-1/property-address');
+    expect(lastCall().url).toBe('/api/gerant/profile/property-address');
     expect(lastCall().init.method).toBe('PATCH');
     expect(lastBody()).toEqual({ maps_url: 'https://maps/x', lat: 5.3, lng: -4.0 });
   });
@@ -699,7 +699,7 @@ describe('apiGerants', () => {
   it('getVerificationStatus GET /gerants/:id/verification-status', async () => {
     await api.apiGerants.getVerificationStatus('g-1');
 
-    expect(lastCall().url).toBe('/api/gerants/g-1/verification-status');
+    expect(lastCall().url).toBe('/api/gerant/profile/verification-status');
   });
 });
 
@@ -707,7 +707,7 @@ describe('apiPremium', () => {
   it('initiate POST /premium/initiate avec le marché', async () => {
     await api.apiPremium.initiate('BJ');
 
-    expect(lastCall().url).toBe('/api/premium/initiate');
+    expect(lastCall().url).toBe('/api/gerant/premium/initiate');
     expect(lastCall().init.method).toBe('POST');
     expect(lastBody()).toEqual({ market: 'BJ' });
   });
@@ -715,7 +715,7 @@ describe('apiPremium', () => {
   it('confirm POST /premium/confirm avec la référence pawaPay', async () => {
     await api.apiPremium.confirm('PAY-2026-ABC123');
 
-    expect(lastCall().url).toBe('/api/premium/confirm');
+    expect(lastCall().url).toBe('/api/gerant/premium/confirm');
     expect(lastCall().init.method).toBe('POST');
     expect(lastBody()).toEqual({ reference: 'PAY-2026-ABC123' });
   });
@@ -748,7 +748,7 @@ describe('apiClients', () => {
   it('getMe GET /clients/me', async () => {
     await api.apiClients.getMe();
 
-    expect(lastCall().url).toBe('/api/clients/me');
+    expect(lastCall().url).toBe('/api/client/profile');
   });
 
   it('create POST /clients avec le corps', async () => {
@@ -756,7 +756,7 @@ describe('apiClients', () => {
 
     await api.apiClients.create(payload);
 
-    expect(lastCall().url).toBe('/api/clients');
+    expect(lastCall().url).toBe('/api/client/register');
     expect(lastCall().init.method).toBe('POST');
     expect(lastBody()).toEqual(payload);
   });
@@ -764,7 +764,7 @@ describe('apiClients', () => {
   it('updateMe PATCH /clients/me avec le corps', async () => {
     await api.apiClients.updateMe({ prenom: 'Aya', telephone: '+2250102030405' });
 
-    expect(lastCall().url).toBe('/api/clients/me');
+    expect(lastCall().url).toBe('/api/client/profile');
     expect(lastCall().init.method).toBe('PATCH');
     expect(lastBody()).toEqual({ prenom: 'Aya', telephone: '+2250102030405' });
   });
@@ -774,26 +774,26 @@ describe('apiReviews', () => {
   it('listByRoom GET /reviews?room_id=…', async () => {
     await api.apiReviews.listByRoom('room-1');
 
-    expect(lastCall().url).toBe('/api/reviews?room_id=room-1');
+    expect(lastCall().url).toBe('/api/public/reviews?room_id=room-1');
   });
 
   it('listByRoom encode les identifiants contenant des caractères réservés', async () => {
     await api.apiReviews.listByRoom('salle 7/a&b');
 
-    expect(lastCall().url).toBe('/api/reviews?room_id=salle%207%2Fa%26b');
+    expect(lastCall().url).toBe('/api/public/reviews?room_id=salle%207%2Fa%26b');
   });
 
   it('listMine GET /reviews/mine', async () => {
     await api.apiReviews.listMine();
 
-    expect(lastCall().url).toBe('/api/reviews/mine');
+    expect(lastCall().url).toBe('/api/client/reviews/mine');
   });
 
   it('featured GET /reviews/featured via le cache public', async () => {
     await api.apiReviews.featured();
 
     const { url, init } = lastCall();
-    expect(url).toBe('/api/reviews/featured');
+    expect(url).toBe('/api/public/reviews/featured');
     expect(init.cache).toBe('no-cache');
   });
 
@@ -807,7 +807,7 @@ describe('apiReviews', () => {
 
     await api.apiReviews.create(payload);
 
-    expect(lastCall().url).toBe('/api/reviews');
+    expect(lastCall().url).toBe('/api/client/reviews');
     expect(lastCall().init.method).toBe('POST');
     expect(lastBody()).toEqual(payload);
   });

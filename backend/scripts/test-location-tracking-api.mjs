@@ -5,7 +5,6 @@
  * These tests verify the API endpoints for driver and client tracking
  */
 
-import { createServer } from 'http';
 import { WebSocket } from 'ws';
 import { fetch } from 'node-fetch';
 
@@ -14,8 +13,6 @@ const WS_URL = 'ws://localhost:3001/api/ws';
 
 // Test data
 const testDriverId = 'test-driver-api-1';
-const testClientId = 'test-client-api-1';
-const testMissionId = 'test-mission-api-1';
 
 console.log('🧪 Testing Location Tracking API');
 console.log('=====================================');

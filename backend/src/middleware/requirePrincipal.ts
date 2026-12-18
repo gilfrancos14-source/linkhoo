@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 
 /**
  * Réserve une action aux gérants principaux (global ou de marché).
@@ -10,12 +10,12 @@ import { supabaseAdmin } from '../config/supabase';
  * été envoyée.
  */
 export async function requirePrincipal(req: Request, res: Response): Promise<string | null> {
-  const userId = req.auth?.userId;
+  const userId = req.actor?.clerkUserId ?? req.auth?.userId;
   if (!userId) {
     res.status(401).json({ error: 'Non autorisé' });
     return null;
   }
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('gerants')
     .select('id, principal_scope, is_principal')
     .eq('clerk_user_id', userId)

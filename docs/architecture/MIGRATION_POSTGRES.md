@@ -1,6 +1,6 @@
-# Migration Supabase → PostgreSQL auto-hébergé
+# Migration PostgreSQL/la plateforme pr�c�dente → PostgreSQL auto-hébergé
 
-Document de référence du passage de la plateforme de Supabase à une pile
+Document de référence du passage de la plateforme de PostgreSQL/la plateforme pr�c�dente à une pile
 auto-hébergée sur VPS LWS (4 vCPU / 8 Go, Ubuntu 24.04 LTS).
 
 **Date de bascule :** mardi 17 novembre 2026.
@@ -30,18 +30,18 @@ API Node (Express)                       conteneur Docker
 
 | Avant | Après |
 |---|---|
-| Supabase (Postgres + PostgREST + Storage + Realtime) | PostgreSQL 16 + `pg` + disque local |
-| `supabase-js` dans 25 fichiers | adaptateur de compatibilité (`db/postgrest`) — même API |
-| Supabase Storage (2 buckets) | disque : `images/` public, `verification-docs/` privé |
+| PostgreSQL/la plateforme pr�c�dente (Postgres + PostgREST + Storage + Realtime) | PostgreSQL 16 + `pg` + disque local |
+| `client SQL` dans 25 fichiers | adaptateur de compatibilité (`db/postgrest`) — même API |
+| stockage local (2 buckets) | disque : `images/` public, `verification-docs/` privé |
 | Realtime Broadcast | supprimé (le frontend interroge déjà toutes les 30 s) |
-| RLS Supabase | désactivée : l'autorisation est dans l'API (Clerk + métier) |
+| RLS PostgreSQL/la plateforme pr�c�dente | désactivée : l'autorisation est dans l'API (Clerk + métier) |
 
 ## 3. Le choix de l'adaptateur
 
-Réécrire 63 appels `supabaseAdmin.from(...)` en SQL explicite représente 5 à 8
+Réécrire 63 appels `dbAdmin.from(...)` en SQL explicite représente 5 à 8
 jours de travail et, surtout, le principal risque avant une ouverture au
 public. L'adaptateur `backend/src/db/postgrest.ts` conserve l'API de
-`supabase-js` et la traduit en SQL exécuté par `pg` :
+`client SQL` et la traduit en SQL exécuté par `pg` :
 
 - `from(table).select(cols).eq().order().range()` → `SELECT … WHERE … ORDER BY …`;
 - `insert/update/upsert/delete` → `INSERT … RETURNING`, `ON CONFLICT …`;
@@ -52,7 +52,7 @@ public. L'adaptateur `backend/src/db/postgrest.ts` conserve l'API de
 
 **Cette couche est temporaire.** Le plan de nettoyage consiste à porter les
 routes domaine par domaine sur des repositories (`db/query.ts`) et à supprimer
-`db/postgrest.ts`, `db/storage.ts` et `config/supabase.ts`. Elle ne doit pas
+`db/postgrest.ts`, `db/storage.ts` et `config/db.ts`. Elle ne doit pas
 recevoir de nouvelles fonctionnalités.
 
 ## 4. Points techniques traités avec attention
@@ -68,8 +68,8 @@ recevoir de nouvelles fonctionnalités.
   consulte le type réel de la colonne avant d'écrire.
 - **Migrations** : 39 fichiers SQL référencent le schéma `storage` et les
   rôles `anon`/`authenticated`/`service_role`. Plutôt que de les réécrire,
-  `backend/supabase/bootstrap.sql` crée ces objets (idempotent, sans effet
-  sur Supabase) avant l'application des migrations.
+  `backend/migrations/bootstrap.sql` crée ces objets (idempotent, sans effet
+  sur PostgreSQL/la plateforme pr�c�dente) avant l'application des migrations.
 - **Stockage** : MinIO n'est plus distribuable (images Docker Hub retirées,
   binaires `dl.min.io` en 410 Gone). Le disque + Nginx a été retenu :
   moins de RAM, moins de composants, sauvegarde par simple copie.
@@ -77,7 +77,7 @@ recevoir de nouvelles fonctionnalités.
 ## 4 bis. Bug métier trouvé pendant la migration
 
 La migration `20261112140000_payment_claim_premium_market.sql` corrige un bug
-**antérieur** à la bascule (donc présent aussi sur Supabase) : la fonction
+**antérieur** à la bascule (donc présent aussi sur PostgreSQL/la plateforme pr�c�dente) : la fonction
 `payment_claim_premium` lisait `c.market` depuis `payment_claim_succeeded`,
 qui ne retourne pas de colonne `market`. PostgreSQL validant la référence de
 colonne dès la première exécution, **toute activation d'abonnement premium
@@ -93,7 +93,7 @@ remboursement bloqué).
 
 ## 5. Repli
 
-`DB_DRIVER=supabase` rebascule sur l'ancien client `supabase-js` sans toucher
+`(rollback retir�)` rebascule sur l'ancien client `client SQL` sans toucher
 au code (variables d'environnement uniquement). À garder pendant les premières
 semaines de production.
 
@@ -179,4 +179,4 @@ en faveur du gérant.
 - Suppression de la couche de compatibilité (nettoyage progressif).
 - CDN et montée en charge.
 - Analyse d'images (CLIP) : à surveiller sur 4 vCPU / 8 Go.
-- Migration de l'historique : les données Supabase sont fictives.
+- Migration de l'historique : les données PostgreSQL/la plateforme pr�c�dente sont fictives.

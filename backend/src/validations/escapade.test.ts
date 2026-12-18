@@ -35,10 +35,10 @@ describe('escapadeCreateSchema', () => {
     expect(escapadeCreateSchema.safeParse(validCreate).success).toBe(true);
   });
 
-  it('accepte une image Supabase publique', () => {
+  it('accepte une image legacy publique', () => {
     const result = escapadeCreateSchema.safeParse({
       ...validCreate,
-      images: ['https://abc.supabase.co/storage/v1/object/public/images/ouidah.webp'],
+      images: ['https://project.supabase.co/storage/v1/object/public/images/ouidah.webp'],
     });
     expect(result.success).toBe(true);
   });

@@ -33,7 +33,7 @@ const POLL_MS = 30_000;
  * Dossier de vérification du gérant connecté.
  *
  * Source unique de vérité de la page de suivi : profil, statut et documents
- * viennent de l'API (Clerk + Supabase), jamais de valeurs codées en dur.
+ * viennent de l'API (Clerk + base de donn�es), jamais de valeurs codées en dur.
  * Le rechargement périodique est silencieux (pas de spinner plein écran) et
  * s'interrompt quand l'onglet est masqué.
  */

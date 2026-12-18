@@ -12,7 +12,7 @@ export const websocketUpgrade = (req: WebSocketRequest, res: Response, next: Nex
   // Check if this is a WebSocket upgrade request
   if (req.headers['upgrade']?.toLowerCase() === 'websocket') {
     // Store the WebSocket upgrade function for later use
-    req.ws = (response: Response) => {
+    req.ws = () => {
       // This would be implemented based on your WebSocket library
       // For example, with ws library:
       // const WebSocket = require('ws');

@@ -1,4 +1,4 @@
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 
 /**
  * Vrai si l'utilisateur appelant possède un profil gérant, vérifié ou non.
@@ -13,7 +13,7 @@ import { supabaseAdmin } from '../config/supabase';
  * poser la même question, et une porte posée deux fois finit par diverger.
  */
 export async function isGerantUser(authUserId: string): Promise<boolean> {
-  const { data } = await supabaseAdmin
+  const { data } = await dbAdmin
     .from('gerants')
     .select('id')
     .eq('clerk_user_id', authUserId)

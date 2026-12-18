@@ -11,11 +11,11 @@ import { getPublicBaseUrl } from '../db/storage';
  *    `STORAGE_PUBLIC_BASE_URL/images/…`. C'est le seul schéma autorisé à la
  *    création d'une annonce : impossible de référencer une photo stock du
  *    site, une image hébergée ailleurs (même déguisée en `/media/images/…`),
- *    un autre projet Supabase ou un document PDF.
+ *    un autre h�bergement ou un document PDF.
  *
  *  - `legacyImageUrlSchema` (compatibilité) : accepte en plus les formes
  *    historiques déjà présentes en base — `/images/…` (visuels embarqués dans
- *    le frontend) et `https://<projet>.supabase.co/storage/v1/object/public/
+ *    le frontend) et les anciennes URLs publiques h�berg�es historiques
  *    images/…` (anciens téléversements). Il ne sert qu'à la **modification**
  *    d'une annonce existante (pour ne pas casser les annonces déjà en ligne)
  *    et aux contenus éditoriaux (escapades). Les hôtes arbitraires et les
@@ -29,7 +29,7 @@ const IMAGE_EXTENSION_RE = /\.(?:jpe?g|png|webp|gif|avif)$/i;
 const SAFE_SEGMENTS_RE = /^[A-Za-z0-9._~-]+(?:\/[A-Za-z0-9._~-]+)*$/;
 
 // Formes historiques uniquement (aucun nouvel hôte arbitraire).
-const SUPABASE_LEGACY_RE =
+const LEGACY_HOSTED_IMAGE_RE =
   /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/images\/[A-Za-z0-9._~-]+(?:\/[A-Za-z0-9._~-]+)*$/;
 const LOCAL_LEGACY_RE = /^\/images\/[A-Za-z0-9._~-]+(?:\/[A-Za-z0-9._~-]+)*$/;
 
@@ -75,7 +75,7 @@ export function isPlatformImageUrl(value: string): boolean {
 
 /** Vrai si l'URL appartient à une forme historique déjà présente en base. */
 export function isLegacyStaticImageUrl(value: string): boolean {
-  if (LOCAL_LEGACY_RE.test(value) || SUPABASE_LEGACY_RE.test(value)) {
+  if (LOCAL_LEGACY_RE.test(value) || LEGACY_HOSTED_IMAGE_RE.test(value)) {
     return hasImageExtension(value);
   }
   return false;

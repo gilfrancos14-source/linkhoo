@@ -8,7 +8,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { logger } from '../lib/logger';
 import { publishNotificationChanged } from '../utils/realtime';
 
@@ -31,7 +31,7 @@ export async function notifyGerant(input: NotifyGerantInput): Promise<boolean> {
   if (!input.gerantId) return false;
 
   try {
-    const { error } = await supabaseAdmin.from('notifications').insert({
+    const { error } = await dbAdmin.from('notifications').insert({
       id: randomUUID(),
       type: input.type,
       room_title: null,

@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { supabaseAdmin } from '../../config/supabase';
+import { dbAdmin } from '../../config/db';
 import {
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
 } from '../../testHelpers/supertestApp';
 import {
   claimSucceededPayment,
@@ -19,9 +19,9 @@ vi.mock('../../db/pool', () => ({
   getPool: () => ({ query: mockPoolQuery }),
 }));
 
-vi.mock('../../config/supabase', async () => {
+vi.mock('../../config/db', async () => {
   const helper = await import('../../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 const PAYMENT = {
@@ -38,10 +38,10 @@ beforeEach(() => {
 
 describe('claimSucceededPayment', () => {
   it('active un premium via la RPC atomique', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payments: fakeChain({ data: { metadata: { premium_days: 30 } }, error: null }),
     });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: [], error: null } as never);
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({ data: [], error: null } as never);
 
     await claimSucceededPayment({
       reference: PAYMENT.reference,
@@ -51,7 +51,7 @@ describe('claimSucceededPayment', () => {
       currency: PAYMENT.currency,
     });
 
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('payment_claim_premium', {
+    expect(dbAdmin.rpc).toHaveBeenCalledWith('payment_claim_premium', {
       p_reference: PAYMENT.reference,
       p_provider_payment_id: 'dep_1',
       p_amount: 5_000,
@@ -61,8 +61,8 @@ describe('claimSucceededPayment', () => {
   });
 
   it('marque la réservation payée via payment_claim_booking', async () => {
-    useSupabaseTables(supabaseAdmin.from, {});
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: [], error: null } as never);
+    useDbTables(dbAdmin.from, {});
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({ data: [], error: null } as never);
 
     await claimSucceededPayment({
       reference: PAYMENT.reference,
@@ -72,7 +72,7 @@ describe('claimSucceededPayment', () => {
       currency: PAYMENT.currency,
     });
 
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('payment_claim_booking', {
+    expect(dbAdmin.rpc).toHaveBeenCalledWith('payment_claim_booking', {
       p_reference: PAYMENT.reference,
       p_provider_payment_id: 'dep_booking',
       p_amount: 5_000,
@@ -81,8 +81,8 @@ describe('claimSucceededPayment', () => {
   });
 
   it('utilise le claim générique pour un autre produit', async () => {
-    useSupabaseTables(supabaseAdmin.from, {});
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: [], error: null } as never);
+    useDbTables(dbAdmin.from, {});
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({ data: [], error: null } as never);
 
     await claimSucceededPayment({
       reference: PAYMENT.reference,
@@ -92,7 +92,7 @@ describe('claimSucceededPayment', () => {
       currency: PAYMENT.currency,
     });
 
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('payment_claim_succeeded', {
+    expect(dbAdmin.rpc).toHaveBeenCalledWith('payment_claim_succeeded', {
       p_reference: PAYMENT.reference,
       p_provider_payment_id: 'dep_2',
       p_amount: 5_000,
@@ -101,10 +101,10 @@ describe('claimSucceededPayment', () => {
   });
 
   it('clôt et marque payée la mission taxi via le claim générique', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payments: fakeChain({ data: { metadata: { mission_id: 'm-1' } }, error: null }),
     });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: [], error: null } as never);
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({ data: [], error: null } as never);
     mockPoolQuery.mockResolvedValue({ rows: [{ id: 'm-1' }], error: null, rowCount: 1 } as never);
 
     await claimSucceededPayment({
@@ -115,7 +115,7 @@ describe('claimSucceededPayment', () => {
       currency: 'XOF',
     });
 
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('payment_claim_succeeded', {
+    expect(dbAdmin.rpc).toHaveBeenCalledWith('payment_claim_succeeded', {
       p_reference: 'PAY-2026-TAXITX1',
       p_provider_payment_id: 'dep_taxi',
       p_amount: 5_000,
@@ -128,8 +128,8 @@ describe('claimSucceededPayment', () => {
   });
 
   it('propage une erreur RPC pour déclencher un rejeu pawaPay', async () => {
-    useSupabaseTables(supabaseAdmin.from, {});
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    useDbTables(dbAdmin.from, {});
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: null,
       error: { message: 'PAYMENT_AMOUNT_MISMATCH' },
     } as never);
@@ -149,7 +149,7 @@ describe('claimSucceededPayment', () => {
 describe('setPaymentStatusIfOpen', () => {
   it('ne met à jour que les statuts encore ouverts', async () => {
     const update = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, { payments: update });
+    useDbTables(dbAdmin.from, { payments: update });
 
     await setPaymentStatusIfOpen(PAYMENT.reference, 'canceled');
 

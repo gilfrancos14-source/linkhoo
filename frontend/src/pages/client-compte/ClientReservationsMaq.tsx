@@ -622,7 +622,7 @@ export default function ClientReservationsMaq({
               </div>
             )}
             {viewMode === 'calendar' && (
-              <ClientReservationsCalendar reservations={reservations} todayIso={todayIso} onDetail={(r) => navigate(r.room_id ? `${base}/chambre/${r.room_id}` : `${base}/recherche`)} onPay={onPay} />
+              <ClientReservationsCalendar reservations={reservations} todayIso={todayIso} onDetail={(r) => navigate(r.room_id ? `${base}/chambre/${r.room_id}` : `${base}/recherche`)} onPay={onPay} onCancel={onCancel} cancellingId={cancellingId} />
             )}
 
             {!reviewsError && reviewable.length > 0 && !reviewForm && (

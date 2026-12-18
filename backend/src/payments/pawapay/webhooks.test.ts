@@ -7,7 +7,7 @@ const { mockPoolQuery, mockFrom } = vi.hoisted(() => ({
   mockFrom: vi.fn(),
 }));
 
-vi.mock('../../config/supabase', () => ({ supabaseAdmin: { from: mockFrom } }));
+vi.mock('../../config/db', () => ({ dbAdmin: { from: mockFrom } }));
 vi.mock('../../db/pool', () => ({ pool: { query: mockPoolQuery } }));
 vi.mock('../../lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 

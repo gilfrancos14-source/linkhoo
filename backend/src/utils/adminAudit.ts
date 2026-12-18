@@ -22,11 +22,11 @@ export function logAdminAction(entry: AdminAuditEntry): void {
   // Les tests unitaires ne doivent pas ouvrir de connexion base.
   if (process.env.VITEST) return;
 
-  // Import paresseux : évite de charger la config Supabase au simple import du
+  // Import paresseux : évite de charger la config la base au simple import du
   // middleware (les tests de `requireAdminAuth` n'ont pas besoin de la base).
-  void import('../config/supabase')
-    .then(({ supabaseAdmin }) =>
-      supabaseAdmin
+  void import('../config/db')
+    .then(({ dbAdmin }) =>
+      dbAdmin
         .from('admin_audit_log')
         .insert({
           admin_id: entry.adminId ?? null,
@@ -43,7 +43,7 @@ export function logAdminAction(entry: AdminAuditEntry): void {
         }),
     )
     .catch((error: unknown) => {
-      console.warn('[admin-audit] module Supabase indisponible :', error);
+      console.warn('[admin-audit] module DB indisponible :', error);
     });
 }
 

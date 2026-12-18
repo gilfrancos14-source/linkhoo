@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import discoverRouter, { nextWeekendDates } from './discover';
-import { supabaseAdmin, supabasePublic } from '../config/supabase';
+import { dbAdmin, dbPublic } from '../config/db';
 import {
   marketFromRequest,
   nearestMarketFromRequest,
@@ -10,12 +10,12 @@ import {
 import {
   buildTestApp,
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
 } from '../testHelpers/supertestApp';
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('../services/geoIp', () => ({
@@ -37,7 +37,7 @@ const ROOM = {
 describe('GET /api/discover/local-rooms', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    useSupabaseTables(supabasePublic.from, {
+    useDbTables(dbPublic.from, {
       rooms: fakeChain({ data: [ROOM], error: null }),
     });
   });
@@ -49,7 +49,7 @@ describe('GET /api/discover/local-rooms', () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ market: null, rooms: [] });
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('renvoie les chambres du marché détecté', async () => {
@@ -74,14 +74,14 @@ describe('GET /api/discover/market', () => {
     vi.clearAllMocks();
   });
 
-  it('renvoie le marché détecté sans interroger Supabase', async () => {
+  it('renvoie le marché détecté sans interroger la base', async () => {
     vi.mocked(marketFromRequest).mockResolvedValue({ market: 'BJ', countryCode: 'BJ', status: 'ok' });
 
     const res = await request(app).get('/api/discover/market');
 
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ market: 'BJ', countryCode: 'BJ' });
-    expect(supabasePublic.from).not.toHaveBeenCalled();
+    expect(dbPublic.from).not.toHaveBeenCalled();
   });
 
   it('renvoie null quand le pays est inconnu', async () => {
@@ -111,7 +111,7 @@ describe('GET /api/discover/market', () => {
 describe('GET /api/discover/neighbor-rooms', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    useSupabaseTables(supabasePublic.from, {
+    useDbTables(dbPublic.from, {
       rooms: fakeChain({ data: [ROOM], error: null }),
     });
   });
@@ -159,7 +159,7 @@ describe('nextWeekendDates', () => {
 describe('GET /api/discover/weekend-rooms', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    useSupabaseTables(supabasePublic.from, {
+    useDbTables(dbPublic.from, {
       rooms: fakeChain({
         data: [
           { ...ROOM, id: 'libre' },
@@ -168,7 +168,7 @@ describe('GET /api/discover/weekend-rooms', () => {
         error: null,
       }),
     });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       reservations: fakeChain({
         data: [{ room_id: 'occupe' }],
         error: null,
@@ -199,7 +199,7 @@ describe('GET /api/discover/top-cities', () => {
       countryCode: 'CI',
       status: 'ok',
     });
-    useSupabaseTables(supabasePublic.from, {
+    useDbTables(dbPublic.from, {
       rooms: fakeChain({
         data: [
           { market: 'BJ', ville: 'Cotonou', disponible: true, img: '/images/a.webp' },
@@ -237,7 +237,7 @@ describe('GET /api/discover/top-cities', () => {
 describe('GET /api/discover/city-rooms', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    useSupabaseTables(supabasePublic.from, {
+    useDbTables(dbPublic.from, {
       rooms: fakeChain({
         data: [{ id: 'r1', title: 'Studio Cotonou', market: 'BJ', ville: 'Cotonou' }],
         error: null,

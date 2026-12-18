@@ -1,5 +1,5 @@
 import { createHash } from 'crypto';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { fieldsFor, PROTECTION_FIELDS, TRANSLATABLE_FIELDS } from './fields';
 
 /**
@@ -63,7 +63,7 @@ export async function attachTranslations<T extends { id?: unknown }>(
   type TranslationRow = { entity_id: string; field: string; value: string };
   let data: TranslationRow[] = [];
   try {
-    const result = await supabaseAdmin
+    const result = await dbAdmin
       .from('translations')
       .select('entity_id, field, value')
       .eq('entity_type', entityType)
@@ -114,7 +114,7 @@ export async function enqueueTranslations(
 
   for (const locale of TRANSLATION_LOCALES) {
     try {
-      await supabaseAdmin.from('translation_jobs').insert({
+      await dbAdmin.from('translation_jobs').insert({
         entity_type: entityType,
         entity_id: entityId,
         locale,

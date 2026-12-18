@@ -10,34 +10,16 @@ import { usesAdminCookie } from './utils/adminCookie';
 import { errorHandler } from './middleware/errorHandler';
 import { requireClerkAuth } from './middleware/clerkAuth';
 import type { RawBodyRequest } from './types/express';
-import roomsRouter from './routes/rooms';
-import categoriesRouter from './routes/categories';
-import bannersRouter from './routes/banners';
-import eventsRouter from './routes/events';
-import tourismRouter from './routes/tourism';
-import escapadesRouter from './routes/escapades';
-import translationsRouter from './routes/translations';
-import reservationsRouter from './routes/reservations';
-import newsletterRouter from './routes/newsletter';
-import contactRouter from './routes/contact';
-import notificationsRouter from './routes/notifications';
-import uploadRouter from './routes/upload';
-import mediaRouter from './routes/media';
-import gerantsRouter from './routes/gerants';
-import partnersRouter from './routes/partners';
-import clientsRouter from './routes/clients';
-import favoritesRouter from './routes/favorites';
-import reviewsRouter from './routes/reviews';
-import premiumRouter from './routes/premium';
-import paymentsRouter from './routes/payments';
-import payoutsRouter from './routes/payouts';
-import driverPayoutsRouter from './routes/driverPayouts';
-import missionTrackingRouter from './routes/missionTracking';import receiptsRouter from './routes/receipts';
-import discoverRouter from './routes/discover';
+import { API_SURFACES } from './http/surfaces/createSurface';
+import { publicSurface } from './http/surfaces/public';
+import { clientSurface } from './http/surfaces/client';
+import { gerantSurface } from './http/surfaces/gerant';
+import { chauffeurSurface } from './http/surfaces/chauffeur';
+import { mountLegacyRoutes } from './http/legacy';
 import adminRouter from './routes/admin';
+import mediaRouter from './routes/media';
+import uploadRouter from './routes/upload';
 import authRouter from './routes/auth';
-import promotionRouter from './routes/promotionRoutes';
-import piiRouter from './routes/piiRoutes';
 import { startNotificationPurge } from './utils/notificationPurge';
 import { shutdownPool } from './db/pool';
 import { warmUpImageCheck, productionImageCheckModeError } from './services/apartmentImageCheck';
@@ -46,12 +28,7 @@ import { startContactRetryJobs } from './services/contactRetry';
 import { startScheduledJobs } from './config/jobs';
 import { startLeaderElection } from './utils/leaderElection';
 import { initializeLocationTrackingTables } from './db/initLocationTracking';
-import driversRouter from './routes/drivers';
-import taxiBookingsRouter from './routes/taxi-bookings';
-import geocodeRouter from './routes/geocode';
-import messagesRouter from './routes/messages';
 import pawapayWebhookRouter from './routes/pawapayWebhook';
-import locationTrackingRouter from './routes/location-tracking';
 import { ChatWebSocketService } from './services/chatWebSocket';
 import { initializeTrackingService } from './services/locationTracking';
 import { locationTrackingApiService } from './services/locationTrackingApi';
@@ -197,16 +174,6 @@ const authLimiter = rateLimit({
   message: { error: 'Trop de requêtes, veuillez réessayer plus tard' },
 });
 
-const driverLoginLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 30,
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  store: createRateLimitStore('driver-login'),
-  keyGenerator: userOrIpKey,
-  message: { error: 'Trop de tentatives de connexion, veuillez réessayer plus tard' },
-});
-
 const uploadLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   limit: 300,
@@ -222,6 +189,15 @@ const adminLoginLimiter = rateLimit({
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   store: createRateLimitStore('admin-login'),
+  message: { error: 'Trop de tentatives de connexion, veuillez réessayer plus tard' },
+});
+
+const driverLoginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  store: createRateLimitStore('driver-login'),
   message: { error: 'Trop de tentatives de connexion, veuillez réessayer plus tard' },
 });
 
@@ -271,6 +247,13 @@ const PUBLIC_CACHE_PATHS = [
   '/api/escapades',
   '/api/reviews/featured',
   '/api/rooms/popular',
+  '/api/public/banners',
+  '/api/public/categories',
+  '/api/public/events',
+  '/api/public/tourism',
+  '/api/public/escapades',
+  '/api/public/reviews/featured',
+  '/api/public/rooms/popular',
 ];
 app.use((req, res, next) => {
   if (req.method === 'GET' && PUBLIC_CACHE_PATHS.includes(req.path)) {
@@ -324,57 +307,30 @@ app.use((req, res, next) => {
   return res.status(403).json({ error: 'Origine non autorisée' });
 });
 app.use('/api', writeLimiter);
-app.use('/api/upload', uploadLimiter);
+app.use('/api/upload', uploadLimiter, uploadRouter);
 app.use('/api/premium/confirm', paymentFlowLimiter);
 
-app.use('/api/rooms', roomsRouter);
-app.use('/api/categories', categoriesRouter);
-app.use('/api/banners', bannersRouter);
-app.use('/api/events', eventsRouter);
-app.use('/api/tourism', tourismRouter);
-app.use('/api/escapades', escapadesRouter);
-app.use('/api/translations', translationsRouter);
-app.use('/api/reservations', reservationsRouter);
-app.use('/api/newsletter', newsletterRouter);
-app.use('/api/contact', contactRouter);
-app.use('/api/notifications', notificationsRouter);
-app.use('/api/upload', uploadRouter);
+// Surfaces par acteur — URLs canoniques (voir backend/docs/api-acteurs.md).
+// Les surfaces encore vides traversent les requêtes : elles seront peuplées
+// phase par phase, les alias historiques restant actifs entre-temps.
+app.use(API_SURFACES.public, publicSurface);
+app.use(API_SURFACES.client, clientSurface);
+app.use(API_SURFACES.gerant, gerantSurface);
+app.use(API_SURFACES.chauffeur, chauffeurSurface);
+
+// Routes techniques partagées (hors surface d'acteur).
 app.use('/api/media', mediaRouter);
 app.use('/api/auth', requireClerkAuth, authLimiter, authRouter);
-app.use('/api/gerants', requireClerkAuth, gerantsRouter);
-app.use('/api/partners', partnersRouter);
-app.use('/api/clients', requireClerkAuth, clientsRouter);
-app.use('/api/favorites', requireClerkAuth, favoritesRouter);
-app.use('/api/reviews', reviewsRouter);
-app.use('/api/messages', messagesRouter);
-app.use('/api/premium', premiumRouter);
-app.use('/api/payments', paymentsRouter);
-app.use('/api/receipts', receiptsRouter);
-app.use('/api/discover', discoverRouter);
-app.use('/api/payouts', requireClerkAuth, payoutsRouter);
-app.use('/api/driver-payouts', driverPayoutsRouter);
-app.use('/api/mission-tracking', missionTrackingRouter);
 // Le parser pawaPay (avec `verify`) est monté plus haut, avant le global.
 // Ici on ne monte que le router : `req.rawBody` est déjà peuplé.
 app.use('/api/webhooks/pawapay', pawapayWebhookRouter);
-// Routes pour les chauffeurs
-app.use('/api/drivers/login', driverLoginLimiter);
-app.use('/api/drivers', driversRouter);
-// Routes pour les réservations de taxi
-app.use('/api/taxi-bookings', taxiBookingsRouter);
-app.use('/api/geocode', geocodeRouter);
-// Routes pour le chat
 
-// Routes pour le suivi de localisation
-app.use('/api/location-tracking', locationTrackingRouter);
-// Le limiteur ne couvre que la route de connexion ; le routeur admin n'est
-// monté qu'une fois (ci-dessous). Un second montage du routeur sous
-// `/api/admin/login` exposait inutilement tout le back-office à cette URL.
+// Surface admin canonique (les alias legacy ont �t� retir�s).
 app.use('/api/admin/login', adminLoginLimiter);
 app.use('/api/admin', adminRouter);
-// Routes de sécurité
-app.use('/api/pii', piiRouter);
-app.use('/api/promotion', promotionRouter);
+
+// Alias legacy (compat) : routes plates historiques -> surfaces canoniques.
+mountLegacyRoutes(app, { driverLoginLimiter, adminLoginLimiter }, { skipPaths: ['/api/admin'] });
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
@@ -453,7 +409,7 @@ const locationTrackingService = initializeTrackingService(server);
 // broadcaster garantit qu'une position écrite via /api/location-tracking est
 // diffusée en temps réel aux clients qui suivent le chauffeur.
 locationTrackingApiService.setBroadcaster(locationTrackingService);
-const chatWebSocketService = new ChatWebSocketService(server, locationTrackingService);
+const _chatWebSocketService = new ChatWebSocketService(server, locationTrackingService);
 
 process.on('unhandledRejection', (reason, _promise) => {
   console.error('[FATAL] Unhandled Rejection:', reason);

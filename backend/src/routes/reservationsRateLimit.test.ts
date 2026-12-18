@@ -2,18 +2,18 @@ import request from 'supertest';
 import { verifyToken } from '@clerk/backend';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import reservationsRouter from './reservations';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import {
   buildTestApp,
   clerkBearer,
   defaultVerifyToken,
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
 } from '../testHelpers/supertestApp';
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('@clerk/backend', () => ({
@@ -52,13 +52,13 @@ beforeEach(() => {
     },
     error: null,
   });
-  useSupabaseTables(supabaseAdmin.from, {
+  useDbTables(dbAdmin.from, {
     rooms,
     clients: fakeChain({ data: { email: 'jean@example.ci' }, error: null }),
     reservations: fakeChain({ data: null, error: null }),
     notifications: fakeChain({ data: null, error: null }),
   });
-  vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+  vi.mocked(dbAdmin.rpc).mockResolvedValue({
     data: [{ id: 'resa-1', statut: 'en_attente' }],
     error: null,
   } as never);

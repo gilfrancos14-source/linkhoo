@@ -1,13 +1,10 @@
 #!/usr/bin/env node
 
-import { spawn } from 'child_process';
 import { WebSocketServer } from 'ws';
 import { createServer } from 'http';
 import { ChatWebSocketService } from '../services/chatWebSocket';
 import { LocationTrackingService } from '../services/locationTracking';
 import { ChatRoomManager } from '../utils/chatRoomManager';
-import { rateLimitWebSocket } from '../middleware/rateLimiterWebSocket';
-import { authenticateWebSocket } from '../middleware/websocketAuth';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -48,7 +45,7 @@ const wss = new WebSocketServer({
 });
 
 // WebSocket connection handler
-wss.on('connection', (ws, req) => {
+wss.on('connection', (ws, _req) => {
   console.log('New WebSocket connection');
   
   let userId = null;

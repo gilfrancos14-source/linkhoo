@@ -3,7 +3,7 @@ import { verifyToken } from '@clerk/backend';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import gerantsRouter from './gerants';
 import { requireClerkAuth } from '../middleware/clerkAuth';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { publishNotificationChanged } from '../utils/realtime';
 import {
   buildTestApp,
@@ -11,14 +11,14 @@ import {
   defaultVerifyToken,
   fakeChain,
   SIGNED_TEST_URL,
-  supabaseStorage,
-  useSupabaseTables,
+  dbStorage,
+  useDbTables,
   type FakeChain,
 } from '../testHelpers/supertestApp';
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('@clerk/backend', () => ({
@@ -64,7 +64,7 @@ let notifications: FakeChain;
 type TableName = 'gerants' | 'clients' | 'verification_documents' | 'notifications';
 
 function stubTables(tables: Partial<Record<TableName, FakeChain | FakeChain[]>>): void {
-  useSupabaseTables(supabaseAdmin.from, {
+  useDbTables(dbAdmin.from, {
     gerants,
     clients,
     verification_documents: documents,
@@ -382,7 +382,7 @@ describe('POST /api/gerants/:id/documents', () => {
         file_url: null,
       }),
     );
-    expect(supabaseStorage().createSignedUrl).toHaveBeenCalledWith('user_1/front.webp', 3600);
+    expect(dbStorage().createSignedUrl).toHaveBeenCalledWith('user_1/front.webp', 3600);
     expect(res.body.file_url).toBe(SIGNED_TEST_URL);
   });
 
@@ -420,7 +420,7 @@ describe('POST /api/gerants/:id/documents', () => {
         rejection_reason: null,
       }),
     );
-    expect(supabaseStorage().remove).toHaveBeenCalledWith(['user_1/ancien.webp']);
+    expect(dbStorage().remove).toHaveBeenCalledWith(['user_1/ancien.webp']);
   });
 });
 
@@ -448,7 +448,7 @@ describe('GET /api/gerants/:id/documents', () => {
       .set('Authorization', clerkBearer('user_1'));
 
     expect(res.status).toBe(200);
-    expect(supabaseStorage().createSignedUrl).toHaveBeenCalledWith(
+    expect(dbStorage().createSignedUrl).toHaveBeenCalledWith(
       'user_1/front.webp',
       3600,
     );
@@ -468,7 +468,7 @@ describe('GET /api/gerants/:id/documents', () => {
       .set('Authorization', clerkBearer('user_1'));
 
     expect(res.status).toBe(200);
-    expect(supabaseStorage().createSignedUrl).not.toHaveBeenCalled();
+    expect(dbStorage().createSignedUrl).not.toHaveBeenCalled();
     expect(res.body[0].file_url).toBeNull();
   });
 
@@ -485,7 +485,7 @@ describe('GET /api/gerants/:id/documents', () => {
       .set('Authorization', clerkBearer('user_1'));
 
     expect(res.status).toBe(200);
-    expect(supabaseStorage().createSignedUrl).toHaveBeenCalledWith(
+    expect(dbStorage().createSignedUrl).toHaveBeenCalledWith(
       '0f8fad5b-d9cb-469f-a165-70867728950e.webp',
       3600,
     );
@@ -499,7 +499,7 @@ describe('GET /api/gerants/:id/documents', () => {
       error: null,
     });
     stubTables({});
-    vi.mocked(supabaseStorage().createSignedUrl).mockResolvedValueOnce({
+    vi.mocked(dbStorage().createSignedUrl).mockResolvedValueOnce({
       data: null,
       error: { message: 'introuvable' },
     });
@@ -545,7 +545,7 @@ describe('DELETE /api/gerants/:id/documents/:docId', () => {
       .set('Authorization', clerkBearer('user_1'));
 
     expect(res.status).toBe(204);
-    expect(supabaseStorage().remove).toHaveBeenCalledWith(['user_1/front.webp']);
+    expect(dbStorage().remove).toHaveBeenCalledWith(['user_1/front.webp']);
     expect(deleteResult.delete).toHaveBeenCalled();
   });
 });

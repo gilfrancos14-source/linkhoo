@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import eventsRouter from './events';
-import { supabaseAdmin, supabasePublic } from '../config/supabase';
+import { dbAdmin, dbPublic } from '../config/db';
 import {
   adminToken,
   buildTestApp,
@@ -13,9 +13,9 @@ vi.hoisted(() => {
   process.env.ADMIN_JWT_SECRET = 'secret-de-test';
 });
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 const validEvent = {
@@ -43,7 +43,7 @@ function superadminChain(): FakeChain {
 // requirePermission lit la table admins à chaque requête authentifiée :
 // on la route vers un superadmin, le reste vers la chaîne du test.
 function mockAdminFrom(chain: FakeChain): void {
-  vi.mocked(supabaseAdmin.from).mockImplementation(
+  vi.mocked(dbAdmin.from).mockImplementation(
     ((table: string) => (table === 'admins' ? superadminChain() : chain)) as never,
   );
 }
@@ -52,7 +52,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   publicChain = fakeChain({ data: [], error: null });
   adminChain = fakeChain({ data: null, error: null });
-  vi.mocked(supabasePublic.from).mockReturnValue(publicChain as never);
+  vi.mocked(dbPublic.from).mockReturnValue(publicChain as never);
   mockAdminFrom(adminChain);
 });
 
@@ -120,7 +120,7 @@ describe('POST /api/events', () => {
   });
 
   it('403 si l’admin connecté n’a pas la permission evenements', async () => {
-    vi.mocked(supabaseAdmin.from).mockImplementation(
+    vi.mocked(dbAdmin.from).mockImplementation(
       ((table: string) =>
         table === 'admins'
           ? fakeChain({

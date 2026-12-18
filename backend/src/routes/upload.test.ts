@@ -3,7 +3,7 @@ import { verifyToken } from '@clerk/backend';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import sharp from 'sharp';
 import uploadRouter from './upload';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import {
   checkApartmentImage,
   IMAGE_CHECK_REJECT_MESSAGE,
@@ -16,8 +16,8 @@ import {
   clerkBearer,
   defaultVerifyToken,
   fakeChain,
-  supabaseStorage,
-  useSupabaseTables,
+  dbStorage,
+  useDbTables,
   type FakeChain,
 } from '../testHelpers/supertestApp';
 
@@ -25,9 +25,9 @@ vi.hoisted(() => {
   process.env.ADMIN_JWT_SECRET = 'secret-de-test';
 });
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('@clerk/backend', () => ({
@@ -73,7 +73,7 @@ beforeEach(() => {
     motif: 'photo_appartement',
   });
   gerants = fakeChain({ data: null, error: null });
-  useSupabaseTables(supabaseAdmin.from, { gerants });
+  useDbTables(dbAdmin.from, { gerants });
 });
 
 describe("POST /api/upload — contrôle d'accès", () => {
@@ -115,7 +115,7 @@ describe("POST /api/upload — contrôle d'accès", () => {
 
   it('200 : un gérant connecté peut téléverser', async () => {
     gerants = fakeChain({ data: { id: 'g1' }, error: null });
-    useSupabaseTables(supabaseAdmin.from, { gerants });
+    useDbTables(dbAdmin.from, { gerants });
 
     const res = await request(app)
       .post('/api/upload')
@@ -129,7 +129,7 @@ describe("POST /api/upload — contrôle d'accès", () => {
 describe('POST /api/upload — fichier', () => {
   it('400 si aucun fichier nest envoyé', async () => {
     gerants = fakeChain({ data: { id: 'g1' }, error: null });
-    useSupabaseTables(supabaseAdmin.from, { gerants });
+    useDbTables(dbAdmin.from, { gerants });
 
     const res = await request(app)
       .post('/api/upload')
@@ -141,7 +141,7 @@ describe('POST /api/upload — fichier', () => {
 
   it('400 si le type mime est interdit', async () => {
     gerants = fakeChain({ data: { id: 'g1' }, error: null });
-    useSupabaseTables(supabaseAdmin.from, { gerants });
+    useDbTables(dbAdmin.from, { gerants });
 
     const res = await request(app)
       .post('/api/upload')
@@ -157,7 +157,7 @@ describe('POST /api/upload — fichier', () => {
 
   it('400 si le contenu ne correspond pas à la signature annoncée', async () => {
     gerants = fakeChain({ data: { id: 'g1' }, error: null });
-    useSupabaseTables(supabaseAdmin.from, { gerants });
+    useDbTables(dbAdmin.from, { gerants });
 
     const res = await request(app)
       .post('/api/upload')
@@ -173,7 +173,7 @@ describe('POST /api/upload — fichier', () => {
 
   it('413 si le fichier dépasse 10 Mo', async () => {
     gerants = fakeChain({ data: { id: 'g1' }, error: null });
-    useSupabaseTables(supabaseAdmin.from, { gerants });
+    useDbTables(dbAdmin.from, { gerants });
 
     const res = await request(app)
       .post('/api/upload')
@@ -189,7 +189,7 @@ describe('POST /api/upload — fichier', () => {
 
   it('400 sur un bucket inconnu', async () => {
     gerants = fakeChain({ data: { id: 'g1' }, error: null });
-    useSupabaseTables(supabaseAdmin.from, { gerants });
+    useDbTables(dbAdmin.from, { gerants });
 
     const res = await request(app)
       .post('/api/upload')
@@ -205,7 +205,7 @@ describe('POST /api/upload — fichier', () => {
 describe('POST /api/upload — mise en ligne', () => {
   it('200 : compresse une image en WebP et renvoie une URL publique', async () => {
     gerants = fakeChain({ data: { id: 'g1' }, error: null });
-    useSupabaseTables(supabaseAdmin.from, { gerants });
+    useDbTables(dbAdmin.from, { gerants });
 
     const res = await request(app)
       .post('/api/upload')
@@ -220,7 +220,7 @@ describe('POST /api/upload — mise en ligne', () => {
 
   it('400 : un PDF ne peut pas être publié comme photo d’annonce', async () => {
     gerants = fakeChain({ data: { id: 'g1' }, error: null });
-    useSupabaseTables(supabaseAdmin.from, { gerants });
+    useDbTables(dbAdmin.from, { gerants });
 
     const res = await request(app)
       .post('/api/upload')
@@ -234,7 +234,7 @@ describe('POST /api/upload — mise en ligne', () => {
 
   it('400 : un PDF sur le bucket images explicite est refusé', async () => {
     gerants = fakeChain({ data: { id: 'g1' }, error: null });
-    useSupabaseTables(supabaseAdmin.from, { gerants });
+    useDbTables(dbAdmin.from, { gerants });
 
     const res = await request(app)
       .post('/api/upload')
@@ -248,7 +248,7 @@ describe('POST /api/upload — mise en ligne', () => {
 
   it('200 : le bucket verification-docs renvoie une URL signée', async () => {
     gerants = fakeChain({ data: { id: 'g1' }, error: null });
-    useSupabaseTables(supabaseAdmin.from, { gerants });
+    useDbTables(dbAdmin.from, { gerants });
 
     const res = await request(app)
       .post('/api/upload')
@@ -268,7 +268,7 @@ describe('POST /api/upload — mise en ligne', () => {
 describe('POST /api/upload — signatures dart', () => {
   beforeEach(() => {
     gerants = fakeChain({ data: { id: 'g1' }, error: null });
-    useSupabaseTables(supabaseAdmin.from, { gerants });
+    useDbTables(dbAdmin.from, { gerants });
   });
 
   const JPEG_SIGNATURE = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
@@ -346,7 +346,7 @@ describe('POST /api/upload — signatures dart', () => {
 describe('POST /api/upload — échecs des artefacts', () => {
   beforeEach(() => {
     gerants = fakeChain({ data: { id: 'g1' }, error: null });
-    useSupabaseTables(supabaseAdmin.from, { gerants });
+    useDbTables(dbAdmin.from, { gerants });
   });
 
   it('400 sur un champ de fichier inattendu (erreur multer)', async () => {
@@ -416,7 +416,7 @@ describe('POST /api/upload — échecs des artefacts', () => {
 describe('POST /api/upload — vérification des images', () => {
   beforeEach(() => {
     gerants = fakeChain({ data: { id: 'g1' }, error: null });
-    useSupabaseTables(supabaseAdmin.from, { gerants });
+    useDbTables(dbAdmin.from, { gerants });
   });
 
   it("400 : refuse une image qui n'est pas un appartement", async () => {
@@ -436,7 +436,7 @@ describe('POST /api/upload — vérification des images', () => {
     expect(res.body.error).toBe(IMAGE_CHECK_REJECT_MESSAGE);
     expect(res.body.motif).toBe('sujet_inconnu');
     // sharp lit les dimensions avant l'analyse, mais ne compresse ni ne stocke.
-    expect(supabaseStorage().upload).not.toHaveBeenCalled();
+    expect(dbStorage().upload).not.toHaveBeenCalled();
   });
 
   it("l'admin est exempté de la vérification", async () => {
@@ -500,7 +500,7 @@ describe('POST /api/upload — vérification des images', () => {
     expect(res.status).toBe(400);
     expect(res.body.error).toContain('mégapixels');
     expect(checkApartmentImage).not.toHaveBeenCalled();
-    expect(supabaseStorage().upload).not.toHaveBeenCalled();
+    expect(dbStorage().upload).not.toHaveBeenCalled();
   });
 
   it('400 : refuse une image dont les dimensions sont illisibles', async () => {
@@ -520,7 +520,7 @@ describe('POST /api/upload — vérification des images', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error).toContain('illisible');
-    expect(supabaseStorage().upload).not.toHaveBeenCalled();
+    expect(dbStorage().upload).not.toHaveBeenCalled();
   });
 });
 

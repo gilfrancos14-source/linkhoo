@@ -11,11 +11,11 @@ function file(sql: string, filename = '0001_test.sql'): MigrationFile {
 /** Répertoire des migrations réelles, que le test tourne depuis backend/ ou depuis la racine. */
 function migrationsDirectory(): string {
   const candidates = [
-    path.resolve(process.cwd(), 'supabase/migrations'),
-    path.resolve(process.cwd(), 'backend/supabase/migrations'),
+    path.resolve(process.cwd(), 'migrations'),
+    path.resolve(process.cwd(), 'backend/migrations'),
   ];
   const found = candidates.find((candidate) => existsSync(candidate));
-  if (!found) throw new Error('Répertoire supabase/migrations introuvable');
+  if (!found) throw new Error('Répertoire migrations introuvable');
   return found;
 }
 

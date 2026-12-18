@@ -8,7 +8,7 @@
  * ouvrirait un checkout non voulu.
  */
 
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import type { MarketCode } from '../config/markets';
 
 export interface PaymentPolicy {
@@ -40,7 +40,7 @@ function toNumber(value: unknown, fallback: number): number {
 }
 
 export async function getPaymentPolicy(market: MarketCode): Promise<PaymentPolicy> {
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('payment_policies')
     .select(
       'market, online_payment_enabled, deposit_percent, commission_percent, payout_delay_hours',

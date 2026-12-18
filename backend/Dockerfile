@@ -35,7 +35,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
 # Les migrations SQL sont embarquées : `node dist/db/migrateCli.js` doit
 # pouvoir les lire depuis l'image.
-COPY supabase ./supabase
+COPY migrations ./migrations
 # Gabarit HTML du reçu de paiement (lu à l'exécution par src/routes/receipts.ts).
 COPY templates ./templates
 # Base GeoIP CC0 (pays + traits VPN/proxy) : téléchargée au build, aucun appel

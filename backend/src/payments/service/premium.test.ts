@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { supabaseAdmin } from '../../config/supabase';
-import { fakeChain, useSupabaseTables } from '../../testHelpers/supertestApp';
+import { dbAdmin } from '../../config/db';
+import { fakeChain, useDbTables } from '../../testHelpers/supertestApp';
 import { createCheckout } from './checkout';
 import { lookupProviderPayment } from './providerStatus';
 import { confirmPremiumPayment, createPremiumCheckout } from './premium';
 
-vi.mock('../../config/supabase', async () => {
+vi.mock('../../config/db', async () => {
   const helper = await import('../../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('./checkout', () => ({
@@ -45,7 +45,7 @@ function stubPaymentTables(
   payment: Record<string, unknown> | null,
   gerant: Record<string, unknown> | null = GERANT,
 ): void {
-  useSupabaseTables((supabaseAdmin as unknown as { from: unknown }).from, {
+  useDbTables((dbAdmin as unknown as { from: unknown }).from, {
     payments: fakeChain({ data: payment, error: null }),
     gerants: fakeChain({ data: gerant, error: null }),
   });
@@ -133,7 +133,7 @@ describe('confirmPremiumPayment', () => {
       gerant: expect.objectContaining({ id: 'g1' }),
     });
     expect(lookupProviderPayment).not.toHaveBeenCalled();
-    expect(supabaseAdmin.rpc).not.toHaveBeenCalled();
+    expect(dbAdmin.rpc).not.toHaveBeenCalled();
   });
 
   it('refuse un paiement sans checkout pawaPay', async () => {
@@ -166,7 +166,7 @@ describe('confirmPremiumPayment', () => {
       payment: { id: 'dep_1', amount: 5_000, currency: 'XOF' },
       latestStatus: 'succeeded',
     });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: [
         {
           payment_id: 'pay-1',
@@ -182,7 +182,7 @@ describe('confirmPremiumPayment', () => {
     const result = await confirmPremiumPayment(PAYMENT.reference, 'user_1');
 
     expect(lookupProviderPayment).toHaveBeenCalledWith(PAYMENT.reference);
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('payment_claim_premium', {
+    expect(dbAdmin.rpc).toHaveBeenCalledWith('payment_claim_premium', {
       p_reference: PAYMENT.reference,
       p_provider_payment_id: 'dep_1',
       p_amount: 5_000,
@@ -201,7 +201,7 @@ describe('confirmPremiumPayment', () => {
       payment: { id: 'dep_1', amount: 5_000, currency: 'XOF' },
       latestStatus: 'succeeded',
     });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
       data: null,
       error: { message: 'PAYMENT_AMOUNT_MISMATCH' },
     } as never);

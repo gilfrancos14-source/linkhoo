@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { WebSocket } from 'ws';
 import { createServer } from 'http';
-import { initializeWebSocketManager, getWebSocketManager } from './websocketServer';
+import { initializeWebSocketManager } from './websocketServer';
 
 describe('WebSocket Server', () => {
   let server: any;

@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { supabaseAdmin } from '../../config/supabase';
-import { fakeChain, useSupabaseTables } from '../../testHelpers/supertestApp';
+import { dbAdmin } from '../../config/db';
+import { fakeChain, useDbTables } from '../../testHelpers/supertestApp';
 import { getRefund } from '../pawapay/refunds';
 import { applyRefundProviderStatus, requestReservationRefund } from './refund';
 import { listAdminRefunds, retryAdminRefund, syncAdminRefund } from './refundAdmin';
 
-vi.mock('../../config/supabase', async () => {
+vi.mock('../../config/db', async () => {
   const helper = await import('../../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('./refund', async (importOriginal) => {
@@ -67,7 +67,7 @@ beforeEach(() => {
 
 describe('listAdminRefunds', () => {
   it('compte les trois statuts et joint paiement + réservation', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_refunds: [
         fakeChain({
           data: [{ status: 'failed' }, { status: 'failed' }, { status: 'manual_required' }],
@@ -101,7 +101,7 @@ describe('listAdminRefunds', () => {
   });
 
   it('scope processing ne renvoie que les remboursements en vol', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_refunds: [
         fakeChain({ data: [{ status: 'processing' }], error: null }),
         fakeChain({
@@ -121,7 +121,7 @@ describe('listAdminRefunds', () => {
   });
 
   it('tolère une réservation absente du join', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_refunds: [
         fakeChain({ data: [{ status: 'failed' }], error: null }),
         fakeChain({ data: [refundRow()], error: null }),
@@ -140,7 +140,7 @@ describe('retryAdminRefund', () => {
   it('relance un remboursement failed avec la raison d’origine', async () => {
     const oldRefund = fakeChain({ data: refundRow(), error: null });
     const superseded = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_refunds: [oldRefund, superseded],
       payments: fakeChain({ data: PAYMENT_ROW, error: null }),
     });
@@ -159,7 +159,7 @@ describe('retryAdminRefund', () => {
       reasonDetails: 'Annulation par le client',
       requestedBy: 'admin:admin-1',
     });
-    expect(supabaseAdmin.rpc).not.toHaveBeenCalled();
+    expect(dbAdmin.rpc).not.toHaveBeenCalled();
     // L'ancienne tentative remplacée sort du panneau « à traiter ».
     expect(superseded.update).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'canceled', provider_status: 'superseded_by_retry' }),
@@ -172,11 +172,11 @@ describe('retryAdminRefund', () => {
       error: null,
     });
     const superseded = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_refunds: [oldRefund, superseded],
       payments: fakeChain({ data: PAYMENT_ROW, error: null }),
     });
-    vi.mocked(supabaseAdmin.rpc).mockResolvedValue({ data: null, error: null } as never);
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({ data: null, error: null } as never);
     vi.mocked(requestReservationRefund).mockResolvedValue({
       requested: true,
       status: 'processing',
@@ -185,7 +185,7 @@ describe('retryAdminRefund', () => {
 
     await retryAdminRefund(REFUND_ID, 'admin-1');
 
-    expect(supabaseAdmin.rpc).toHaveBeenCalledWith('payment_cancel_refund', {
+    expect(dbAdmin.rpc).toHaveBeenCalledWith('payment_cancel_refund', {
       p_refund_id: REFUND_ID,
     });
     expect(requestReservationRefund).toHaveBeenCalledTimes(1);
@@ -197,7 +197,7 @@ describe('retryAdminRefund', () => {
   it('sort l’ancienne tentative du panneau quand un remboursement est déjà vivant', async () => {
     const oldRefund = fakeChain({ data: refundRow(), error: null });
     const superseded = fakeChain({ data: null, error: null });
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_refunds: [oldRefund, superseded],
       payments: fakeChain({ data: PAYMENT_ROW, error: null }),
     });
@@ -217,7 +217,7 @@ describe('retryAdminRefund', () => {
   });
 
   it('refuse un remboursement déjà abouti', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_refunds: fakeChain({ data: refundRow({ status: 'succeeded' }), error: null }),
     });
 
@@ -229,7 +229,7 @@ describe('retryAdminRefund', () => {
   });
 
   it('refuse un remboursement encore en vol', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_refunds: fakeChain({ data: refundRow({ status: 'processing' }), error: null }),
     });
 
@@ -240,7 +240,7 @@ describe('retryAdminRefund', () => {
   });
 
   it('404 quand le remboursement est inconnu', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_refunds: fakeChain({ data: null, error: null }),
     });
 
@@ -251,7 +251,7 @@ describe('retryAdminRefund', () => {
   });
 
   it('refuse quand le paiement source n’est plus réussi', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_refunds: fakeChain({ data: refundRow(), error: null }),
       payments: fakeChain({ data: { ...PAYMENT_ROW, status: 'refunded' }, error: null }),
     });
@@ -263,7 +263,7 @@ describe('retryAdminRefund', () => {
   });
 
   it('refuse quand pawaPay n’a pas d’identifiant de paiement', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_refunds: fakeChain({ data: refundRow(), error: null }),
       payments: fakeChain({ data: { ...PAYMENT_ROW, provider_payment_id: null }, error: null }),
     });
@@ -279,7 +279,7 @@ describe('retryAdminRefund', () => {
 
 describe('syncAdminRefund', () => {
   it('applique un COMPLETED relu chez pawaPay', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_refunds: [
         fakeChain({ data: refundRow({ status: 'processing' }), error: null }),
         fakeChain({ data: refundRow({ status: 'succeeded' }), error: null }),
@@ -301,7 +301,7 @@ describe('syncAdminRefund', () => {
   });
 
   it('mappe un FAILED provider sans le confondre avec un succès', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_refunds: [
         fakeChain({ data: refundRow({ status: 'processing' }), error: null }),
         fakeChain({ data: refundRow({ status: 'failed' }), error: null }),
@@ -323,7 +323,7 @@ describe('syncAdminRefund', () => {
   });
 
   it('bascule en manual_required sans identifiant provider', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_refunds: [
         fakeChain({ data: refundRow({ status: 'processing', provider_refund_id: null }), error: null }),
         fakeChain({ data: null, error: null }),
@@ -342,7 +342,7 @@ describe('syncAdminRefund', () => {
   });
 
   it('ne rappelle pas pawaPay pour un remboursement déjà abouti', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_refunds: fakeChain({ data: refundRow({ status: 'succeeded' }), error: null }),
     });
 
@@ -353,7 +353,7 @@ describe('syncAdminRefund', () => {
   });
 
   it('404 quand le remboursement est inconnu', async () => {
-    useSupabaseTables(supabaseAdmin.from, {
+    useDbTables(dbAdmin.from, {
       payment_refunds: fakeChain({ data: null, error: null }),
     });
 

@@ -3,7 +3,7 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { supabaseAdmin } from '../../config/supabase';
+import { dbAdmin } from '../../config/db';
 import type { MarketCode } from '../../config/markets';
 import { PaymentServiceError } from '../errors';
 import { createPawapayCheckout, resolveFxRate } from '../pawapay/checkouts';
@@ -67,7 +67,7 @@ async function findReusablePayment(
   if (!input.reusePendingPayment) return null;
   if (!input.reservationId && !input.gerantClerkUserId) return null;
 
-  let query = supabaseAdmin
+  let query = dbAdmin
     .from('payments')
     .select('reference, checkout_url, amount, currency, amount_xof, fx_rate, expires_at')
     .eq('purpose', input.purpose)
@@ -133,7 +133,7 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Checko
   const reference = buildPaymentReference();
   const now = new Date();
 
-  const { data: inserted, error: insertError } = await supabaseAdmin
+  const { data: inserted, error: insertError } = await dbAdmin
     .from('payments')
     .insert({
       reference,
@@ -198,7 +198,7 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Checko
       metadata: input.metadata,
     });
 
-    const { error: pawapayUpdateError } = await supabaseAdmin
+    const { error: pawapayUpdateError } = await dbAdmin
       .from('payments')
       .update({
         amount: checkoutResult.amount,
@@ -215,7 +215,7 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Checko
 
     if (pawapayUpdateError) {
       try {
-        await supabaseAdmin
+        await dbAdmin
           .from('payments')
           .update({
             status: 'failed',
@@ -245,7 +245,7 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Checko
     const message = error instanceof Error ? error.message : 'Création du checkout impossible';
 
     try {
-      await supabaseAdmin
+      await dbAdmin
         .from('payments')
         .update({
           status: 'failed',

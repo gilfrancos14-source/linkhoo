@@ -2,12 +2,12 @@ import { Router, type RequestHandler } from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { requireProfile } from './requireProfile';
-import { supabaseAdmin } from '../config/supabase';
-import { buildTestApp, fakeChain, useSupabaseTables } from '../testHelpers/supertestApp';
+import { dbAdmin } from '../config/db';
+import { buildTestApp, fakeChain, useDbTables } from '../testHelpers/supertestApp';
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 /** Pose req.auth depuis l’en-tête `x-user-id` (absent → aucune auth). */
@@ -32,7 +32,7 @@ let clients: ReturnType<typeof fakeChain>;
 let gerants: ReturnType<typeof fakeChain>;
 
 function stubTables(): void {
-  useSupabaseTables(supabaseAdmin.from, { clients, gerants });
+  useDbTables(dbAdmin.from, { clients, gerants });
 }
 
 beforeEach(() => {
@@ -43,18 +43,18 @@ beforeEach(() => {
 });
 
 describe('requireProfile — absence d’authentification', () => {
-  it('401 sans req.auth (rôle client) et n’interroge pas Supabase', async () => {
+  it("401 sans req.auth (role client) et n'interroge pas la base", async () => {
     const res = await request(app).get('/api/require-profile/client');
     expect(res.status).toBe(401);
     expect(res.body).toEqual({ error: 'Non autorisé' });
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('401 sans req.auth (rôle gérant)', async () => {
     const res = await request(app).get('/api/require-profile/gerant');
     expect(res.status).toBe(401);
     expect(res.body.error).toBe('Non autorisé');
-    expect(supabaseAdmin.from).not.toHaveBeenCalled();
+    expect(dbAdmin.from).not.toHaveBeenCalled();
   });
 
   it('n’appelle pas le handler suivant quand l’auth manque', async () => {
@@ -73,7 +73,7 @@ describe('requireProfile — rôle client', () => {
       .set('x-user-id', 'user_1');
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ reached: true });
-    expect(supabaseAdmin.from).toHaveBeenCalledWith('clients');
+    expect(dbAdmin.from).toHaveBeenCalledWith('clients');
   });
 
   it('interroge clients sur clerk_user_id', async () => {
@@ -96,7 +96,7 @@ describe('requireProfile — rôle client', () => {
     expect(res.body.reached).toBeUndefined();
   });
 
-  it('500 quand la requête Supabase échoue (erreur remontée)', async () => {
+  it('500 quand la requ�te DB �choue (erreur remontée)', async () => {
     clients = fakeChain({ data: null, error: { message: 'timeout' } });
     stubTables();
     const res = await request(app)
@@ -116,7 +116,7 @@ describe('requireProfile — rôle gérant', () => {
       .set('x-user-id', 'user_2');
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ reached: true });
-    expect(supabaseAdmin.from).toHaveBeenCalledWith('gerants');
+    expect(dbAdmin.from).toHaveBeenCalledWith('gerants');
   });
 
   it('403 avec le détail role pour un compte gérant absent', async () => {
@@ -137,7 +137,7 @@ describe('requireProfile — rôle gérant', () => {
     await request(app)
       .get('/api/require-profile/gerant')
       .set('x-user-id', 'user_2');
-    const tables = vi.mocked(supabaseAdmin.from).mock.calls.map((call) => call[0]);
+    const tables = vi.mocked(dbAdmin.from).mock.calls.map((call) => call[0]);
     expect(tables).toEqual(['clients', 'gerants']);
   });
 });

@@ -1,11 +1,13 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { createClerkClient } from '@clerk/backend';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { clientCreateSchema, clientUpdateSchema } from '../validations/client';
 import { requireProfile } from '../middleware/requireProfile';
 import { CLIENT_COLUMNS } from '../utils/selects';
 
 const router = Router();
+/** Surface client : `/api/client/profile` (l'acteur est déjà résolu par la surface). */
+export const clientRouter = Router();
 
 async function resolveClerkEmail(userId: string): Promise<string> {
   const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY! });
@@ -17,14 +19,14 @@ async function resolveClerkEmail(userId: string): Promise<string> {
   return email.toLowerCase();
 }
 
-router.get('/me', requireProfile('client'), async (req: Request, res: Response, next: NextFunction) => {
+const getProfile = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const authUserId = req.auth?.userId;
     if (!authUserId) {
       return res.status(401).json({ error: 'Non autorisé' });
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('clients')
       .select(CLIENT_COLUMNS)
       .eq('clerk_user_id', authUserId)
@@ -35,9 +37,12 @@ router.get('/me', requireProfile('client'), async (req: Request, res: Response, 
   } catch (err) {
     next(err);
   }
-});
+};
 
-router.patch('/me', requireProfile('client'), async (req: Request, res: Response, next: NextFunction) => {
+router.get('/me', requireProfile('client'), getProfile);
+clientRouter.get('/', getProfile);
+
+const updateProfile = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const authUserId = req.auth?.userId;
     if (!authUserId) {
@@ -52,14 +57,14 @@ router.patch('/me', requireProfile('client'), async (req: Request, res: Response
       return res.status(400).json({ error: 'Aucune donnée à modifier' });
     }
 
-    const { data: existing } = await supabaseAdmin
+    const { data: existing } = await dbAdmin
       .from('clients')
       .select('id')
       .eq('clerk_user_id', authUserId)
       .maybeSingle();
     if (!existing) return res.status(404).json({ error: 'Profil client introuvable' });
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('clients')
       .update({ ...parsed.data, updated_at: new Date().toISOString() })
       .eq('clerk_user_id', authUserId)
@@ -70,9 +75,12 @@ router.patch('/me', requireProfile('client'), async (req: Request, res: Response
   } catch (err) {
     next(err);
   }
-});
+};
 
-router.post('/', async (req: Request, res: Response, next: NextFunction) => {
+router.patch('/me', requireProfile('client'), updateProfile);
+clientRouter.patch('/', updateProfile);
+
+const registerClientHandler = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedBody = clientCreateSchema.safeParse(req.body);
     if (!parsedBody.success) {
@@ -87,7 +95,7 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
       return res.status(403).json({ error: 'Vous ne pouvez créer que votre propre profil' });
     }
 
-    const { data: existingGerant } = await supabaseAdmin
+    const { data: existingGerant } = await dbAdmin
       .from('gerants')
       .select('id')
       .eq('clerk_user_id', authUserId)
@@ -96,7 +104,7 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
       return res.status(409).json({ error: 'Compte déjà enregistré comme gerant', role: 'gerant' });
     }
 
-    const { data: existing } = await supabaseAdmin
+    const { data: existing } = await dbAdmin
       .from('clients')
       .select('id')
       .eq('clerk_user_id', parsedBody.data.clerk_user_id)
@@ -107,7 +115,7 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
 
     const email = await resolveClerkEmail(authUserId);
 
-    const { data: existingByEmail } = await supabaseAdmin
+    const { data: existingByEmail } = await dbAdmin
       .from('clients')
       .select('id, clerk_user_id')
       .eq('email', email)
@@ -116,7 +124,7 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
       return res.status(409).json({ error: 'Cet email est déjà associé à un autre compte' });
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('clients')
       .insert({
         clerk_user_id: parsedBody.data.clerk_user_id,
@@ -136,6 +144,9 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
     }
     next(err);
   }
-});
+};
+router.post('/', registerClientHandler);
+export const registerRouter = Router();
+registerRouter.post('/', registerClientHandler);
 
 export default router;

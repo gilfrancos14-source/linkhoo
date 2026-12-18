@@ -1,7 +1,7 @@
 import { verifyToken } from '@clerk/backend';
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { ADMIN_COOKIE_NAME, readCookie } from '../utils/adminCookie';
 
 const ADMIN_JWT_SECRET = process.env.ADMIN_JWT_SECRET!;
@@ -93,7 +93,7 @@ export async function requireAdminOrGerant(req: Request, res: Response, next: Ne
   }
 
   try {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await dbAdmin
       .from('gerants')
       .select('id')
       .eq('clerk_user_id', authUserId)

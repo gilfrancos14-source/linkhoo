@@ -7,7 +7,7 @@
  * (`src/config/markets.test.ts`) qui compare à cette même constante.
  *
  * Ouvrir un marché = ajouter une entrée ici + dans le miroir back + une
- * ligne dans la migration CHECK (backend/supabase/migrations/) + le seed.
+ * ligne dans la migration CHECK (backend/migrations/) + le seed.
  */
 
 export const MARKET_CODES = [

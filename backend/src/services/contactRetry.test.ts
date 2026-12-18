@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { sendContactEmail } from './mailer';
 import { runContactRetries, nextRetryDelay, CONTACT_MAX_ATTEMPTS } from './contactRetry';
-import { fakeChain, useSupabaseTables, type FakeChain } from '../testHelpers/supertestApp';
+import { fakeChain, useDbTables, type FakeChain } from '../testHelpers/supertestApp';
 
-vi.mock('../config/supabase', async () => {
+vi.mock('../config/db', async () => {
   const helper = await import('../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('./mailer', () => ({ sendContactEmail: vi.fn(async () => undefined) }));
@@ -29,7 +29,7 @@ const ROW = {
 };
 
 function stubSequence(chains: FakeChain[]): void {
-  useSupabaseTables(supabaseAdmin.from, { contact_messages: chains });
+  useDbTables(dbAdmin.from, { contact_messages: chains });
 }
 
 beforeEach(() => {

@@ -42,3 +42,7 @@ linkhoo-messagerie.html
 # Configuration d'outils locale et scripts jetables
 .kilo/
 frontend/.tmp-*.cjs
+
+# DB dumps (local)
+ilehya_dev.dump
+ilehya_dev.sql

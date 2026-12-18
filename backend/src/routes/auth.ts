@@ -1,6 +1,6 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { createClerkClient } from '@clerk/backend';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { bootstrapSchema, type AuthRole } from '../validations/auth';
 import { emailSchema } from '../validations/common';
 import { countryOfIp, type GeoResult } from '../utils/geoIp';
@@ -68,8 +68,8 @@ function getClerkClient() {
 
 async function getExistingRole(clerkUserId: string): Promise<AuthRole | null> {
   const [{ data: client }, { data: gerant }] = await Promise.all([
-    supabaseAdmin.from('clients').select('id').eq('clerk_user_id', clerkUserId).maybeSingle(),
-    supabaseAdmin.from('gerants').select('id').eq('clerk_user_id', clerkUserId).maybeSingle(),
+    dbAdmin.from('clients').select('id').eq('clerk_user_id', clerkUserId).maybeSingle(),
+    dbAdmin.from('gerants').select('id').eq('clerk_user_id', clerkUserId).maybeSingle(),
   ]);
 
   if (client) return 'client';
@@ -172,7 +172,7 @@ router.post('/bootstrap', async (req: Request, res: Response, next: NextFunction
         return res.status(400).json({ error: 'market est requis pour un compte client' });
       }
 
-      const { data: existing } = await supabaseAdmin
+      const { data: existing } = await dbAdmin
         .from('clients')
         .select('id, market')
         .eq('clerk_user_id', authUserId)
@@ -188,7 +188,7 @@ router.post('/bootstrap', async (req: Request, res: Response, next: NextFunction
       }
 
       if (!existing) {
-        const { error } = await supabaseAdmin.from('clients').insert({
+        const { error } = await dbAdmin.from('clients').insert({
           clerk_user_id: authUserId,
           email: identity.email,
           nom: identity.nom,
@@ -211,7 +211,7 @@ router.post('/bootstrap', async (req: Request, res: Response, next: NextFunction
       return res.status(400).json({ error: 'market est requis pour un compte gérant' });
     }
 
-    const { data: existing } = await supabaseAdmin
+    const { data: existing } = await dbAdmin
       .from('gerants')
       .select('id, market')
       .eq('clerk_user_id', authUserId)
@@ -229,7 +229,7 @@ router.post('/bootstrap', async (req: Request, res: Response, next: NextFunction
       });
       if (!countryCheck.allowed) return;
 
-      const { error } = await supabaseAdmin.from('gerants').insert({
+      const { error } = await dbAdmin.from('gerants').insert({
         clerk_user_id: authUserId,
         email: identity.email,
         nom: identity.nom,
@@ -260,7 +260,7 @@ router.post('/bootstrap', async (req: Request, res: Response, next: NextFunction
         languages: parsed.data.languages,
       });
       if (!recheck.allowed) return;
-      const { error: geoUpdateError } = await supabaseAdmin
+      const { error: geoUpdateError } = await dbAdmin
         .from('gerants')
         .update({
           geo_status: recheck.verification.status,

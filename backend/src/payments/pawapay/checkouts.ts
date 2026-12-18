@@ -2,7 +2,7 @@
  * Création d'un checkout pawaPay.
  */
 
-import { supabaseAdmin } from '../../config/supabase';
+import { dbAdmin } from '../../config/db';
 import type { MarketCode } from '../../config/markets';
 import {
   getPawapayConfig,
@@ -79,7 +79,7 @@ export function buildMetadata(input: PawapayCheckoutInput): PawapayMetadataField
 export async function resolveFxRate(market: MarketCode, currency: PawapayCurrency): Promise<number> {
   if (currency === 'XOF') return 1;
 
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await dbAdmin
     .from('fx_rates')
     .select('rate')
     .eq('base_currency', 'XOF')
@@ -173,7 +173,7 @@ export async function createPawapayCheckout(
     Date.now() + config.checkoutTtlMinutes * 60_000,
   ).toISOString();
 
-  const { error: reserveError } = await supabaseAdmin
+  const { error: reserveError } = await dbAdmin
     .from('payments')
     .update({
       pawapay_checkout_id: checkoutId,
@@ -234,7 +234,7 @@ export async function createPawapayCheckout(
         existing.data.expiresAt
         ?? new Date(Date.now() + config.checkoutTtlMinutes * 60_000).toISOString();
 
-      const { error: updateError } = await supabaseAdmin
+      const { error: updateError } = await dbAdmin
         .from('payments')
         .update({
           checkout_url: existing.data.redirectUrl,
@@ -290,7 +290,7 @@ export async function createPawapayCheckout(
 
   // Le checkout est déjà réservé en base : un échec de cet UPDATE ne doit pas
   // faire marquer le paiement `failed` (le checkout est vivant et payable).
-  const { error: updateError } = await supabaseAdmin
+  const { error: updateError } = await dbAdmin
     .from('payments')
     .update({
       checkout_url: checkoutResponse.redirectUrl,

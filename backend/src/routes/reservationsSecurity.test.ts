@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { randomUUID } from 'crypto';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 
 // Configuration du test
 const TEST_EMAIL = 'test-security@example.com';
@@ -15,7 +15,7 @@ const TEST_GERANT_ID = '11111111-1111-4111-8111-111111111111';
  */
 describe('Sécurité des réservations', () => {
   beforeAll(async () => {
-    const { error: gerantError } = await supabaseAdmin.from('gerants').insert({
+    const { error: gerantError } = await dbAdmin.from('gerants').insert({
       id: TEST_GERANT_ID,
       clerk_user_id: 'test-security-gerant',
       email: 'gerant-security@example.com',
@@ -24,7 +24,7 @@ describe('Sécurité des réservations', () => {
     // Ignorer une éventuelle insertion déjà faite lors d'un run précédent
     if (gerantError && !gerantError.message.includes('duplicate')) throw gerantError;
 
-    const { error: roomError } = await supabaseAdmin.from('rooms').upsert({
+    const { error: roomError } = await dbAdmin.from('rooms').upsert({
       id: TEST_ROOM_ID,
       title: TEST_ROOM_TITLE,
       market: 'CI',
@@ -42,7 +42,7 @@ describe('Sécurité des réservations', () => {
 
   beforeEach(async () => {
     // Isoler chaque test : supprimer toutes les réservations de la chambre de test
-    const { error } = await supabaseAdmin
+    const { error } = await dbAdmin
       .from('reservations')
       .delete()
       .eq('room_id', TEST_ROOM_ID);
@@ -50,13 +50,13 @@ describe('Sécurité des réservations', () => {
   });
 
   afterAll(async () => {
-    await supabaseAdmin.from('reservations').delete().eq('room_id', TEST_ROOM_ID);
-    await supabaseAdmin.from('rooms').delete().eq('id', TEST_ROOM_ID);
-    await supabaseAdmin.from('gerants').delete().eq('id', TEST_GERANT_ID);
+    await dbAdmin.from('reservations').delete().eq('room_id', TEST_ROOM_ID);
+    await dbAdmin.from('rooms').delete().eq('id', TEST_ROOM_ID);
+    await dbAdmin.from('gerants').delete().eq('id', TEST_GERANT_ID);
   });
 
   function createReservation(email: string, debut: string, fin: string) {
-    return supabaseAdmin.rpc('create_reservation_checked', {
+    return dbAdmin.rpc('create_reservation_checked', {
       p_id: randomUUID(),
       p_client_name: 'Test Client',
       p_client_email: email,
@@ -106,7 +106,7 @@ describe('Sécurité des réservations', () => {
     const { data: created } = await createReservation(TEST_EMAIL, '2025-05-15', '2025-05-20');
     const id = (created as any[])[0].id;
 
-    const { data: confirmed } = await supabaseAdmin.rpc('confirm_reservation_checked', {
+    const { data: confirmed } = await dbAdmin.rpc('confirm_reservation_checked', {
       p_reservation_id: id,
     });
     expect((confirmed as any[])[0].statut).toBe('confirmee');
@@ -119,9 +119,9 @@ describe('Sécurité des réservations', () => {
   test('Devrait annuler automatiquement les réservations confirmées non payées après 24h', async () => {
     const { data: created } = await createReservation(TEST_EMAIL, '2025-07-15', '2025-07-20');
     const id = (created as any[])[0].id;
-    await supabaseAdmin.rpc('confirm_reservation_checked', { p_reservation_id: id });
+    await dbAdmin.rpc('confirm_reservation_checked', { p_reservation_id: id });
 
-    const { data: confirmed } = await supabaseAdmin
+    const { data: confirmed } = await dbAdmin
       .from('reservations')
       .select('*')
       .eq('id', id)
@@ -131,20 +131,20 @@ describe('Sécurité des réservations', () => {
     expect(confirmed!.payment_status).toBe('unpaid');
 
     // Reculer responded_at de 25h pour simuler le délai dépassé
-    const { error: backdateError } = await supabaseAdmin
+    const { error: backdateError } = await dbAdmin
       .from('reservations')
       .update({ responded_at: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString() })
       .eq('id', id);
     expect(backdateError).toBeNull();
 
-    const { data: count, error: expireError } = await supabaseAdmin.rpc(
+    const { data: count, error: expireError } = await dbAdmin.rpc(
       'expire_unpaid_confirmed_reservations',
       { p_payment_timeout_hours: 24 },
     );
     expect(expireError).toBeNull();
     expect(count).toBeGreaterThan(0);
 
-    const { data: cancelled } = await supabaseAdmin
+    const { data: cancelled } = await dbAdmin
       .from('reservations')
       .select('*')
       .eq('id', id)

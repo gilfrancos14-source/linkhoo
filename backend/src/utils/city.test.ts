@@ -19,7 +19,7 @@ describe('normalizeCity', () => {
     expect(normalizeCity("Port-Nou'ville")).toBe('portnouville');
   });
 
-  it('accepte une valeur non string (colonne Supabase / query string)', () => {
+  it('accepte une valeur non string (colonne DB / query string)', () => {
     expect(normalizeCity(undefined)).toBe('');
     expect(normalizeCity(null)).toBe('');
     expect(normalizeCity(42)).toBe('42');

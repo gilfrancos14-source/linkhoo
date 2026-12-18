@@ -4,6 +4,8 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { fakeChain } from './testHelpers/supertestApp';
+import { collectRoutes, readRouteSnapshot, writeRouteSnapshot } from './testHelpers/routeInventory';
+import { LEGACY_SUNSET_HTTP_DATE } from './http/legacy';
 vi.mock('ws', () => {
   class FakeWebSocketServer {
     on = vi.fn();
@@ -20,9 +22,9 @@ vi.mock('ws', () => {
 
 
 
-interface SupabaseMockState {
-  supabasePublic: { from: Mock };
-  supabaseAdmin: { from: Mock; rpc: Mock };
+interface DbMockState {
+  dbPublic: { from: Mock };
+  dbAdmin: { from: Mock; rpc: Mock };
 }
 
 /**
@@ -42,9 +44,6 @@ const envGuard = vi.hoisted(() => {
     'PAWAPAY_API_KEY',
     'PAWAPAY_MERCHANT_ID',
     'PAWAPAY_ENV',
-    'SUPABASE_URL',
-    'SUPABASE_ANON_KEY',
-    'SUPABASE_SERVICE_KEY',
     'PORT',
     'STORAGE_PUBLIC_BASE_URL',
     'IMAGE_CHECK_MODE',
@@ -60,9 +59,6 @@ const envGuard = vi.hoisted(() => {
   process.env.PAWAPAY_API_KEY ??= 'pawapay_api_key_index_test';
   process.env.PAWAPAY_MERCHANT_ID ??= 'pawapay_merchant_index_test';
   process.env.PAWAPAY_ENV ??= 'sandbox';
-  process.env.SUPABASE_URL ??= 'https://ilehya-index-test.supabase.co';
-  process.env.SUPABASE_ANON_KEY ??= 'anon-index-test';
-  process.env.SUPABASE_SERVICE_KEY ??= 'service-index-test';
   delete process.env.TRUST_PROXY;
   delete process.env.ALLOWED_ORIGINS;
   delete process.env.APP_PUBLIC_URL;
@@ -70,12 +66,12 @@ const envGuard = vi.hoisted(() => {
   return { keys, savedEnv };
 });
 
-const supabaseState = vi.hoisted(() => ({ mocks: null as SupabaseMockState | null }));
+const dbState = vi.hoisted(() => ({ mocks: null as DbMockState | null }));
 
-vi.mock('./config/supabase', async () => {
+vi.mock('./config/db', async () => {
   const helper = await import('./testHelpers/supertestApp');
-  const mocks = helper.createSupabaseMock();
-  supabaseState.mocks = mocks as unknown as SupabaseMockState;
+  const mocks = helper.createDbMock();
+  dbState.mocks = mocks as unknown as DbMockState;
   return mocks;
 });
 
@@ -101,12 +97,12 @@ function emptyChain() {
   return fakeChain({ data: [], error: null });
 }
 
-function resetSupabaseMocks(): void {
-  const mocks = supabaseState.mocks;
-  if (!mocks) throw new Error('Le mock de config/supabase n’a pas été enregistré');
-  mocks.supabasePublic.from.mockImplementation(emptyChain);
-  mocks.supabaseAdmin.from.mockImplementation(emptyChain);
-  mocks.supabaseAdmin.rpc.mockResolvedValue({ data: [], error: null });
+function resetDbMocks(): void {
+  const mocks = dbState.mocks;
+  if (!mocks) throw new Error('Le mock de config/db n’a pas été enregistré');
+  mocks.dbPublic.from.mockImplementation(emptyChain);
+  mocks.dbAdmin.from.mockImplementation(emptyChain);
+  mocks.dbAdmin.rpc.mockResolvedValue({ data: [], error: null });
 }
 
 // Hooks de niveau fichier : le second montage (production) s'exécute dans un
@@ -120,7 +116,7 @@ beforeAll(async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   const indexModule = await importIndex();
   app = indexModule.default;
-  resetSupabaseMocks();
+  resetDbMocks();
   // Ce hook importe toute l'application Express : sous charge (suite complète,
   // workers parallèles) l'import dépasse facilement 20 s. Le test reste isolé
   // et rapide ; on laisse une marge confortable sans masquer un vrai blocage.
@@ -148,6 +144,27 @@ describe('montage de src/index.ts', () => {
     expect(Number.isNaN(Date.parse(res.body.timestamp))).toBe(false);
   });
 
+  it('conserve l’inventaire des routes (retrait sans alias interdit)', () => {
+    const routes = collectRoutes(app);
+    if (process.env.UPDATE_ROUTE_SNAPSHOT === '1') writeRouteSnapshot(routes);
+    expect(routes).toEqual(readRouteSnapshot());
+  });
+
+  it('monte les surfaces par acteur (client/chauffeur gardés, public ouvert)', async () => {
+    const client = await request(app).get('/api/client/inexistant');
+    expect(client.status).toBe(401);
+
+    const gerant = await request(app).get('/api/gerant/inexistant');
+    expect(gerant.status).toBe(401);
+
+    const chauffeur = await request(app).get('/api/chauffeur/inexistant');
+    expect(chauffeur.status).toBe(401);
+
+    const publicRoute = await request(app).get('/api/public/inexistant');
+    expect(publicRoute.status).toBe(404);
+    expect(publicRoute.body).toEqual({ error: 'Route introuvable' });
+  });
+
   it('applique les en-têtes de sécurité helmet et masque x-powered-by', async () => {
     const res = await request(app).get('/api/health');
 
@@ -156,7 +173,7 @@ describe('montage de src/index.ts', () => {
   });
 
   it('met en cache publiquement les endpoints publics de la home', async () => {
-    const res = await request(app).get('/api/banners');
+    const res = await request(app).get('/api/public/banners');
 
     expect(res.status).toBe(200);
     expect(res.headers['cache-control']).toBe('public, max-age=0, stale-while-revalidate=300');
@@ -169,64 +186,83 @@ describe('montage de src/index.ts', () => {
   });
 
   it('expose GET /api/rooms (paginé via fetchAllRows)', async () => {
-    const res = await request(app).get('/api/rooms');
+    const res = await request(app).get('/api/public/rooms');
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual([]);
   });
 
   it('expose GET /api/rooms/popular', async () => {
-    const res = await request(app).get('/api/rooms/popular');
+    const res = await request(app).get('/api/public/rooms/popular');
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual([]);
   });
 
-  it('expose GET /api/reviews/featured', async () => {
-    const res = await request(app).get('/api/reviews/featured');
+  it('expose GET /api/public/reviews/featured', async () => {
+    const res = await request(app).get('/api/public/reviews/featured');
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual([]);
   });
 
   it('expose GET /api/tourism (partition big/small) et le met en cache publiquement', async () => {
-    const res = await request(app).get('/api/tourism?market=CI');
+    const res = await request(app).get('/api/public/tourism?market=BJ');
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ big: [], small: [] });
     expect(res.headers['cache-control']).toBe('public, max-age=0, stale-while-revalidate=300');
   });
 
-  it('refuse /api/admin/me sans jeton admin', async () => {
-    const res = await request(app).get('/api/admin/me');
+  it('sert la surface publique canonique sans jeton (lectures)', async () => {
+    const categories = await request(app).get('/api/public/categories');
+    expect(categories.status).toBe(200);
+    expect(categories.body).toEqual([]);
+    expect(categories.headers.deprecation).toBeUndefined();
+    expect(categories.headers['cache-control']).toBe('public, max-age=0, stale-while-revalidate=300');
+
+    const rooms = await request(app).get('/api/public/rooms');
+    expect(rooms.status).toBe(200);
+    expect(rooms.body).toEqual([]);
+
+    const featured = await request(app).get('/api/public/reviews/featured');
+    expect(featured.status).toBe(200);
+    expect(featured.body).toEqual([]);
+
+    const tourism = await request(app).get('/api/public/tourism?market=CI');
+    expect(tourism.status).toBe(200);
+    expect(tourism.body).toEqual({ big: [], small: [] });
+
+    const check = await request(app).get(
+      '/api/public/reservations/check?room_id=room-1&date_debut=2027-01-10&date_fin=2027-01-12',
+    );
+    expect(check.status).toBe(200);
+    expect(typeof check.body.hasConflict).toBe('boolean');
+  });
+
+  it('n’expose ni écriture ni route d’un autre acteur sur /api/public', async () => {
+    expect((await request(app).post('/api/public/categories').send({ title: 'x' })).status).toBe(404);
+    expect((await request(app).post('/api/public/rooms').send({})).status).toBe(404);
+    expect((await request(app).post('/api/public/reviews').send({})).status).toBe(404);
+    expect((await request(app).get('/api/public/reviews/mine')).status).toBe(404);
+  });
+
+  it('refuse /api/gerant/profile sans jeton Clerk', async () => {
+    const res = await request(app).get('/api/gerant/profile');
 
     expect(res.status).toBe(401);
     expect(res.body).toEqual({ error: "Token d'authentification manquant" });
   });
 
-  it('refuse /api/auth/me sans jeton Clerk', async () => {
-    const res = await request(app).get('/api/auth/me');
-
-    expect(res.status).toBe(401);
-    expect(res.body).toEqual({ error: "Token d'authentification manquant" });
-  });
-
-  it('refuse /api/gerants/me sans jeton Clerk', async () => {
-    const res = await request(app).get('/api/gerants/me');
-
-    expect(res.status).toBe(401);
-    expect(res.body).toEqual({ error: "Token d'authentification manquant" });
-  });
-
-  it('refuse /api/rooms/mine sans jeton Clerk', async () => {
-    const res = await request(app).get('/api/rooms/mine');
+  it('refuse /api/gerant/rooms/mine sans jeton Clerk', async () => {
+    const res = await request(app).get('/api/gerant/rooms/mine');
 
     expect(res.status).toBe(401);
     expect(res.body).toEqual({ error: "Token d'authentification manquant" });
   });
 
   it('compte les écritures /api (401 mais en-têtes de rate limit draft-7)', async () => {
-    const res = await request(app).post('/api/categories');
+    const res = await request(app).post('/api/admin/categories');
 
     expect(res.status).toBe(401);
     expect(res.headers.ratelimit).toContain('limit=200');
@@ -268,14 +304,14 @@ describe('montage de src/index.ts', () => {
     expect(res.body).toEqual({ error: 'Route introuvable' });
   });
 
-  it('transforme une erreur Supabase en 500 masqué', async () => {
-    const fromPublic = supabaseState.mocks!.supabasePublic.from;
+  it('transforme une erreur la base en 500 masqué', async () => {
+    const fromPublic = dbState.mocks!.dbPublic.from;
     fromPublic.mockImplementation(() => {
       throw new Error('connexion refusée');
     });
 
     try {
-      const res = await request(app).get('/api/banners');
+      const res = await request(app).get('/api/public/banners');
 
       expect(res.status).toBe(500);
       expect(res.body).toEqual({ error: 'Erreur interne du serveur' });
@@ -286,7 +322,7 @@ describe('montage de src/index.ts', () => {
 
   it('répond 400 à un corps JSON malformé', async () => {
     const res = await request(app)
-      .post('/api/newsletter')
+      .post('/api/public/newsletter')
       .set('Content-Type', 'application/json')
       .send('{"email":');
 
@@ -305,11 +341,11 @@ describe('montage de src/index.ts', () => {
 
   it('accepte 10 inscriptions newsletter puis renvoie 429 à la 11e', async () => {
     for (let index = 0; index < 10; index++) {
-      const res = await request(app).post('/api/newsletter').send({ email: `lecteur${index}@test.ci` });
+      const res = await request(app).post('/api/public/newsletter').send({ email: `lecteur${index}@test.ci` });
       expect(res.status).toBe(200);
     }
 
-    const blocked = await request(app).post('/api/newsletter').send({ email: 'onzieme@test.ci' });
+    const blocked = await request(app).post('/api/public/newsletter').send({ email: 'onzieme@test.ci' });
 
     expect(blocked.status).toBe(429);
     expect(blocked.body).toEqual({
@@ -325,11 +361,11 @@ describe('montage de src/index.ts', () => {
       title: `Chambre ${index} avec vue sur la lagune`,
       description: 'Description volontairement longue pour dépasser le seuil de compression. '.repeat(3),
     }));
-    const fromPublic = supabaseState.mocks!.supabasePublic.from;
+    const fromPublic = dbState.mocks!.dbPublic.from;
     fromPublic.mockImplementation(() => fakeChain({ data: rooms, error: null }));
 
     try {
-      const res = await request(app).get('/api/rooms').set('Accept-Encoding', 'gzip');
+      const res = await request(app).get('/api/public/rooms').set('Accept-Encoding', 'gzip');
 
       expect(res.status).toBe(200);
       expect(res.headers['content-encoding']).toBe('gzip');
@@ -346,7 +382,7 @@ describe('montage de src/index.ts', () => {
     let blockedRateLimit = '';
 
     for (let attempt = 0; attempt < 210 && statuses.at(-1) !== 429; attempt++) {
-      const res = await request(app).post('/api/categories');
+      const res = await request(app).post('/api/admin/categories');
       statuses.push(res.status);
       if (res.status === 429) {
         blockedBody = res.body;

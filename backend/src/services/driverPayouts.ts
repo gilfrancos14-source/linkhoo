@@ -5,7 +5,7 @@
  * They can configure a mobile-money destination and request withdrawals via PawaPay.
  *
  * This is intentionally separate from the gerant (reservation) payout system,
- * which is modeled around reservations/gerants in Supabase.
+ * which is modeled around reservations/gerants in the database.
  */
 import { randomBytes } from 'node:crypto';
 import { pool, getPool } from '../db/pool';
@@ -147,7 +147,7 @@ export async function saveDriverPayoutSettings(
     // validate format early
     try {
       formatPhoneNumberForPawapay(phone, market as keyof typeof PAWAPAY_MARKETS);
-    } catch (e) {
+    } catch {
       throw new PaymentServiceError('PAYOUT_AMOUNT_INVALID', 'Numéro de téléphone invalide pour le marché sélectionné.', 400);
     }
   }

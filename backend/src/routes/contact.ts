@@ -1,6 +1,6 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { randomUUID } from 'crypto';
-import { supabaseAdmin } from '../config/supabase';
+import { dbAdmin } from '../config/db';
 import { createClientLimiter } from '../utils/rateLimiters';
 import { contactMessageSchema } from '../validations/contact';
 import { sendContactEmail } from '../services/mailer';
@@ -29,7 +29,7 @@ router.post('/', contactLimiter, async (req: Request, res: Response, next: NextF
     }
 
     const id = randomUUID();
-    const { error: insertError } = await supabaseAdmin.from('contact_messages').insert({
+    const { error: insertError } = await dbAdmin.from('contact_messages').insert({
       id,
       nom: data.nom,
       prenom: data.prenom || null,
@@ -49,7 +49,7 @@ router.post('/', contactLimiter, async (req: Request, res: Response, next: NextF
       // L'utilisateur ne doit jamais croire qu'un mail est parti alors
       // qu'il ne l'est pas : 502 + historique `failed` (renvoi possible).
       const reason = err instanceof Error ? err.message : 'Erreur inconnue';
-      const { error: failError } = await supabaseAdmin
+      const { error: failError } = await dbAdmin
         .from('contact_messages')
         .update({
           status: 'failed',
@@ -66,7 +66,7 @@ router.post('/', contactLimiter, async (req: Request, res: Response, next: NextF
 
     // Best-effort : le mail est déjà parti, un échec de mise à jour ne doit
     // pas renvoyer une erreur (le client réessaierait → double envoi).
-    const { error: sentError } = await supabaseAdmin
+    const { error: sentError } = await dbAdmin
       .from('contact_messages')
       .update({ status: 'sent', sent_at: new Date().toISOString() })
       .eq('id', id);

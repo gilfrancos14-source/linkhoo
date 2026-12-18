@@ -5,7 +5,7 @@
  * `checkAndCompleteRefund` ne retourne `true` que sur état terminal.
  */
 
-import { supabaseAdmin } from '../../config/supabase';
+import { dbAdmin } from '../../config/db';
 import { getPawapayConfig } from './config';
 import { PawapayClient } from './client';
 import { logger } from '../../lib/logger';
@@ -44,7 +44,7 @@ export async function createRefund(input: CreateRefundInput): Promise<CreateRefu
   const refundId = createRefundId();
 
   if (input.paymentRefundId) {
-    const { data: existing } = await supabaseAdmin
+    const { data: existing } = await dbAdmin
       .from('payment_refunds')
       .select('provider_refund_id')
       .eq('id', input.paymentRefundId)
@@ -62,7 +62,7 @@ export async function createRefund(input: CreateRefundInput): Promise<CreateRefu
     }
 
     // Persisté AVANT l'appel : un callback peut arriver avant la réponse.
-    const { error: reserveError } = await supabaseAdmin
+    const { error: reserveError } = await dbAdmin
       .from('payment_refunds')
       .update({ provider_refund_id: refundId, provider_status: 'ACCEPTED' })
       .eq('id', input.paymentRefundId);
@@ -130,7 +130,7 @@ export async function updateRefundInDatabase(
   const newStatus =
     status === 'COMPLETED' ? 'succeeded' : status === 'FAILED' ? 'failed' : 'processing';
 
-  let query = supabaseAdmin
+  let query = dbAdmin
     .from('payment_refunds')
     .update({
       provider_status: status,

@@ -1,249 +1,149 @@
-import { Router, Request, Response } from 'express';
-import { authenticateClerk } from '../middleware/authMiddleware';
-import { validatePromotion, applyPromotion } from '../utils/PromotionManager';
-import { checkPermission } from '../utils/AccessControl';
+import { Router, Request, Response, NextFunction } from 'express';
+import { randomUUID } from 'crypto';
+import { dbAdmin } from '../config/db';
+import { requireAdminAuth } from '../middleware/requireAdminAuth';
+import { requireSuperadmin } from '../middleware/adminPermissions';
 
 const router = Router();
+/** Canonique admin (monté sous /api/admin/promotions). */
+export const adminRouter = Router();
 
-// Appliquer l'authentification
-router.use(authenticateClerk);
+type PromotionRow = {
+  id: string;
+  name: string;
+  type: 'percentage' | 'fixed' | 'free_shipping';
+  value: number;
+  conditions: Record<string, unknown>;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+};
 
-// Route pour créer une promotion
-router.post('/create', 
-  checkPermission('promotion:create'),
-  (req: Request, res: Response) => {
-    try {
-      const promotionData = req.body;
-      
-      // Valider les données de promotion
-      if (!promotionData.name || !promotionData.type || !promotionData.value) {
-        res.status(400).json({ error: 'Missing required fields' });
-        return;
-      }
-      
-      // Ici, vous créez la promotion dans la base de données
-      const promotion = {
-        id: `promo_${Date.now()}`,
-        name: promotionData.name,
-        type: promotionData.type,
-        value: promotionData.value,
-        conditions: promotionData.conditions || {},
-        active: true,
-        createdAt: new Date(),
-        updatedAt: new Date()
-      };
-      
-      res.json({
-        message: 'Promotion created successfully',
-        promotion
-      });
-    } catch (error) {
-      console.error('Error creating promotion:', error);
-      res.status(500).json({ error: 'Internal server error' });
+const COLS = 'id, name, type, value, conditions, active, created_at, updated_at';
+
+function parseBody(body: any) {
+  const name = typeof body?.name === 'string' ? body.name.trim() : '';
+  const type = body?.type;
+  const value = Number(body?.value ?? 0);
+  const conditions = body?.conditions && typeof body.conditions === 'object' && !Array.isArray(body.conditions)
+    ? body.conditions as Record<string, unknown>
+    : {};
+  const active = typeof body?.active === 'boolean' ? body.active : true;
+
+  if (!name) return { error: 'name requis' } as const;
+  if (!['percentage', 'fixed', 'free_shipping'].includes(type)) return { error: 'type invalide' } as const;
+  if (!Number.isFinite(value) || value < 0) return { error: 'value invalide' } as const;
+  if (type === 'percentage' && value > 100) return { error: 'value invalide' } as const;
+  return { data: { name, type, value, conditions, active } } as const;
+}
+
+const listPromotions = async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { data, error } = await dbAdmin.from('promotions').select(COLS).order('created_at', { ascending: false });
+    if (error) throw error;
+    res.json((data as PromotionRow[] | null) ?? []);
+  } catch (err) { next(err); }
+};
+
+const getPromotion = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { data, error } = await dbAdmin.from('promotions').select(COLS).eq('id', req.params.id).maybeSingle();
+    if (error) throw error;
+    if (!data) return res.status(404).json({ error: 'Promotion introuvable' });
+    res.json(data);
+  } catch (err) { next(err); }
+};
+
+const createPromotion = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = parseBody(req.body);
+    if ('error' in parsed) return res.status(400).json({ error: parsed.error });
+    const now = new Date().toISOString();
+    const row = { id: randomUUID(), ...parsed.data, created_at: now, updated_at: now };
+    const { data, error } = await dbAdmin.from('promotions').insert(row).select(COLS).single();
+    if (error) throw error;
+    res.status(201).json(data);
+  } catch (err) { next(err); }
+};
+
+const updatePromotion = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = parseBody(req.body);
+    if ('error' in parsed) return res.status(400).json({ error: parsed.error });
+    const { data, error } = await dbAdmin
+      .from('promotions')
+      .update({ ...parsed.data, updated_at: new Date().toISOString() })
+      .eq('id', req.params.id)
+      .select(COLS)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return res.status(404).json({ error: 'Promotion introuvable' });
+    res.json(data);
+  } catch (err) { next(err); }
+};
+
+const disablePromotion = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { data, error } = await dbAdmin
+      .from('promotions')
+      .update({ active: false, updated_at: new Date().toISOString() })
+      .eq('id', req.params.id)
+      .select(COLS)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return res.status(404).json({ error: 'Promotion introuvable' });
+    res.json(data);
+  } catch (err) { next(err); }
+};
+
+const validatePromotion = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = String(req.body?.promotionId ?? req.params.id ?? '');
+    if (!id) return res.status(400).json({ error: 'promotionId requis' });
+    const { data, error } = await dbAdmin.from('promotions').select(COLS).eq('id', id).maybeSingle();
+    if (error) throw error;
+    const promo = data as PromotionRow | null;
+    if (!promo) return res.status(404).json({ valid: false, message: 'Promotion introuvable' });
+    if (!promo.active) return res.json({ valid: false, message: 'Promotion inactive' });
+    const validUntil = (promo.conditions as any)?.validUntil;
+    if (validUntil && new Date(validUntil).getTime() < Date.now()) {
+      return res.json({ valid: false, message: 'Promotion expirée' });
     }
-  }
-);
+    res.json({ valid: true, message: 'Promotion valide', promotion: promo });
+  } catch (err) { next(err); }
+};
 
-// Route pour appliquer une promotion
-router.post('/apply', 
-  // Permission AVANT l'effet de bord : sinon applyPromotion s'exécute
-  // même pour un utilisateur non autorisé (auto-assignation de promotion).
-  checkPermission('promotion:apply'),
-  validatePromotion,
-  applyPromotion,
-  (req: Request, res: Response) => {
-    try {
-      // Le résultat de l'application est déjà dans req.promotionResult
-      const promotionResult = (req as any).promotionResult;
-      const promotionError = (req as any).promotionError;
-      
-      if (promotionError) {
-        res.status(400).json({ error: promotionError });
-        return;
-      }
-      
-      res.json({
-        message: 'Promotion applied successfully',
-        result: promotionResult
-      });
-    } catch (error) {
-      console.error('Error applying promotion:', error);
-      res.status(500).json({ error: 'Internal server error' });
-    }
-  }
-);
+const stats = async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { data, error } = await dbAdmin.from('promotions').select('id, active');
+    if (error) throw error;
+    const rows = (data as Array<{ id: string; active: boolean }> | null) ?? [];
+    res.json({ totalPromotions: rows.length, activePromotions: rows.filter(r => r.active).length, totalApplications: 0, averageDiscount: 0, mostUsedPromotion: null });
+  } catch (err) { next(err); }
+};
 
-// Route pour valider une promotion
-router.post('/validate', 
-  checkPermission('promotion:read'),
-  (req: Request, res: Response) => {
-    try {
-      const { promotionId } = req.body;
-      
-      if (!promotionId) {
-        res.status(400).json({ error: 'Promotion ID required' });
-        return;
-      }
-      
-      // Ici, vous validez la promotion depuis la base de données
-      const validation = {
-        valid: true,
-        message: 'Promotion is valid'
-      };
-      
-      res.json(validation);
-    } catch (error) {
-      console.error('Error validating promotion:', error);
-      res.status(500).json({ error: 'Internal server error' });
-    }
-  }
-);
+// Legacy (déprécié, gardé pour compat) - protégé admin
+router.get('/', requireAdminAuth, listPromotions);
+router.get('/stats/usage', requireAdminAuth, stats);
+router.get('/:id', requireAdminAuth, getPromotion);
+router.post('/create', requireAdminAuth, requireSuperadmin, createPromotion);
+router.post('/validate', requireAdminAuth, validatePromotion);
+router.post('/apply', requireAdminAuth, requireSuperadmin, (_req: Request, res: Response) => {
+  res.status(501).json({ error: 'Application promotion/réservation non intégrée (CRUD promotions disponible).' });
+});
+router.put('/:id', requireAdminAuth, requireSuperadmin, updatePromotion);
+router.put('/:id/disable', requireAdminAuth, requireSuperadmin, disablePromotion);
 
-// Route pour obtenir les détails d'une promotion
-router.get('/:id', 
-  checkPermission('promotion:read'),
-  (req: Request, res: Response) => {
-    try {
-      const promotionId = req.params.id;
-      
-      // Ici, vous récupérez la promotion depuis la base de données
-      const promotion = {
-        id: promotionId,
-        name: 'Summer Discount',
-        type: 'percentage',
-        value: 15,
-        conditions: {
-          minimumAmount: 50,
-          maxUses: 1000,
-          validUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
-        },
-        active: true,
-        createdAt: new Date(),
-        updatedAt: new Date()
-      };
-      
-      res.json(promotion);
-    } catch (error) {
-      console.error('Error retrieving promotion:', error);
-      res.status(500).json({ error: 'Internal server error' });
-    }
-  }
-);
-
-// Route pour lister toutes les promotions
-router.get('/', 
-  checkPermission('promotion:read'),
-  (req: Request, res: Response) => {
-    try {
-      // Ici, vous récupérez toutes les promotions depuis la base de données
-      const promotions = [
-        {
-          id: 'promo_1',
-          name: 'Welcome Discount',
-          type: 'percentage',
-          value: 10,
-          conditions: {
-            minimumAmount: 50,
-            maxUses: 1000,
-            validUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
-          },
-          active: true,
-          createdAt: new Date(),
-          updatedAt: new Date()
-        },
-        {
-          id: 'promo_2',
-          name: 'Free Shipping',
-          type: 'free_shipping',
-          value: 0,
-          conditions: {
-            minimumAmount: 100,
-            maxUses: 500
-          },
-          active: true,
-          createdAt: new Date(),
-          updatedAt: new Date()
-        }
-      ];
-      
-      res.json(promotions);
-    } catch (error) {
-      console.error('Error retrieving promotions:', error);
-      res.status(500).json({ error: 'Internal server error' });
-    }
-  }
-);
-
-// Route pour mettre à jour une promotion
-router.put('/:id', 
-  checkPermission('promotion:update'),
-  (req: Request, res: Response) => {
-    try {
-      const promotionId = req.params.id;
-      const updateData = req.body;
-      
-      // Ici, vous mettez à jour la promotion dans la base de données
-      const updatedPromotion = {
-        id: promotionId,
-        name: updateData.name || 'Updated Promotion',
-        type: updateData.type || 'percentage',
-        value: updateData.value || 10,
-        conditions: updateData.conditions || {},
-        active: updateData.active !== undefined ? updateData.active : true,
-        createdAt: new Date(),
-        updatedAt: new Date()
-      };
-      
-      res.json({
-        message: 'Promotion updated successfully',
-        promotion: updatedPromotion
-      });
-    } catch (error) {
-      console.error('Error updating promotion:', error);
-      res.status(500).json({ error: 'Internal server error' });
-    }
-  }
-);
-
-// Route pour désactiver une promotion
-router.put('/:id/disable', 
-  checkPermission('promotion:update'),
-  (req: Request, res: Response) => {
-    try {
-      const promotionId = req.params.id;
-      
-      // Ici, vous désactivez la promotion dans la base de données
-      res.json({
-        message: 'Promotion disabled successfully',
-        promotionId
-      });
-    } catch (error) {
-      console.error('Error disabling promotion:', error);
-      res.status(500).json({ error: 'Internal server error' });
-    }
-  }
-);
-
-// Route pour obtenir les statistiques d'utilisation des promotions
-router.get('/stats/usage', 
-  checkPermission('promotion:read'),
-  (req: Request, res: Response) => {
-    try {
-      // Ici, vous récupérez les statistiques depuis la base de données
-      const stats = {
-        totalPromotions: 10,
-        activePromotions: 8,
-        totalApplications: 1500,
-        averageDiscount: 12.5,
-        mostUsedPromotion: 'Summer Discount'
-      };
-      
-      res.json(stats);
-    } catch (error) {
-      console.error('Error retrieving promotion stats:', error);
-      res.status(500).json({ error: 'Internal server error' });
-    }
-  }
-);
+// Admin canonique
+adminRouter.get('/', listPromotions);
+adminRouter.get('/stats/usage', stats);
+adminRouter.get('/:id', getPromotion);
+adminRouter.post('/create', requireSuperadmin, createPromotion);
+adminRouter.post('/validate', validatePromotion);
+adminRouter.post('/apply', requireSuperadmin, (_req: Request, res: Response) => {
+  res.status(501).json({ error: 'Application promotion/réservation non intégrée (CRUD promotions disponible).' });
+});
+adminRouter.put('/:id', requireSuperadmin, updatePromotion);
+adminRouter.put('/:id/disable', requireSuperadmin, disablePromotion);
 
 export default router;

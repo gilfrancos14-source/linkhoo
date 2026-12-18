@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { supabaseAdmin } from '../../config/supabase';
+import { dbAdmin } from '../../config/db';
 import {
   fakeChain,
-  useSupabaseTables,
+  useDbTables,
   type FakeChain,
 } from '../../testHelpers/supertestApp';
 import { PaymentServiceError } from '../errors';
@@ -15,9 +15,9 @@ import {
   type CreateCheckoutInput,
 } from './checkout';
 
-vi.mock('../../config/supabase', async () => {
+vi.mock('../../config/db', async () => {
   const helper = await import('../../testHelpers/supertestApp');
-  return helper.createSupabaseMock();
+  return helper.createDbMock();
 });
 
 vi.mock('../pawapay/checkouts', async (importOriginal) => {
@@ -58,7 +58,7 @@ function input(overrides: Partial<CreateCheckoutInput> = {}): CreateCheckoutInpu
 }
 
 function stubPayments(insert: FakeChain, update: FakeChain): void {
-  useSupabaseTables((supabaseAdmin as unknown as { from: unknown }).from, {
+  useDbTables((dbAdmin as unknown as { from: unknown }).from, {
     payments: [insert, update],
   });
 }
@@ -120,7 +120,7 @@ describe('buildPublicUrl', () => {
 describe('resolveFxRate', () => {
   it('renvoie 1 pour XOF sans interroger la base', async () => {
     const fx = fakeChain({ data: null, error: null });
-    useSupabaseTables((supabaseAdmin as unknown as { from: unknown }).from, {
+    useDbTables((dbAdmin as unknown as { from: unknown }).from, {
       fx_rates: fx,
     });
     await expect(resolveFxRate('CI', 'XOF')).resolves.toBe(1);
@@ -128,14 +128,14 @@ describe('resolveFxRate', () => {
   });
 
   it('lit le dernier taux disponible', async () => {
-    useSupabaseTables((supabaseAdmin as unknown as { from: unknown }).from, {
+    useDbTables((dbAdmin as unknown as { from: unknown }).from, {
       fx_rates: fakeChain({ data: { rate: '1.2' }, error: null }),
     });
     await expect(resolveFxRate('CM', 'XAF')).resolves.toBe(1.2);
   });
 
   it('refuse le paiement sans taux', async () => {
-    useSupabaseTables((supabaseAdmin as unknown as { from: unknown }).from, {
+    useDbTables((dbAdmin as unknown as { from: unknown }).from, {
       fx_rates: fakeChain({ data: null, error: null }),
     });
     await expect(resolveFxRate('GN', 'GNF')).rejects.toMatchObject({
@@ -207,7 +207,7 @@ describe('createCheckout', () => {
   it('convertit le prix XOF dans la devise du marché', async () => {
     const insert = fakeChain({ data: { id: 'pay-2' }, error: null });
     const update = fakeChain({ data: null, error: null });
-    useSupabaseTables((supabaseAdmin as unknown as { from: unknown }).from, {
+    useDbTables((dbAdmin as unknown as { from: unknown }).from, {
       payments: [insert, update],
       fx_rates: fakeChain({ data: { rate: '1.2' }, error: null }),
     });
@@ -234,7 +234,7 @@ describe('createCheckout', () => {
       fx_rate: 1,
       expires_at: '2099-01-01T00:00:00.000Z',
     };
-    useSupabaseTables((supabaseAdmin as unknown as { from: unknown }).from, {
+    useDbTables((dbAdmin as unknown as { from: unknown }).from, {
       payments: fakeChain({ data: reusable, error: null }),
     });
 
@@ -263,7 +263,7 @@ describe('createCheckout', () => {
       expires_at: '2099-01-01T00:00:00.000Z',
     };
     const chain = fakeChain({ data: reusable, error: null });
-    useSupabaseTables((supabaseAdmin as unknown as { from: unknown }).from, {
+    useDbTables((dbAdmin as unknown as { from: unknown }).from, {
       payments: chain,
     });
 
@@ -318,7 +318,7 @@ describe('createCheckout', () => {
 
   it('échoue si la ligne de paiement ne peut pas être créée', async () => {
     const insert = fakeChain({ data: null, error: { message: 'insert refusé' } });
-    useSupabaseTables((supabaseAdmin as unknown as { from: unknown }).from, {
+    useDbTables((dbAdmin as unknown as { from: unknown }).from, {
       payments: insert,
     });
 

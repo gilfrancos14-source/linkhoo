@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import bcrypt from 'bcrypt';
-import { supabaseAdmin } from './config/supabase';
+import { dbAdmin } from './config/db';
 import {
   newMarketCategories,
   newMarketEvents,
@@ -271,7 +271,7 @@ async function seedEvents() {
     alt: e.alt,
   }));
 
-  const { data: existing, error: checkError } = await supabaseAdmin
+  const { data: existing, error: checkError } = await dbAdmin
     .from('events')
     .select('id')
     .in('id', rows.map((r) => r.id));
@@ -285,7 +285,7 @@ async function seedEvents() {
     return;
   }
 
-  const { error } = await supabaseAdmin.from('events').insert(toInsert);
+  const { error } = await dbAdmin.from('events').insert(toInsert);
   if (error) throw error;
   console.log(`  ${toInsert.length} événements créés (${rows.length - toInsert.length} existants conservés)`);
 }
@@ -320,7 +320,7 @@ const defaultTourismDestinations: TourismSeed[] = [
 async function seedTourism() {
   const rows = defaultTourismDestinations.map((destination) => ({ ...destination, featured: false }));
 
-  const { data: existing, error: checkError } = await supabaseAdmin
+  const { data: existing, error: checkError } = await dbAdmin
     .from('tourism_destinations')
     .select('id')
     .in('id', rows.map((r) => r.id));
@@ -334,7 +334,7 @@ async function seedTourism() {
     return;
   }
 
-  const { error } = await supabaseAdmin.from('tourism_destinations').insert(toInsert);
+  const { error } = await dbAdmin.from('tourism_destinations').insert(toInsert);
   if (error) throw error;
   console.log(`  ${toInsert.length} destinations créées (${rows.length - toInsert.length} existantes conservées)`);
 }
@@ -415,7 +415,7 @@ const defaultEscapades: EscapadeSeed[] = [
 ];
 
 async function seedEscapades() {
-  const { data: existing, error: checkError } = await supabaseAdmin
+  const { data: existing, error: checkError } = await dbAdmin
     .from('escapades')
     .select('id')
     .in('id', defaultEscapades.map((r) => r.id));
@@ -429,7 +429,7 @@ async function seedEscapades() {
     return;
   }
 
-  const { error } = await supabaseAdmin.from('escapades').insert(toInsert);
+  const { error } = await dbAdmin.from('escapades').insert(toInsert);
   if (error) throw error;
   console.log(`  ${toInsert.length} escapades créées (${defaultEscapades.length - toInsert.length} existantes conservées)`);
 }
@@ -451,7 +451,7 @@ async function seedAdmin() {
     throw new Error('[seed] ADMIN_SEED_PASSWORD doit faire au moins 6 caractères (règle de adminChangePasswordSchema)');
   }
 
-  const { data: existing, error: checkError } = await supabaseAdmin
+  const { data: existing, error: checkError } = await dbAdmin
     .from('admins')
     .select('id')
     .eq('email', email)
@@ -463,7 +463,7 @@ async function seedAdmin() {
     return;
   }
 
-  const { error: insertError } = await supabaseAdmin.from('admins').insert({
+  const { error: insertError } = await dbAdmin.from('admins').insert({
     email,
     password_hash: await bcrypt.hash(password, 12),
     nom: (process.env.ADMIN_SEED_NOM || 'Linkehoo').trim(),
@@ -486,12 +486,12 @@ async function seed() {
   }
 
   console.log('Seeding categories...');
-  const { error: catError } = await supabaseAdmin.from('categories').upsert(defaultCategories, { onConflict: 'id' });
+  const { error: catError } = await dbAdmin.from('categories').upsert(defaultCategories, { onConflict: 'id' });
   if (catError) console.error('Categories error:', catError.message);
   else console.log(`  ${defaultCategories.length} categories seeded`);
 
   console.log('Seeding rooms...');
-  const { error: roomError } = await supabaseAdmin.from('rooms').upsert(defaultRooms, { onConflict: 'id' });
+  const { error: roomError } = await dbAdmin.from('rooms').upsert(defaultRooms, { onConflict: 'id' });
   if (roomError) console.error('Rooms error:', roomError.message);
   else console.log(`  ${defaultRooms.length} rooms seeded`);
 

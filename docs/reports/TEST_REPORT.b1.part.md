@@ -1,6 +1,6 @@
 # TEST_REPORT B1 — Middlewares + Validations backend
 
-**Projet** : `C:\Dossier personelle\Projet-it\ilehya_location\ilehya-react` (backend Express + Supabase + Vitest 5)
+**Projet** : `C:\Dossier personelle\Projet-it\ilehya_location\ilehya-react` (backend Express + PostgreSQL/la plateforme pr�c�dente + Vitest 5)
 **Baseline** : 24 fichiers / 500 tests verts → **après B1 : 33 fichiers / 672 tests verts** (**+9 fichiers, +172 tests, 0 échec**)
 **Vérifications** : `npx vitest run src/middleware src/validations` → 19 fichiers / 325 tests PASS · suite complète `npx vitest run` → 33 fichiers / 672 tests PASS · `npm run lint` (oxlint --deny-warnings) → exit 0 · `npm run typecheck` → exit 0
 
@@ -20,11 +20,11 @@
 - `backend/src/middleware/clerkAuth.test.ts` : [PASS] **requireClerkOrAdminAuth › 401 quand ni Clerk ni l'admin ne reconnaissent le jeton** — 401 "Token invalide ou expiré"
 - `backend/src/middleware/clerkAuth.test.ts` : [PASS] **requireClerkOrAdminAuth › appelle verifyToken avant de retomber sur le JWT admin** — tentative Clerk unique puis fallback
 - `backend/src/middleware/clerkAuth.test.ts` : [PASS] **requireAdminOrGerant › 401 sans aucun jeton posé (ni admin, ni auth)** — branche 401 du middleware seul
-- `backend/src/middleware/clerkAuth.test.ts` : [PASS] **requireAdminOrGerant › 200 pour l'admin JWT sans requête Supabase** — court-circuit `req.admin` (aucun appel `from`)
+- `backend/src/middleware/clerkAuth.test.ts` : [PASS] **requireAdminOrGerant › 200 pour l'admin JWT sans requête PostgreSQL/la plateforme pr�c�dente** — court-circuit `req.admin` (aucun appel `from`)
 - `backend/src/middleware/clerkAuth.test.ts` : [PASS] **requireAdminOrGerant › 200 pour un compte gérant existant** — ligne `gerants` présente → `next()`
 - `backend/src/middleware/clerkAuth.test.ts` : [PASS] **requireAdminOrGerant › interroge gerants sur clerk_user_id** — `select('id')` + `eq('clerk_user_id', …)`
 - `backend/src/middleware/clerkAuth.test.ts` : [PASS] **requireAdminOrGerant › 403 pour un compte non gérant (client connecté)** — 403 "Accès réservé aux comptes gérant"
-- `backend/src/middleware/clerkAuth.test.ts` : [PASS] **requireAdminOrGerant › 500 quand la requête Supabase échoue (erreur remontée à errorHandler)** — `next(err)` → 500 interne
+- `backend/src/middleware/clerkAuth.test.ts` : [PASS] **requireAdminOrGerant › 500 quand la requête PostgreSQL/la plateforme pr�c�dente échoue (erreur remontée à errorHandler)** — `next(err)` → 500 interne
 
 ### `backend/src/middleware/errorHandler.ts`
 - `backend/src/middleware/errorHandler.test.ts` : 18 tests — [PASS] **errorHandler › consigne l'erreur via console.error** — journalisation du message
@@ -64,10 +64,10 @@
 - `backend/src/middleware/requireAdminAuth.test.ts` : [PASS] **signAdminToken › est rejeté quand le secret change après signature** — liaison au secret courant
 
 ### `backend/src/middleware/requireGerantMarket.ts`
-- `backend/src/middleware/requireGerantMarket.test.ts` : 11 tests — [PASS] **requireGerantMarket — absence d'authentification › 401 sans req.auth et n'interroge pas Supabase** — 401 + aucun appel `from`
+- `backend/src/middleware/requireGerantMarket.test.ts` : 11 tests — [PASS] **requireGerantMarket — absence d'authentification › 401 sans req.auth et n'interroge pas PostgreSQL/la plateforme pr�c�dente** — 401 + aucun appel `from`
 - `backend/src/middleware/requireGerantMarket.test.ts` : [PASS] **requireGerantMarket — absence d'authentification › 401 sans req.auth même avec requireVerified: false** — l'option ne contourne pas l'auth
 - `backend/src/middleware/requireGerantMarket.test.ts` : [PASS] **requireGerantMarket — refus (403) › 403 si le compte n'est pas gérant (aucune ligne)** — message "Seuls les gérants vérifiés…"
-- `backend/src/middleware/requireGerantMarket.test.ts` : [PASS] **requireGerantMarket — refus (403) › 403 si la requête Supabase échoue** — `error` truthy → 403 (pas 500)
+- `backend/src/middleware/requireGerantMarket.test.ts` : [PASS] **requireGerantMarket — refus (403) › 403 si la requête PostgreSQL/la plateforme pr�c�dente échoue** — `error` truthy → 403 (pas 500)
 - `backend/src/middleware/requireGerantMarket.test.ts` : [PASS] **requireGerantMarket — refus (403) › 403 si le gérant n'est pas vérifié (comportement par défaut)** — `requireVerified` défaut = true
 - `backend/src/middleware/requireGerantMarket.test.ts` : [PASS] **requireGerantMarket — refus (403) › 403 si is_verified est absent (falsy)** — colonne manquante refusée
 - `backend/src/middleware/requireGerantMarket.test.ts` : [PASS] **requireGerantMarket — succès › 200 : renvoie market et userId pour un gérant vérifié** — forme `{ market, userId }`
@@ -77,13 +77,13 @@
 - `backend/src/middleware/requireGerantMarket.test.ts` : [PASS] **requireGerantMarket — succès › 200 : distingue un userId contenant des caractères spéciaux** — identifiant non alphanumérique
 
 ### `backend/src/middleware/requireProfile.ts`
-- `backend/src/middleware/requireProfile.test.ts` : 10 tests — [PASS] **requireProfile — absence d'authentification › 401 sans req.auth (rôle client) et n'interroge pas Supabase** — 401 "Non autorisé" sans appel DB
+- `backend/src/middleware/requireProfile.test.ts` : 10 tests — [PASS] **requireProfile — absence d'authentification › 401 sans req.auth (rôle client) et n'interroge pas PostgreSQL/la plateforme pr�c�dente** — 401 "Non autorisé" sans appel DB
 - `backend/src/middleware/requireProfile.test.ts` : [PASS] **requireProfile — absence d'authentification › 401 sans req.auth (rôle gérant)** — idem côté gérant
 - `backend/src/middleware/requireProfile.test.ts` : [PASS] **requireProfile — absence d'authentification › n'appelle pas le handler suivant quand l'auth manque** — `next()` non invoqué
 - `backend/src/middleware/requireProfile.test.ts` : [PASS] **requireProfile — rôle client › 200 et appelle next() si la ligne clients existe** — accès autorisé
 - `backend/src/middleware/requireProfile.test.ts` : [PASS] **requireProfile — rôle client › interroge clients sur clerk_user_id** — `select('id')` + `eq` + `maybeSingle`
 - `backend/src/middleware/requireProfile.test.ts` : [PASS] **requireProfile — rôle client › 403 avec le détail role quand le compte client n'existe pas** — corps `{ error, role: 'client' }`
-- `backend/src/middleware/requireProfile.test.ts` : [PASS] **requireProfile — rôle client › 500 quand la requête Supabase échoue (erreur remontée)** — `throw error` → errorHandler
+- `backend/src/middleware/requireProfile.test.ts` : [PASS] **requireProfile — rôle client › 500 quand la requête PostgreSQL/la plateforme pr�c�dente échoue (erreur remontée)** — `throw error` → errorHandler
 - `backend/src/middleware/requireProfile.test.ts` : [PASS] **requireProfile — rôle gérant › 200 et appelle next() si la ligne gerants existe** — accès autorisé
 - `backend/src/middleware/requireProfile.test.ts` : [PASS] **requireProfile — rôle gérant › 403 avec le détail role pour un compte gérant absent** — corps `{ error, role: 'gerant' }`
 - `backend/src/middleware/requireProfile.test.ts` : [PASS] **requireProfile — rôle gérant › cible la bonne table selon le rôle demandé** — ordre `['clients', 'gerants']`
@@ -202,9 +202,9 @@
 
 ## Observations / points d'attention
 1. **`requireAdminAuth` ne vérifie que la signature** : un JWT HS256 signé avec `ADMIN_JWT_SECRET` mais sans `adminId`/`email` est accepté et posé sur `req.admin` (test consigné : « ne vérifie que la signature »). Risque faible en l'état (secret serveur uniquement) mais un contrôle `adminId` string non vide serait plus défendant.
-2. **`requireGerantMarket` absorbe les erreurs Supabase en 403** : `error || !gerant || !is_verified` partagent le même message — une panne DB est indistinguable d'un accès refusé côté client (c'est le comportement actuel, testé tel quel). `requireProfile`, lui, remonte en 500.
+2. **`requireGerantMarket` absorbe les erreurs PostgreSQL/la plateforme pr�c�dente en 403** : `error || !gerant || !is_verified` partagent le même message — une panne DB est indistinguable d'un accès refusé côté client (c'est le comportement actuel, testé tel quel). `requireProfile`, lui, remonte en 500.
 3. **Message 403 de `requireProfile` sans accent** pour le rôle gérant : `Accès réservé aux comptes gerant` (concaténation du rôle brut) — incohérence cosmétique avec les autres messages, à harmoniser si le frontend l'affiche tel quel.
 4. **`notificationCreateSchema` (schéma gérant) n'est plus référencé par aucune route** (POST /notifications supprimé, cf. commentaire dans `routes/notifications.ts`) ; il n'est testé qu'au niveau schéma. `clientNotificationCreateSchema`, lui, est bien couvert par `routes/notifications.test.ts`.
 5. **`marketQuerySchema` et `idParamsSchema` sont non stricts** : les clés inconnues passent (testé explicitement). Utile pour les params Express (`:id`, `market`) mais à garder en tête si ces schémas sont réutilisés pour un corps de requête.
 6. **`dateStringSchema` accepte `2026-02-30`** : `Date.parse` en JS « répare » les jours hors mois (seul le mois hors 01-12 est rejeté). Comportement documenté par les tests (`2026-13-01`, `2026-00-10`, `2026-05-00` refusés) — une validation de calendrier réelle demanderait un contrôle supplémentaire.
-7. **Style** : middlewares testés via `buildTestApp` + Supabase mocké (`createSupabaseMock`/`fakeChain`/`useSupabaseTables`) et `verifyToken` mocké (`defaultVerifyToken`), cohérent avec `routes/*.test.ts` ; `errorHandler` testé en unitaire avec `req`/`res`/`next` minimaux (spy `console.error`). Aucun fichier source, helper, `vitest.config.ts` ni `package.json` modifié.
+7. **Style** : middlewares testés via `buildTestApp` + PostgreSQL/la plateforme pr�c�dente mocké (`createPostgreSQL/la plateforme pr�c�denteMock`/`fakeChain`/`usePostgreSQL/la plateforme pr�c�denteTables`) et `verifyToken` mocké (`defaultVerifyToken`), cohérent avec `routes/*.test.ts` ; `errorHandler` testé en unitaire avec `req`/`res`/`next` minimaux (spy `console.error`). Aucun fichier source, helper, `vitest.config.ts` ni `package.json` modifié.
