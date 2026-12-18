@@ -223,8 +223,6 @@ export default function ClientFavoritesPage({
           })}
         </section>
       </main>
-
-      <nav aria-label="Navigation inférieure" className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest border-t border-light-surface-variant px-2 py-2 grid grid-cols-5 items-center">{renderNav()}</nav>
     </div>
   );
 }

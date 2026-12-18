@@ -659,21 +659,6 @@ export default function ClientMessagesMaq({
           </div>
         </section>
       </main>
-
-      <nav aria-label="Navigation inférieure" className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest border-t border-light-surface-variant px-2 py-2 grid grid-cols-5 items-center">
-        {[
-          { label: 'Accueil', icon: 'home', href: `${homePath}/compte`, active: false },
-          { label: 'Séjours', icon: 'luggage', href: staysPath, active: false },
-          { label: 'Messages', icon: 'chat_bubble', href: messagesPath, active: true },
-          { label: 'Favoris', icon: 'favorite', href: `${homePath}/compte?view=favorites`, active: false },
-          { label: 'Profil', icon: 'person', href: profilePath, active: false },
-        ].map((item) => (
-          <Link key={item.label} to={item.href} aria-current={item.active ? 'page' : undefined} className={`flex flex-col items-center gap-0.5 ${item.active ? 'text-light-secondary' : 'text-light-on-surface-variant'}`}>
-            <ClientIcon name={item.icon} className="text-title-lg" filled={item.active} />
-            <span className="font-label text-label-md">{item.label}</span>
-          </Link>
-        ))}
-      </nav>
     </div>
   );
 }
