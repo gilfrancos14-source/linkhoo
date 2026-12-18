@@ -6,7 +6,6 @@ import LandingFooter from '../components/landing/LandingFooter';
 import LandingHeader from '../components/landing/LandingHeader';
 import { LANDING_NAV_ITEMS } from '../hooks/useLandingNavItems';
 import LandingHero from '../components/landing/LandingHero';
-import LandingLocalRooms from '../components/landing/LandingLocalRooms';
 import PartnerBanners from '../components/landing/PartnerBanners';
 import LandingReviews from '../components/landing/LandingReviews';
 import LandingSlider from '../components/landing/LandingSlider';
@@ -35,18 +34,8 @@ export default function LandingPage() {
       />
       <main>
         <LandingHero country={country} onCountryChange={setCountry} />
-        {/* Villes avec le plus d'appartements (toutes marchAcs) */}
+        {/* Marchés / villes avec le plus d'appartements */}
         <LandingCityRooms />
-        {/* Puis les offres les plus proches du visiteur */}
-        <AnimatedSection>
-          <LandingLocalRooms />
-        </AnimatedSection>
-        <AnimatedSection>
-          <LandingLocalRooms variant="neighbor" />
-        </AnimatedSection>
-        <AnimatedSection>
-          <LandingLocalRooms variant="weekend" />
-        </AnimatedSection>
         <div className="partner-banners-wrapper lg:hidden">
           <PartnerBanners market={country?.code} />
         </div>
