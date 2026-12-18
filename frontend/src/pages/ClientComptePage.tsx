@@ -13,7 +13,6 @@ import { formatDateLong } from '../lib/formatDate';
 import { fadeInVariants } from '../lib/animations.tsx';
 
 import type { View, ReviewFormState } from './client-compte/types';
-import ClientAccountLayout from '../components/ClientAccountLayout';
 import ClientDashboardMaq from './client-compte/ClientDashboardMaq';
 import ClientReservationsMaq from './client-compte/ClientReservationsMaq';
 import ClientFavoritesPage from './client-compte/ClientFavoritesPage';

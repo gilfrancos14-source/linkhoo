@@ -17,7 +17,6 @@ import {
   apiMessages,
   apiReviews,
   setAuthTokenGetter,
-  type ReviewScores,
   type RoomReviewsResponse,
 } from '../lib/api';
 import { formatPrice } from '../lib/roomDisplay';

@@ -365,8 +365,7 @@ export default function ClientMessagesMaq({
       });
     apiReviews
       .listByRoom(roomId)
-      .then(() => {
-      })
+      .then(() => undefined)
       .catch(() => {
       });
     return () => {
