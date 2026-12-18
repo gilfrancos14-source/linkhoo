@@ -48,7 +48,7 @@ export default function LandingCityRooms() {
 
   return (
     <>
-      {groups.map(([market, marketCities]) =>
+      {groups.map(([, marketCities]) =>
         marketCities.map((city) => (
           <AnimatedSection key={`${city.market}-${city.ville}`}>
             <LandingLocalRooms variant="city" market={city.market} ville={city.ville} />
