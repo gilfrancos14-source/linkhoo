@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useClerk } from '@clerk/clerk-react';
 import { useMarket } from '../../contexts/MarketContext';
-import { marketByCode, type MarketCode } from '../../config/markets';
+import type { MarketCode } from '../../config/markets';
 import { fetchCategoriesByMarket, type Category } from '../../data/categories';
 import type { FavoriteRoomData, Conversation } from '../../lib/api';
 import { apiMessages } from '../../lib/api';
@@ -41,8 +41,8 @@ export interface ClientFavoritesPageProps {
 }
 
 export default function ClientFavoritesPage({
-  displayName, email, profileFirstName, profileLastName, avatarUrl,
-  favorites, loading, error, homePath, clientNotifs, onMarkNotifRead,
+  displayName, profileFirstName, profileLastName, avatarUrl,
+  favorites, loading, error, clientNotifs, onMarkNotifRead,
 }: ClientFavoritesPageProps) {
   const { market } = useMarket();
   const navigate = useNavigate();
@@ -54,7 +54,6 @@ export default function ClientFavoritesPage({
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [cat, setCat] = useState<'all' | 'suite' | 'studio'>('all');
-  const [categories, setCategories] = useState<Category[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
 
   useEffect(() => {

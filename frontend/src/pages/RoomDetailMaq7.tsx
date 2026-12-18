@@ -1009,59 +1009,6 @@ function ShieldIcon() {
 
 type ScoreIconName = 'broom' | 'check' | 'key' | 'chat' | 'map' | 'tag';
 
-function ScoreIcon({ name }: { name: ScoreIconName }) {
-  const paths: Record<ScoreIconName, ReactNode> = {
-    broom: (
-      <>
-        <path d="M8 21h6a2 2 0 0 0 2-2v-4H6v4a2 2 0 0 0 2 2Z" />
-        <path d="M6 15V8h7v7M13 9h5v4h-5M18 6h2v2h-2M17 3h.01M21 4h.01" />
-      </>
-    ),
-    check: (
-      <>
-        <circle cx="12" cy="12" r="9" />
-        <path d="m8 12 3 3 5-6" />
-      </>
-    ),
-    key: (
-      <>
-        <circle cx="8" cy="12" r="4" />
-        <circle cx="8" cy="12" r="1" />
-        <path d="m11 15 8 5 2-2-3-3 2-2-3-3-2 2" />
-      </>
-    ),
-    chat: <path d="M20 15a2 2 0 0 1-2 2H9l-5 4V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2Z" />,
-    map: (
-      <>
-        <path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z" />
-        <path d="M9 3v15M15 6v15" />
-      </>
-    ),
-    tag: (
-      <>
-        <path d="M20 13 13 20a2 2 0 0 1-3 0l-6-6a2 2 0 0 1 0-3l6-6a2 2 0 0 1 2 0l8 8Z" />
-        <circle cx="8" cy="8" r="1.2" />
-      </>
-    ),
-  };
-
-  return (
-    <svg
-      className="m7-rating__stat-icon"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="#222"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {paths[name]}
-    </svg>
-  );
-}
 
 type CalendarMonthProps = {
   month: Date;

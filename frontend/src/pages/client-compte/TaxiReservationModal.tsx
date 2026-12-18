@@ -367,7 +367,6 @@ export default function TaxiReservationModal({
     : confirmInfo?.price
       ?? selectedVehicle?.estimatedPrice
       ?? null;
-  const driverName = summary?.driver?.name || selectedVehicle?.driverName || '';
   const photos = detailVehicle?.photos?.length
     ? detailVehicle.photos.filter(Boolean)
     : (selectedVehicle?.photos?.filter(Boolean) ?? []);

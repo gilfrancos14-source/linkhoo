@@ -133,7 +133,7 @@ export default function ClientReservationsCalendar({ reservations, todayIso, onD
         const canPay = !!onPay && canPayReservation(selected.payment_status, selected.statut);
         const deadline = selected.cancellation_deadline ? new Date(selected.cancellation_deadline) : null;
         const cancellable = !deadline || Number.isNaN(deadline.getTime()) ? true : deadline.getTime() >= Date.now();
-        const showCancel = !canPay && !!onCancel && selected.statut !== 'annulee' && selected.statut !== 'terminee' && cancellable;
+        const showCancel = !canPay && !!onCancel && selected.statut !== 'annulee' && cancellable;
         const isCancelling = cancellingId === selected.id;
         return (
         <div className="rounded-md bg-light-surface-container-low border border-light-surface-variant p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

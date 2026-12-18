@@ -29,6 +29,7 @@ const TITLES: Record<ClientNotification['type'], string> = {
   payment_failed: 'Paiement non abouti',
   payment_refunded: 'Remboursement effectué',
   new_message: 'Nouveau message',
+  taxi_accepted: 'Taxi accepté',
 };
 
 function tone(type: ClientNotification['type']): 'success' | 'error' | 'info' {

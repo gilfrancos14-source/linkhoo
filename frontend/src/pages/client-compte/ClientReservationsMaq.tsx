@@ -136,7 +136,7 @@ export default function ClientReservationsMaq({
   const [profileOpen, setProfileOpen] = useState(false);
   const notifRef = useRef<HTMLDivElement | null>(null);
   const profileRef = useRef<HTMLDivElement | null>(null);
-  const [query, setQuery] = useState('');
+  const [_query, setQuery] = useState('');
   const [tab, setTab] = useState<TabId>('toutes');
   const [periode, setPeriode] = useState('toutes');
   const [ville, setVille] = useState('');
@@ -253,7 +253,6 @@ export default function ClientReservationsMaq({
     const statut = visualStatut(r, todayIso);
     const style = STATUT_STYLES[statut];
     const nights = nightsOf(r);
-    const unit = r.duree_unite === 'mois' ? 'mois' : nights > 1 ? 'nuits' : 'nuit';
     const total = r.montant ? r.montant * nights : null;
     const paymentLabel = r.payment_status ? paymentLabels[r.payment_status] : null;
     const canReview = !reviewsError && reviewable.some((x) => x.id === r.id);
@@ -273,7 +272,6 @@ export default function ClientReservationsMaq({
     const cancellable = !deadline || Number.isNaN(deadline.getTime()) ? true : deadline.getTime() >= Date.now();
     const showCancel = !showPay && r.statut !== 'annulee';
     const detailPath = r.room_id ? `${base}/chambre/${r.room_id}` : `${base}/recherche`;
-    const destination = [r.room_title, cityOf(r) || cityLabel].filter(Boolean).join(', ');
     const taxiMission = taxiByReservation[r.id] ?? null;
     const taxiVehicleLabel = taxiMission
       ? ([taxiMission.brand, taxiMission.model].filter(Boolean).join(' ') || 'Course de taxi')

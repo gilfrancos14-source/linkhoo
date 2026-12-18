@@ -5,8 +5,6 @@ import { isMarketCode, marketByCode } from '../../config/markets';
 import { apiMessages, apiReviews, apiRooms, type Conversation, type Message, type RoomData } from '../../lib/api';
 import { formatPrice } from '../../lib/roomDisplay';
 import { clearSessionCaches } from '../../lib/pwaCleanup';
-import ClientSidebar from '../../components/client/ClientSidebar';
-import ClientSidebarToggle from '../../components/client/ClientSidebarToggle';
 import type { ClientNotification } from '../../lib/notifications';
 import ClientNotifBell from '../client-compte/ClientNotifBell';
 import ClientIcon from '../../components/client/ClientIcon';
@@ -22,16 +20,6 @@ const INBOX_POLL_MS = 30_000;
 const THREAD_POLL_MS = 12_000;
 const PAGE_SIZE = 50;
 
-function timeAgo(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  const min = Math.floor(diff / 60_000);
-  if (min < 1) return "À l'instant";
-  if (min < 60) return `Il y a ${min} min`;
-  const h = Math.floor(min / 60);
-  if (h < 24) return `Il y a ${h} h`;
-  const d = Math.floor(h / 24);
-  return `Il y a ${d} j`;
-}
 
 function messageTime(iso: string): string {
   const date = new Date(iso);
@@ -110,10 +98,9 @@ export default function ClientMessagesMaq({
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [query, setQuery] = useState('');
+  const [_query, setQuery] = useState('');
   const [tab, setTab] = useState<BoxTab>('tous');
   const [conversationQuery, setConversationQuery] = useState('');
-  const [shareFeedback, setShareFeedback] = useState('');
 
   // ── Boîte de réception ──
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -125,7 +112,7 @@ export default function ClientMessagesMaq({
   const [latest, setLatest] = useState<Message[]>([]);
   const [older, setOlder] = useState<Message[]>([]);
   const [page, setPage] = useState(1);
-  const [threadLoading, setThreadLoading] = useState(false);
+  const [_threadLoading, setThreadLoading] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [hasOlder, setHasOlder] = useState(false);
   const [threadError, setThreadError] = useState('');
@@ -134,7 +121,6 @@ export default function ClientMessagesMaq({
   // Fiche de la chambre affichée à droite (prix, note) : la conversation ne
   // transporte que l'id, le titre et la photo — on complète via l'API.
   const [roomDetails, setRoomDetails] = useState<RoomData | null>(null);
-  const [roomRating, setRoomRating] = useState<{ avg: number | null; count: number } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const requestIdRef = useRef(0);
   const lastRenderedIdRef = useRef<string | null>(null);
@@ -344,15 +330,6 @@ export default function ClientMessagesMaq({
     }
   };
 
-  const handleShare = async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      setShareFeedback('Lien copié dans le presse-papiers.');
-    } catch {
-      setShareFeedback('Impossible de copier le lien.');
-    }
-    window.setTimeout(() => setShareFeedback(''), 2500);
-  };
 
   /* ── Dérivés pour l'affichage ── */
   const unreadCount = useMemo(
