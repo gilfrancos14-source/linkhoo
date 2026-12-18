@@ -72,6 +72,7 @@ const AdminDestinationsPage = lazy(() => import('./pages/admin/AdminDestinations
 const AdminEscapadesPage = lazy(() => import('./pages/admin/AdminEscapadesPage'));
 const AdminReservationsPage = lazy(() => import('./pages/admin/AdminReservationsPage'));
 const AdminPayoutsPage = lazy(() => import('./pages/admin/AdminPayoutsPage'));
+const AdminTaxiSettingsPage = lazy(() => import('./pages/admin/AdminTaxiSettingsPage'));
 const AdminPromotionsPage = lazy(() => import('./pages/admin/AdminPromotionsPage'));
 const AdminEquipePage = lazy(() => import('./pages/admin/AdminEquipePage'));
 const AdminTranslationsPage = lazy(() => import('./pages/admin/AdminTranslationsPage'));
@@ -107,6 +108,7 @@ const adminSectionRoutes = (
       <Route index element={<AdminDashboardPage />} />
       <Route path="reservations" element={<AdminReservationsPage />} />
       <Route path="reversements" element={<AdminPayoutsPage />} />
+      <Route path="taxi-parametres" element={<AdminTaxiSettingsPage />} />
       <Route path="mot-de-passe" element={<AdminChangePasswordPage />} />
       <Route path="gerants" element={<AdminGerantsPage />} />
       <Route path="drivers" element={<AdminDriversPage />} />

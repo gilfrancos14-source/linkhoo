@@ -15,7 +15,7 @@ import { formatPhoneNumberForPawapay } from '../payments/pawapay/markets';
 import { createPayoutId } from '../payments/pawapay/utils';
 import type { PawapayCurrency } from '../payments/pawapay/types';
 import { PaymentServiceError } from '../payments/errors';
-import { isPawapayProvider } from '../payments/provider';
+import { isPawapayProvider, resolvePaymentProvider } from '../payments/provider';
 
 export type DriverPayoutStatus = 'scheduled' | 'processing' | 'paid' | 'failed' | 'canceled';
 
@@ -243,6 +243,10 @@ export async function requestDriverWithdrawal(driverId: string, amount?: number)
     );
   }
 
+  const driverMarket = ((settings as any).market || 'CI').toUpperCase();
+  if (resolvePaymentProvider(driverMarket as any) === 'cinetpay') {
+    throw new PaymentServiceError('PAYMENT_PROVIDER_NOT_SUPPORTED', "Le retrait automatique n'est pas encore disponible pour ce marché (CinetPay). Contactez le support.", 422, { market: driverMarket });
+  }
   // Ensure PawaPay is configured before creating the withdrawal record.
   getPawapayConfig();
 

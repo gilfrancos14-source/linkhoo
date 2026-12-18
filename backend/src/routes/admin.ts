@@ -53,6 +53,7 @@ import { adminRouter as eventsAdminRouter } from './events';
 import { adminRouter as tourismAdminRouter } from './tourism';
 import { adminRouter as escapadesAdminRouter } from './escapades';
 import { adminRouter as promotionsAdminRouter } from './promotionRoutes';
+import adminTaxiSettingsRouter from './admin-taxi-settings';
 
 const promoGroupSchema = z.object({
   promo_group: z.enum(['promo_15', 'promo_10', 'promo_5']).nullable(),
@@ -61,6 +62,7 @@ const promoGroupSchema = z.object({
 }).strict();
 
 const router = Router();
+router.use('/', adminTaxiSettingsRouter);
 
 type GerantGeoFields = {
   /** Pays résolu AU BOOTSTRAP et stocké en base (aucun appel réseau ici). */

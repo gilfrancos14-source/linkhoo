@@ -29,6 +29,7 @@ import { startScheduledJobs } from './config/jobs';
 import { startLeaderElection } from './utils/leaderElection';
 import { initializeLocationTrackingTables } from './db/initLocationTracking';
 import pawapayWebhookRouter from './routes/pawapayWebhook';
+import cinetpayWebhookRouter from './routes/cinetpayWebhook';
 import { ChatWebSocketService } from './services/chatWebSocket';
 import { initializeTrackingService } from './services/locationTracking';
 import { locationTrackingApiService } from './services/locationTrackingApi';
@@ -324,6 +325,7 @@ app.use('/api/auth', requireClerkAuth, authLimiter, authRouter);
 // Le parser pawaPay (avec `verify`) est monté plus haut, avant le global.
 // Ici on ne monte que le router : `req.rawBody` est déjà peuplé.
 app.use('/api/webhooks/pawapay', pawapayWebhookRouter);
+app.use('/api/payments/cinetpay', cinetpayWebhookRouter);
 
 // Surface admin canonique (les alias legacy ont �t� retir�s).
 app.use('/api/admin/login', adminLoginLimiter);

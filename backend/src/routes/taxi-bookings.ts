@@ -14,6 +14,7 @@ import {
   calculateTaxiFare,
   computeTaxiFare,
   estimateRouteLeg,
+  getTaxiFareConfigAsync,
   isValidLatLng,
   parseDriverLocation,
   type RouteLegEstimate,
@@ -333,7 +334,8 @@ const listAvailableVehicles = async (req: Request, res: Response) => {
         const approachLeg = driverLocation
           ? await estimateRouteLeg(driverLocation, pickupCoords, market)
           : emptyLeg();
-        const fare = computeTaxiFare({ approach: approachLeg, trip: tripLeg, market });
+        const fareConfig = await getTaxiFareConfigAsync(market);
+        const fare = computeTaxiFare({ approach: approachLeg, trip: tripLeg, market, config: fareConfig });
         return {
           id: vehicle.vehicle_id ?? vehicle.id ?? vehicle.driver_id,
           vehicleId: vehicle.vehicle_id ?? vehicle.id ?? vehicle.driver_id,

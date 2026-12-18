@@ -323,6 +323,10 @@ export async function requestReservationRefund(input: {
   }
 
   try {
+    if ((payment as any).provider === 'cinetpay') {
+      await updateRefund(refundId, { status: 'manual_required', provider_status: 'cinetpay_refund_not_automated' });
+      return { requested: true, status: 'manual_required', refundId, reason: 'provider_not_supported_yet' as any };
+    }
     const client = new PawapayClient(getPawapayConfig());
     const refundUuid = createRefundId();
 

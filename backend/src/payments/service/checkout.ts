@@ -9,6 +9,10 @@ import { PaymentServiceError } from '../errors';
 import { createPawapayCheckout, resolveFxRate } from '../pawapay/checkouts';
 import { getMarketPaymentConfig, getPawapayConfig, isMarketSupported } from '../pawapay/config';
 import { PawapayApiError } from '../pawapay/client';
+import { getCinetpayConfig, getMarketPaymentConfig as getCinetpayMarketConfig } from '../cinetpay/config';
+import { CinetpayApiError } from '../cinetpay/client';
+import { createCinetpayCheckout } from '../cinetpay/checkouts';
+import { resolvePaymentProvider, isOnlinePaymentSupported } from '../provider';
 import { paymentReturnBaseUrl } from '../returnUrl';
 import type { CheckoutSession, PayerType, PaymentPurpose } from '../types';
 
@@ -111,7 +115,7 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Checko
     );
   }
 
-  if (!isMarketSupported(input.market)) {
+  if (!isOnlinePaymentSupported(input.market)) {
     throw new PaymentServiceError(
       'ONLINE_PAYMENT_DISABLED',
       `Le paiement en ligne n'est pas disponible sur le marché ${input.market}.`,
@@ -123,11 +127,34 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Checko
   const reusable = await findReusablePayment(input);
   if (reusable) return reusable;
 
-  getPawapayConfig();
+  const provider = resolvePaymentProvider(input.market);
+  if (provider === 'pawapay') getPawapayConfig(); else getCinetpayConfig();
 
-  const marketConfig = getMarketPaymentConfig(input.market);
+  const marketConfig = provider === 'cinetpay' ? getCinetpayMarketConfig(input.market) : getMarketPaymentConfig(input.market);
   const chargeCurrency = marketConfig.currency;
-  const fxRate = await resolveFxRate(input.market, chargeCurrency);
+  const fxRate = provider === 'cinetpay'
+    ? (chargeCurrency === 'XOF'
+        ? 1
+        : await (async () => {
+            const { data, error } = await (await import('../../config/db')).dbAdmin
+              .from('fx_rates')
+              .select('rate')
+              .eq('base_currency', 'XOF')
+              .eq('quote_currency', chargeCurrency)
+              .lte('effective_at', new Date().toISOString())
+              .order('effective_at', { ascending: false })
+              .limit(1)
+              .maybeSingle();
+            if (error || !data) {
+              throw new PaymentServiceError('FX_RATE_MISSING', `Aucun taux XOF->${chargeCurrency} disponible pour ${input.market}.`, 422);
+            }
+            const r = Number(data.rate);
+            if (!Number.isFinite(r) || r <= 0) {
+              throw new PaymentServiceError('FX_RATE_MISSING', `Taux XOF->${chargeCurrency} invalide pour ${input.market}.`, 422);
+            }
+            return r;
+          })())
+    : await resolveFxRate(input.market, chargeCurrency as any);
   const amount = Math.round(input.amountXof * fxRate);
 
   const reference = buildPaymentReference();
@@ -138,7 +165,7 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Checko
     .insert({
       reference,
       purpose: input.purpose,
-      provider: 'pawapay',
+      provider,
       payer_type: input.payerType,
       payer_clerk_user_id: input.payerClerkUserId ?? null,
       gerant_clerk_user_id: input.gerantClerkUserId ?? null,

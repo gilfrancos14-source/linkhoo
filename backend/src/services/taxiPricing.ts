@@ -1,4 +1,5 @@
 import { getRoutingProvider, type LatLng, type RoutingProvider } from './routing/osrmProvider';
+import { getTaxiPricePerKm } from './taxiSettings';
 
 /**
  * Tarification des courses taxi.
@@ -81,6 +82,19 @@ export function getTaxiFareConfig(market?: string | null): TaxiFareConfig {
 }
 
 /**
+ * Config tarifaire asynchrone : priorité env (override), puis paramètre DB marché, puis défaut.
+ */
+export async function getTaxiFareConfigAsync(market?: string | null): Promise<TaxiFareConfig> {
+  const envPrice = readMarketEnvNumber('PRICE_PER_KM', market);
+  const dbPrice = envPrice == null ? await getTaxiPricePerKm(market).catch(() => null) : null;
+  return {
+    pricePerKm: envPrice ?? dbPrice ?? DEFAULT_CONFIG.pricePerKm,
+    fallbackRoadFactor: readMarketEnvNumber('FALLBACK_ROAD_FACTOR', market) ?? DEFAULT_CONFIG.fallbackRoadFactor,
+    fallbackSpeedKmh: readMarketEnvNumber('FALLBACK_SPEED_KMH', market) ?? DEFAULT_CONFIG.fallbackSpeedKmh,
+  };
+}
+
+/**
  * Ancienneté maximale acceptée pour la position du chauffeur au moment où il
  * accepte la course. Une position plus vieille est ignorée (approche non
  * facturée) plutôt que de faire payer au client un trajet fantôme.
@@ -146,7 +160,7 @@ export async function estimateRouteLeg(
   market?: string | null,
   provider?: Pick<RoutingProvider, 'route'>,
 ): Promise<RouteLegEstimate> {
-  const config = getTaxiFareConfig(market);
+  const config = await getTaxiFareConfigAsync(market);
   const routing = provider ?? getRoutingProvider(market);
   try {
     const route = await routing.route(origin, destination);
@@ -168,8 +182,9 @@ export function computeTaxiFare(params: {
   approach: RouteLegEstimate;
   trip: RouteLegEstimate;
   market?: string | null;
+  config?: TaxiFareConfig;
 }): TaxiFareQuote {
-  const config = getTaxiFareConfig(params.market);
+  const config = params.config ?? getTaxiFareConfig(params.market);
   const approachDistanceMeters = Math.max(0, Math.round(params.approach.distanceMeters));
   const tripDistanceMeters = Math.max(0, Math.round(params.trip.distanceMeters));
   const approachDurationSeconds = Math.max(0, Math.round(params.approach.durationSeconds));
@@ -226,7 +241,8 @@ export async function calculateTaxiFare(params: {
     ? await estimateRouteLeg(driverLocation, pickup, market, routing)
     : { distanceMeters: 0, durationSeconds: 0, source: 'unavailable' };
 
-  return computeTaxiFare({ approach, trip, market });
+  const config = await getTaxiFareConfigAsync(market);
+  return computeTaxiFare({ approach, trip, market, config });
 }
 
 /**

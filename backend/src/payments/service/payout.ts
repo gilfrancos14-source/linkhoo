@@ -36,7 +36,7 @@ import { PaymentServiceError } from '../errors';
 import { fetchAllRows } from '../../utils/fetchAll';
 import { getPaymentPolicy } from '../policies';
 import { commissionPercentFor, commissionTierFor, COMMISSION_PERCENT_BY_TIER, type CommissionTier } from '../commissions';
-import { isPawapayProvider } from '../provider';
+import { isPawapayProvider, resolvePaymentProvider } from '../provider';
 import { publishNotificationChanged } from '../../utils/realtime';
 import type { PayoutMethod, TransferStatus } from '../types';
 import type { PawapayCurrency } from '../pawapay/types';
@@ -1120,6 +1120,10 @@ export async function processScheduledPayoutsPawapay(
   let deferred = 0;
 
   for (const payout of payouts) {
+    if ((payout as any).market && resolvePaymentProvider((payout as any).market) === 'cinetpay') {
+      deferred += 1;
+      continue;
+    }
     const settings = settingsByGerant.get(payout.gerant_clerk_user_id);
     if (!settings || !hasValidPawapayDestination(settings)) {
       const { error: updateError } = await dbAdmin
