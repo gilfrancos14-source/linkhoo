@@ -35,6 +35,9 @@ export default function LandingPage() {
       />
       <main>
         <LandingHero country={country} onCountryChange={setCountry} />
+        {/* Villes avec le plus d'appartements (toutes marchAcs) */}
+        <LandingCityRooms />
+        {/* Puis les offres les plus proches du visiteur */}
         <AnimatedSection>
           <LandingLocalRooms />
         </AnimatedSection>
@@ -44,7 +47,6 @@ export default function LandingPage() {
         <AnimatedSection>
           <LandingLocalRooms variant="weekend" />
         </AnimatedSection>
-        <LandingCityRooms />
         <div className="partner-banners-wrapper lg:hidden">
           <PartnerBanners market={country?.code} />
         </div>
