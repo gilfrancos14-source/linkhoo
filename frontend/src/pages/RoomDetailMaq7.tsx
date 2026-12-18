@@ -278,31 +278,6 @@ function RoomDetailContent() {
           minimumFractionDigits: 2,
           maximumFractionDigits: 2,
         }).format(rating);
-  const distribution = [5, 4, 3, 2, 1].map(
-    (note) => reviews?.room_distribution?.find((item) => item.note === note)?.percent ?? 0,
-  );
-  // Pas de notes fictives : sans répartition de l'API, l'histogramme est vide.
-  const bars = reviews?.room_distribution?.length ? distribution : [0, 0, 0, 0, 0];
-  const formatNote = (value: number) =>
-    new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-      .format(Math.min(5, Math.max(0, value)));
-  const criteria: readonly { key: keyof ReviewScores; label: string; icon: ScoreIconName }[] = [
-    { key: 'note_proprete', label: t('roomDetailSection5.cleanliness'), icon: 'broom' },
-    { key: 'note_exactitude', label: t('roomDetailSection5.accuracy'), icon: 'check' },
-    { key: 'note_arrivee', label: t('roomDetailSection5.checkin'), icon: 'key' },
-    { key: 'note_communication', label: t('roomDetailSection5.communication'), icon: 'chat' },
-    { key: 'note_emplacement', label: t('roomDetailSection5.location'), icon: 'map' },
-    { key: 'note_rapport_qualite_prix', label: t('roomDetailSection5.value'), icon: 'tag' },
-  ];
-  const scoreDetails = criteria.map(({ key, label, icon }) => {
-    const score = reviews?.scores?.[key];
-    return {
-      label,
-      icon,
-      value: score == null ? '0' : formatNote(Number(score)),
-    };
-  });
-
   const host = room?.gerant;
   const hostName = host ? `${host.prenom ?? ''} ${host.nom ?? ''}`.trim() || 'Linkehoo' : 'Linkehoo';
   const hostInitials =
@@ -826,33 +801,7 @@ function RoomDetailContent() {
             <p className="m7-rating__description">{t('roomDetailSection5.description')}</p>
           </div>
 
-          <div className="m7-rating__stats">
-            <div className="m7-rating__stat">
-              <h3 className="m7-rating__stat-title">{t('roomDetailSection5.overall')}</h3>
-              <div className="m7-rating__bars">
-                {[5, 4, 3, 2, 1].map((note, index) => (
-                  <div className="m7-rating__bar" key={note}>
-                    <span className="m7-rating__bar-label" aria-hidden="true">{note}</span>
-                    <span
-                      className="m7-rating__bar-track"
-                      role="img"
-                      aria-label={`${note} ${t('roomDetailSection5.overall')} : ${bars[index]} %`}
-                    >
-                      <span className="m7-rating__bar-fill" style={{ width: `${bars[index]}%` }} />
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
 
-            {scoreDetails.map((detail) => (
-              <div className="m7-rating__stat" key={detail.label}>
-                <h3 className="m7-rating__stat-title">{detail.label}</h3>
-                <p className="m7-rating__stat-value">{detail.value}</p>
-                <ScoreIcon name={detail.icon} />
-              </div>
-            ))}
-          </div>
         </section>
 
         {/* Avis des voyageurs — s6.png / s7.png. */}

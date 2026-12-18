@@ -246,13 +246,8 @@ describe('RoomDetailMaq7 — première section', () => {
     expect(container.querySelector('.m7-rating__laurel')).toBeNull();
     expect(rating.getByText('Coup de cœur voyageurs')).toBeInTheDocument();
     expect(rating.getByText(/Ce logement fait partie des Coup de cœur voyageurs/)).toBeInTheDocument();
-    for (const label of ['Évaluation globale', 'Propreté', 'Précision', 'Arrivée', 'Communication', 'Emplacement', 'Qualité-prix']) {
-      expect(rating.getByText(label)).toBeInTheDocument();
-    }
-    expect(rating.getAllByRole('img', { name: /Évaluation globale/ })).toHaveLength(5);
-    // Les critères viennent du backend, pas d'un calcul à partir de la note globale.
-    expect(rating.getByText('4,8')).toBeInTheDocument();
-    expect(rating.getByText('4,2')).toBeInTheDocument();
+    // Détail des notes (barres + critères) retiré de la page.
+    expect(rating.queryByText('Propreté')).not.toBeInTheDocument();
   });
 
   it('affiche la présentation de l’hôte', async () => {
