@@ -1008,6 +1008,7 @@ function ShieldIcon() {
 }
 
 
+type CalendarMonthProps = { month: Date; locale: string; arrivee: string; depart: string; todayISO: string; onPick: (d: string) => void };
 function CalendarMonth({ month, locale, arrivee, depart, todayISO, onPick }: CalendarMonthProps) {
   const year = month.getFullYear();
   const monthIndex = month.getMonth();
