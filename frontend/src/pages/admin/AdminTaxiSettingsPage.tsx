@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { apiFetch } from '../../lib/api';
+import { apiAdmin } from '../../lib/adminApi';
 import { MARKETS } from '../../config/markets';
 
 type Setting = { market: string; price_per_km: number; currency: string; updated_at: string | null };
@@ -15,7 +15,7 @@ export default function AdminTaxiSettingsPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await apiFetch<{ settings: Setting[] }>('/admin/taxi-settings');
+      const res = await apiAdmin.getTaxiSettings();
       setSettings(res.settings || []);
     } catch (e: any) {
       setError(e?.message || 'Erreur de chargement');
@@ -31,10 +31,7 @@ export default function AdminTaxiSettingsPage() {
     setError(null);
     setMessage(null);
     try {
-      const res = await apiFetch<{ setting: Setting }>(`/admin/taxi-settings/${market}`, {
-        method: 'PUT',
-        body: JSON.stringify({ price_per_km }),
-      });
+      const res = await apiAdmin.updateTaxiSetting(market, price_per_km);
       setSettings((prev) => prev.map((s) => (s.market === market ? res.setting : s)));
       setMessage(`Tarif ${market} mis à jour.`);
     } catch (e: any) {

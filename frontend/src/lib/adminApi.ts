@@ -733,6 +733,15 @@ export const apiAdmin = {
     }),
 
   /** Reversements aux gérants : ce qui est parti, en cours ou en échec. */
+  getTaxiSettings: () =>
+    adminRequest<{ settings: Array<{ market: string; price_per_km: number; currency: string; updated_at: string | null }> }>('/admin/taxi-settings'),
+
+  updateTaxiSetting: (market: string, price_per_km: number) =>
+    adminRequest<{ setting: { market: string; price_per_km: number; currency: string; updated_at: string | null } }>(`/admin/taxi-settings/${market}`, {
+      method: 'PUT',
+      body: JSON.stringify({ price_per_km }),
+    }),
+
   getPayouts: (params?: { scope?: AdminPayoutScope; market?: string; limit?: number }) => {
     const searchParams = new URLSearchParams();
     if (params?.scope) searchParams.set('scope', params.scope);
