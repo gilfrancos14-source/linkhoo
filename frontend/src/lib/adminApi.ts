@@ -895,4 +895,28 @@ export const apiAdmin = {
     adminRequest<{ success: boolean; data: Array<{ id: string; provider: string; action: string; actor_admin_id: string | null; details: any; created_at: string }> }>(
       `/admin/payment-providers/providers-audits${provider ? `?provider=${provider}` : ''}`
     ),
+
+  // --- Distance / Google Maps (prix taxi) ---
+  getGoogleMapsDistanceConfig: () =>
+    adminRequest<{
+      success: boolean;
+      data: { enabled: boolean; apiKey: string; timeoutMs: number; fallbackToOsrm: boolean };
+    }>('/admin/distance-provider/google-maps'),
+
+  saveGoogleMapsDistanceConfig: (config: {
+    enabled: boolean;
+    apiKey?: string;
+    timeoutMs?: number;
+    fallbackToOsrm?: boolean;
+  }) =>
+    adminRequest<{ success: boolean; message: string }>('/admin/distance-provider/google-maps', {
+      method: 'PUT',
+      body: JSON.stringify(config),
+    }),
+
+  testGoogleMapsDistanceConnection: (config?: { apiKey?: string; timeoutMs?: number }) =>
+    adminRequest<{ success: boolean; data: { success: boolean; message: string; details?: unknown } }>(
+      '/admin/distance-provider/google-maps/test',
+      { method: 'POST', body: JSON.stringify(config || {}) }
+    ),
 };

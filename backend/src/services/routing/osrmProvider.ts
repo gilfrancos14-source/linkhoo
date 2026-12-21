@@ -1,4 +1,4 @@
-﻿export interface LatLng {
+export interface LatLng {
   lat: number;
   lng: number;
 }
@@ -11,8 +11,10 @@ export interface RouteStep {
   maneuver?: string;
 }
 
+export type RoutingProviderName = 'osrm' | 'google';
+
 export interface RouteResult {
-  provider: 'osrm';
+  provider: RoutingProviderName;
   distanceMeters: number;
   durationSeconds: number;
   polyline: string;
@@ -21,7 +23,7 @@ export interface RouteResult {
 }
 
 export interface RoutingProvider {
-  name: 'osrm';
+  name: RoutingProviderName;
   route(origin: LatLng, destination: LatLng): Promise<RouteResult>;
 }
 

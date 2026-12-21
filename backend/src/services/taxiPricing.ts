@@ -1,25 +1,19 @@
 import { getRoutingProvider, type LatLng, type RoutingProvider } from './routing/osrmProvider';
+import { GoogleMapsRoutingProvider } from './routing/googleMapsProvider';
+import { getResolvedGoogleMapsDistanceConfig } from '../config/distanceProvider';
 import { getTaxiPricePerKm } from './taxiSettings';
 
 /**
  * Tarification des courses taxi.
  *
- * Le prix est calculé côté serveur à partir de deux distances routières :
- *  - approche : position actuelle du chauffeur → point de prise en charge du client ;
- *  - trajet   : point de prise en charge → destination (appartement réservé).
+ * Distance réelle routière (km) calculée côté serveur :
+ *  - approche : position actuelle du chauffeur → point de prise en charge client ;
+ *  - trajet   : point de prise en charge → destination.
  *
- * Les distances proviennent d'OSRM lorsque disponible. En cas d'échec OSRM
- * (service coupé, timeout, aucune route), on retombe sur une estimation à vol
- * d'oiseau majorée d'un coefficient routier, afin de ne jamais bloquer la
- * réservation avec un prix aléatoire.
- *
- * Tarif unique : prix au kilomètre appliqué à la distance totale (approche +
- * trajet). Aucun frais de base ni tarif minimum.
- *
- * Configurable par variables d'environnement (surcharge par marché) :
- *  - TAXI_PRICE_PER_KM[_<MARKET>]     (défaut : 500 XOF / km)
- *  - TAXI_FALLBACK_ROAD_FACTOR[_<MARKET>] (défaut : 1.3)
- *  - TAXI_FALLBACK_SPEED_KMH[_<MARKET>]   (défaut : 25)
+ * Provider de distance (configurable admin / env) :
+ *  - Google Maps Routes API (prioritaire si activé + clé configurée)
+ *  - OSRM (fallback ou mode par défaut)
+ *  - estimation haversine × facteur routier (dernier recours)
  */
 
 export const TAXI_CURRENCY = 'XOF' as const;
@@ -27,7 +21,7 @@ export const TAXI_CURRENCY = 'XOF' as const;
 export interface RouteLegEstimate {
   distanceMeters: number;
   durationSeconds: number;
-  source: 'osrm' | 'fallback' | 'unavailable';
+  source: 'google' | 'osrm' | 'fallback' | 'unavailable';
 }
 
 export interface TaxiFareConfig {
@@ -48,7 +42,7 @@ export interface TaxiFareQuote {
   approachDurationSeconds: number;
   tripDurationSeconds: number;
   totalDurationSeconds: number;
-  pricingSource: 'osrm' | 'fallback' | 'mixed';
+  pricingSource: 'google' | 'osrm' | 'fallback' | 'mixed';
   approachSource: RouteLegEstimate['source'];
   tripSource: RouteLegEstimate['source'];
 }
@@ -81,9 +75,6 @@ export function getTaxiFareConfig(market?: string | null): TaxiFareConfig {
   };
 }
 
-/**
- * Config tarifaire asynchrone : priorité env (override), puis paramètre DB marché, puis défaut.
- */
 export async function getTaxiFareConfigAsync(market?: string | null): Promise<TaxiFareConfig> {
   const envPrice = readMarketEnvNumber('PRICE_PER_KM', market);
   const dbPrice = envPrice == null ? await getTaxiPricePerKm(market).catch(() => null) : null;
@@ -94,23 +85,12 @@ export async function getTaxiFareConfigAsync(market?: string | null): Promise<Ta
   };
 }
 
-/**
- * Ancienneté maximale acceptée pour la position du chauffeur au moment où il
- * accepte la course. Une position plus vieille est ignorée (approche non
- * facturée) plutôt que de faire payer au client un trajet fantôme.
- */
 export function getDriverLocationMaxAgeMs(): number {
   const raw = process.env.TAXI_DRIVER_LOCATION_MAX_AGE_MS;
   const value = raw === undefined || raw === '' ? Number.NaN : Number(raw);
   return Number.isFinite(value) && value > 0 ? value : 15 * 60 * 1000;
 }
 
-/**
- * Délai maximal d'attente d'une position fraîche quand le chauffeur accepte
- * une course avec une position trop ancienne : on la lui redemande en direct
- * (WebSocket `location_request`) avant de figer le prix. `0` désactive la
- * relance (on facture alors sans approche).
- */
 export function getDriverLocationRefetchTimeoutMs(): number {
   const raw = process.env.TAXI_DRIVER_LOCATION_REFETCH_TIMEOUT_MS;
   const value = raw === undefined || raw === '' ? Number.NaN : Number(raw);
@@ -151,33 +131,53 @@ function fallbackLeg(origin: LatLng, destination: LatLng, config: TaxiFareConfig
   return { distanceMeters, durationSeconds, source: 'fallback' };
 }
 
-/**
- * Estime une liaison (distance + durée) via OSRM, avec repli sûr.
- */
+async function getConfiguredRoutingProviders(market?: string | null): Promise<RoutingProvider[]> {
+  const cfg = await getResolvedGoogleMapsDistanceConfig().catch(() => ({
+    enabled: false,
+    apiKey: '',
+    timeoutMs: 8000,
+    fallbackToOsrm: true,
+  }));
+  const providers: RoutingProvider[] = [];
+  if (cfg.enabled && cfg.apiKey) {
+    providers.push(new GoogleMapsRoutingProvider({ apiKey: cfg.apiKey, timeoutMs: cfg.timeoutMs }));
+  }
+  // OSRM par défaut (ou fallback après Google)
+  const shouldUseOsrm = !cfg.enabled || cfg.fallbackToOsrm || !cfg.apiKey;
+  if (shouldUseOsrm) {
+    providers.push(getRoutingProvider(market));
+  }
+  return providers;
+}
+
 export async function estimateRouteLeg(
   origin: LatLng,
   destination: LatLng,
   market?: string | null,
-  provider?: Pick<RoutingProvider, 'route'>,
+  provider?: Pick<RoutingProvider, 'route' | 'name'>,
 ): Promise<RouteLegEstimate> {
   const config = await getTaxiFareConfigAsync(market);
-  const routing = provider ?? getRoutingProvider(market);
-  try {
-    const route = await routing.route(origin, destination);
-    return {
-      distanceMeters: Math.max(0, Math.round(route.distanceMeters)),
-      durationSeconds: Math.max(0, Math.round(route.durationSeconds)),
-      source: 'osrm',
-    };
-  } catch {
-    return fallbackLeg(origin, destination, config);
+  const providers: Array<Pick<RoutingProvider, 'route' | 'name'>> = provider ? [provider] : await getConfiguredRoutingProviders(market);
+
+  for (const p of providers) {
+    try {
+      const route = await p.route(origin, destination);
+      const source: RouteLegEstimate['source'] = p.name === 'google' ? 'google' : 'osrm';
+      return {
+        distanceMeters: Math.max(0, Math.round(route.distanceMeters)),
+        durationSeconds: Math.max(0, Math.round(route.durationSeconds)),
+        source,
+      };
+    } catch {
+      // try next provider
+    }
   }
+
+  // Dernier recours obligatoire : estimation locale (vol d'oiseau × facteur routier).
+  // Garantit un prix > 0 même si tous les providers externes sont indisponibles.
+  return fallbackLeg(origin, destination, config);
 }
 
-/**
- * Calcule le devis taxi à partir des deux liaisons estimées.
- * Formule : prix = arrondi(prixAuKm × (approche + trajet) / 1000).
- */
 export function computeTaxiFare(params: {
   approach: RouteLegEstimate;
   trip: RouteLegEstimate;
@@ -197,13 +197,12 @@ export function computeTaxiFare(params: {
   const totalDurationSeconds = approachDurationSeconds + tripDurationSeconds;
   const estimatedDurationMinutes = totalDurationSeconds > 0 ? Math.max(1, Math.ceil(totalDurationSeconds / 60)) : 0;
 
-  const hasFallback = params.approach.source === 'fallback' || params.trip.source === 'fallback';
-  const hasOsrm = params.approach.source === 'osrm' || params.trip.source === 'osrm';
-  const pricingSource: TaxiFareQuote['pricingSource'] = hasFallback
-    ? hasOsrm
-      ? 'mixed'
-      : 'fallback'
-    : 'osrm';
+  const sources = [params.approach.source, params.trip.source].filter((s) => s !== 'unavailable');
+  const unique = Array.from(new Set(sources));
+  const pricingSource: TaxiFareQuote['pricingSource'] =
+    unique.length === 0 ? 'fallback'
+    : unique.length === 1 ? (unique[0] as TaxiFareQuote['pricingSource'])
+    : 'mixed';
 
   return {
     currency: TAXI_CURRENCY,
@@ -223,31 +222,24 @@ export function computeTaxiFare(params: {
   };
 }
 
-/**
- * Devis complet : position chauffeur → client (approche) puis client → destination (trajet).
- */
 export async function calculateTaxiFare(params: {
   driverLocation: LatLng | null;
   pickup: LatLng;
   destination: LatLng;
   market?: string | null;
-  provider?: Pick<RoutingProvider, 'route'>;
+  provider?: Pick<RoutingProvider, 'route' | 'name'>;
 }): Promise<TaxiFareQuote> {
   const { driverLocation, pickup, destination, market, provider } = params;
-  const routing = provider ?? getRoutingProvider(market);
 
-  const trip = await estimateRouteLeg(pickup, destination, market, routing);
+  const trip = await estimateRouteLeg(pickup, destination, market, provider);
   const approach: RouteLegEstimate = driverLocation
-    ? await estimateRouteLeg(driverLocation, pickup, market, routing)
+    ? await estimateRouteLeg(driverLocation, pickup, market, provider)
     : { distanceMeters: 0, durationSeconds: 0, source: 'unavailable' };
 
   const config = await getTaxiFareConfigAsync(market);
   return computeTaxiFare({ approach, trip, market, config });
 }
 
-/**
- * Extrait des coordonnées depuis le JSON `drivers.last_location` (formats latitude/longitude ou lat/lng).
- */
 export function parseDriverLocation(raw: unknown): LatLng | null {
   if (!raw) return null;
   let value: any = raw;

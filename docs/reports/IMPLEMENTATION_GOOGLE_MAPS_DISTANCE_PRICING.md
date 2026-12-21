@@ -1,0 +1,154 @@
+# Implémentation Google Maps (distance réelle) — Plan & coûts
+
+## 1) Objectif
+Remplacer le calcul de distance actuel basé sur OSRM (ou fallback à vol d’oiseau) par **Google Maps** pour obtenir une **distance routière réelle** (km) et l’utiliser dans le calcul du prix taxi.
+
+## 2) Pourquoi ce changement
+- OSRM donne une distance routière réelle, mais l’exploitation à grande échelle (12 marchés) demande une infra dédiée (RAM/maintenance, mises à jour cartes).
+- Aujourd’hui : seul BJ est prêt côté OSRM ; les autres marchés ne sont pas déployés. En absence d’OSRM, le backend peut retomber sur une estimation (vol d’oiseau × 1,3), ce qui réduit la précision.
+- Google Maps permet d’obtenir une distance routière réelle via API managée (sans gérer les serveurs OSRM).
+
+## 3) Périmètre recommandé (phase 1)
+### À remplacer en priorité (distance/prix)
+- **Distance/itinéraire backend** pour le calcul du prix taxi :
+  - appel API Google (Routes API) pour obtenir `distanceMeters` / `durationSeconds`.
+- Conserver temporairement un **fallback** (OSRM ou estimation) en cas d’échec API.
+
+### Optionnel (phase 2)
+- Géocodage/recherche adresse : Nominatim → Google Geocoding / Places.
+- Carte mobile/web : OSM/Leaflet → Google Maps SDK.
+
+> Recommandation : commencer par **phase 1 (distance/prix)** seulement.
+
+## 4) API Google recommandée
+### Option A (recommandée) — Routes API `computeRoutes` (Compute Routes Essentials)
+- Bon choix moderne pour calcul d’itinéraire routier point A → B.
+- Retourne distance et durée.
+- Facturation par **requête** (si fonctionnalités Essentials uniquement).
+
+### Option B — Distance Matrix / Directions (Legacy)
+- Fonctionne aussi pour distance routière.
+- Distance Matrix (legacy) facturé en **éléments** (`origines × destinations`) — attention au calcul de coût.
+- À utiliser seulement si contrainte technique.
+
+## 5) Architecture d’implémentation (phase 1)
+
+### Backend
+1. Ajouter une config env :
+   - `GOOGLE_MAPS_API_KEY=...`
+   - `DISTANCE_PROVIDER=google` (ou `osrm`)
+   - `GOOGLE_MAPS_TIMEOUT_MS=8000`
+2. Créer un service `distanceProvider` :
+   - `getRouteDistance({ origin, destination, market })`
+   - providers: `google`, `osrm`, `fallback_haversine`
+3. Dans le calcul de mission taxi :
+   - utiliser Google en priorité (si configuré)
+   - fallback OSRM si Google échoue
+   - fallback estimation si aucun provider dispo
+4. Logger les métriques :
+   - provider utilisé
+   - latence
+   - erreurs API (quota, 4xx/5xx)
+5. Sécuriser la clé :
+   - clé utilisée **uniquement côté backend**
+   - restrictions API + quotas + alertes budget Google Cloud
+
+### Mobile / Frontend
+- Aucun changement obligatoire si seule la distance backend change.
+- Si on remplace aussi la carte/géocodage : intégration SDK Google + clés séparées (frontend/mobile) avec restrictions.
+
+## 6) Étapes de mise en œuvre (proposées)
+
+### Étape A — Préparation Google Cloud
+- Créer projet Google Cloud / sélectionner projet existant.
+- Activer facturation.
+- Activer API nécessaire (Routes API).
+- Créer clé API.
+- Restreindre la clé (API autorisées, restrictions réseau/application selon usage).
+- Configurer quotas et alertes budget.
+
+### Étape B — Backend (dev)
+- Implémenter provider Google (service + tests).
+- Brancher dans le calcul prix taxi.
+- Ajouter fallback + logs.
+- Ajouter variables d’env (`.env.example`, doc).
+
+### Étape C — Tests
+- Tests unitaires provider (réponse Google, timeout, erreur quota).
+- Tests intégration calcul mission (distance réelle utilisée).
+- Tests fallback (Google KO → OSRM/estimation).
+- Vérification sur trajets réels (10–20 cas par marché actif).
+
+### Étape D — Déploiement
+- Ajouter clé en `backend/.env.prod` (VPS).
+- Déployer backend.
+- Surveiller logs/coûts pendant 48h.
+
+## 7) Coûts (tarifs Google consultés)
+Source officielle : https://developers.google.com/maps/billing-and-pricing/pricing (consultée)
+
+### Distance réelle (Routes API — Compute Routes Essentials)
+- **0 à 10 000 requêtes/mois** : gratuit
+- **10 001 à 100 000** : **$5.00 / 1 000 requêtes** ($0.005/requête)
+- **100 001 à 500 000** : **$4.00 / 1 000 requêtes**
+- paliers dégressifs ensuite
+
+### Autres coûts possibles (si phase 2)
+- **Geocoding** : 10 000 gratuits/mois puis **$5.00 / 1 000**
+- **Places Autocomplete (New)** : 10 000 gratuits/mois puis **$2.83 / 1 000**
+- **Dynamic Maps** : 10 000 chargements gratuits/mois puis **$7.00 / 1 000**
+
+### Exemples de coût (Routes uniquement)
+- **15 000 requêtes/mois** = 10 000 gratuits + 5 000 payants = **$25/mois**
+- **30 000 requêtes/mois** = 10 000 gratuits + 20 000 payants = **$100/mois**
+- **60 000 requêtes/mois** = 10 000 gratuits + 50 000 payants = **$250/mois**
+- **110 000 requêtes/mois** = 10 000 gratuits + 90 000 ($450) + 10 000 ($40) = **$490/mois**
+
+## 8) Estimation à valider (important)
+Le coût réel dépend du nombre d’appels API par course.
+
+Hypothèses à confirmer :
+- 1 appel distance à la création/devis mission
+- +1 appel à l’acceptation/recalcul (si appliqué)
+- + appels geocoding/autocomplete (si phase 2)
+
+### Formule simple (10 001 à 100 000 req/mois)
+`Coût Routes mensuel ≈ ((nb_requêtes_routes_mensuelles - 10 000) / 1000) × 5 USD`
+
+Exemple :
+- 10 000 courses/mois × 2 appels Routes = 20 000 requêtes
+- coût ≈ (10 000 / 1000) × 5 = **$50/mois** (hors autres APIs)
+
+## 9) Limites / contraintes à inclure (importantes)
+
+### Facturation / quotas gratuits
+- **Facturation Google Cloud activée obligatoire** pour l’usage standard (clé API / OAuth).
+- Le quota gratuit est **mensuel, par SKU** (ex. Essentials : 10 000 événements/mois, Pro : 5 000, Enterprise : 1 000 selon page pricing globale).
+- La tarification est calculée mensuellement ; Google agrège l’usage des projets liés au **même compte de facturation** pour déterminer le palier de prix.
+- Prix en **USD** (hors taxes éventuelles) ; tarifs/paliers peuvent évoluer (vérifier la page officielle avant décision finale).
+- Tarification différente pour l’Inde (page pricing séparée).
+
+### Limites techniques (Routes API)
+- **Compute Routes** : limite de débit **3 000 requêtes/min (QPM)**.
+- **Compute Routes** : maximum **25 waypoints intermédiaires** par requête.
+- **Compute Route Matrix** : limite **3 000 éléments/min (EPM)** (`origines × destinations`).
+- **Compute Route Matrix** : max **625 éléments** par requête (ou **100** si `TRAFFIC_AWARE_OPTIMAL` ou `TRANSIT`).
+- **Compute Route Matrix** : max **50 origines/destinations** si spécifiés par place ID ou adresse.
+
+### Limites de facturation (pièges à éviter)
+- **Compute Routes** : facturé **par requête**.
+- **Compute Route Matrix** : facturé **par élément retourné** (origines × destinations), pas par requête.
+- Demander des fonctionnalités avancées (trafic, optimisation waypoints, péages, 2 roues, etc.) peut faire basculer la requête vers un SKU **Pro/Enterprise plus cher**.
+- Si on utilise Distance Matrix legacy : facturation aussi basée sur les **éléments**.
+
+### Limites opérationnelles / sécurité
+- Clé API à protéger (backend only pour distance/prix).
+- Nécessité de configurer **quotas**, **plafonds/alertes budget** dans Google Cloud.
+- Risque de dépendance externe (quota dépassé, erreur API, indisponibilité) → prévoir fallback.
+- Respect des **conditions d’utilisation Google Maps Platform** (notamment sur l’usage/stockage des données). À valider avec les CGU avant mise en cache long terme.
+
+## 10) Décision recommandée pour validation chef de projet
+- Approuver la **phase 1** : Google pour distance/prix (backend uniquement).
+- Garder **fallback** pour continuité de service.
+- Définir un **budget mensuel max** + alertes (ex. 50%, 80%, 100%).
+- Mesurer le volume réel pendant 2 semaines avant généralisation aux 12 marchés.

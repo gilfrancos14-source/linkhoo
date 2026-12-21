@@ -77,6 +77,8 @@ const AdminPromotionsPage = lazy(() => import('./pages/admin/AdminPromotionsPage
 const AdminEquipePage = lazy(() => import('./pages/admin/AdminEquipePage'));
 const AdminTranslationsPage = lazy(() => import('./pages/admin/AdminTranslationsPage'));
 const AdminPaymentProvidersPage = lazy(() => import('./pages/admin/AdminPaymentProvidersPage'));
+const AdminDistanceProviderPage = lazy(() => import('./pages/admin/AdminDistanceProviderPage'));
+const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage'));
 
 function RouteFallback() {
   return (
@@ -120,7 +122,9 @@ const adminSectionRoutes = (
       <Route path="promotions" element={<AdminPromotionsPage />} />
       <Route path="equipe" element={<AdminEquipePage />} />
       <Route path="traductions" element={<AdminTranslationsPage />} />
+      <Route path="parametres" element={<AdminSettingsPage />} />
       <Route path="providers" element={<AdminPaymentProvidersPage />} />
+      <Route path="distance-provider" element={<AdminDistanceProviderPage />} />
     </Route>
   </>
 );

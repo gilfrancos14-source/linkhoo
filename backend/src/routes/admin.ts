@@ -57,6 +57,7 @@ import { adminRouter as escapadesAdminRouter } from './escapades';
 import { adminRouter as promotionsAdminRouter } from './promotionRoutes';
 import adminTaxiSettingsRouter from './admin-taxi-settings';
 import adminPaymentProvidersRouter from './admin/paymentProviders';
+import adminDistanceProviderRouter from './admin/distanceProvider';
 
 const promoGroupSchema = z.object({
   promo_group: z.enum(['promo_15', 'promo_10', 'promo_5']).nullable(),
@@ -1492,5 +1493,6 @@ router.use('/tourism', tourismAdminRouter);
 router.use('/escapades', escapadesAdminRouter);
 router.use('/promotions', requireAdminAuth, promotionsAdminRouter);
 router.use('/payment-providers', requireAdminAuth, requireSuperadmin, adminPaymentProvidersRouter);
+router.use('/distance-provider', requireAdminAuth, requireSuperadmin, adminDistanceProviderRouter);
 
 export default router;
