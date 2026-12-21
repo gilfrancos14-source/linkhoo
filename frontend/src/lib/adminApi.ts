@@ -900,12 +900,15 @@ export const apiAdmin = {
   getGoogleMapsDistanceConfig: () =>
     adminRequest<{
       success: boolean;
-      data: { enabled: boolean; apiKey: string; timeoutMs: number };
+      data: { enabled: boolean; apiKey: string; browserApiKey?: string; mobileApiKey?: string; iosApiKey?: string; timeoutMs: number };
     }>('/admin/distance-provider/google-maps'),
 
   saveGoogleMapsDistanceConfig: (config: {
     enabled: boolean;
     apiKey?: string;
+    browserApiKey?: string;
+    mobileApiKey?: string;
+    iosApiKey?: string;
     timeoutMs?: number;
   }) =>
     adminRequest<{ success: boolean; message: string }>('/admin/distance-provider/google-maps', {

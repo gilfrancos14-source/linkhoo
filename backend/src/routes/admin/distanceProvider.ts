@@ -20,6 +20,9 @@ router.get('/google-maps', async (_req: Request, res: Response) => {
       data: config || {
         enabled: false,
         apiKey: '',
+        browserApiKey: '',
+        mobileApiKey: '',
+        iosApiKey: '',
         timeoutMs: 8000,
       },
     });
@@ -37,6 +40,9 @@ router.put(
   [
     body('enabled').isBoolean().withMessage('enabled doit être un booléen'),
     body('apiKey').optional({ nullable: true }).isString().isLength({ max: 500 }),
+    body('browserApiKey').optional({ nullable: true }).isString().isLength({ max: 500 }),
+    body('mobileApiKey').optional({ nullable: true }).isString().isLength({ max: 500 }),
+    body('iosApiKey').optional({ nullable: true }).isString().isLength({ max: 500 }),
     body('timeoutMs').optional().isInt({ min: 1000, max: 30000 }).toInt(),
   ],
   validateRequest,
@@ -45,12 +51,28 @@ router.put(
       const existing = await getGoogleMapsDistanceConfig({ revealSecrets: true });
       const bodyApiKey = typeof req.body?.apiKey === 'string' ? req.body.apiKey : '';
       // Si le champ contient la valeur masquée (***) ou est vide, conserver la clé existante.
-      const apiKey = bodyApiKey.trim() && !bodyApiKey.includes('***')
-        ? bodyApiKey.trim()
-        : (existing?.apiKey || '');
+      const apiKey =
+        bodyApiKey.trim() && !bodyApiKey.includes('***') ? bodyApiKey.trim() : existing?.apiKey || '';
+
+      const browserApiKey =
+        typeof req.body?.browserApiKey === 'string'
+          ? req.body.browserApiKey.trim()
+          : (existing?.browserApiKey || '');
+      const mobileApiKey =
+        typeof req.body?.mobileApiKey === 'string'
+          ? req.body.mobileApiKey.trim()
+          : (existing?.mobileApiKey || '');
+      const iosApiKey =
+        typeof req.body?.iosApiKey === 'string'
+          ? req.body.iosApiKey.trim()
+          : (existing?.iosApiKey || '');
+
       await saveGoogleMapsDistanceConfig({
         enabled: Boolean(req.body.enabled),
         apiKey,
+        browserApiKey,
+        mobileApiKey,
+        iosApiKey,
         timeoutMs: req.body.timeoutMs ?? existing?.timeoutMs ?? 8000,
       });
       res.json({ success: true, message: 'Configuration Google Maps enregistrée.' });

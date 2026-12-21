@@ -13,6 +13,7 @@ import geocodeRouter from '../../routes/geocode';
 import newsletterRouter from '../../routes/newsletter';
 import contactRouter from '../../routes/contact';
 import translationsRouter from '../../routes/translations';
+import publicConfigRouter from '../../routes/publicConfig';
 
 /**
  * Surface publique — aucune authentification requise.
@@ -37,4 +38,5 @@ export const publicSurface = createSurface(null, [
   { path: '/newsletter', router: newsletterRouter },
   { path: '/contact', router: contactRouter },
   { path: '/translations', router: translationsRouter },
+  { path: '/config', router: publicConfigRouter },
 ]);

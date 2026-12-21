@@ -154,6 +154,7 @@
   "GET /api/promotion/stats/usage",
   "GET /api/public/banners",
   "GET /api/public/categories",
+  "GET /api/public/config/maps",
   "GET /api/public/discover/city-rooms",
   "GET /api/public/discover/local-rooms",
   "GET /api/public/discover/market",
