@@ -39,8 +39,6 @@ export interface RouteLegEstimate {
 
 export interface TaxiFareConfig {
   pricePerKm: number;
-  fallbackRoadFactor: number;
-  fallbackSpeedKmh: number;
 }
 
 export interface TaxiFareQuote {
@@ -62,8 +60,6 @@ export interface TaxiFareQuote {
 
 const DEFAULT_CONFIG: TaxiFareConfig = {
   pricePerKm: 500,
-  fallbackRoadFactor: 1.3,
-  fallbackSpeedKmh: 25,
 };
 
 function readMarketEnvNumber(suffix: string, market?: string | null): number | null {
@@ -83,8 +79,6 @@ function readMarketEnvNumber(suffix: string, market?: string | null): number | n
 export function getTaxiFareConfig(market?: string | null): TaxiFareConfig {
   return {
     pricePerKm: readMarketEnvNumber('PRICE_PER_KM', market) ?? DEFAULT_CONFIG.pricePerKm,
-    fallbackRoadFactor: readMarketEnvNumber('FALLBACK_ROAD_FACTOR', market) ?? DEFAULT_CONFIG.fallbackRoadFactor,
-    fallbackSpeedKmh: readMarketEnvNumber('FALLBACK_SPEED_KMH', market) ?? DEFAULT_CONFIG.fallbackSpeedKmh,
   };
 }
 
@@ -93,8 +87,6 @@ export async function getTaxiFareConfigAsync(market?: string | null): Promise<Ta
   const dbPrice = envPrice == null ? await getTaxiPricePerKm(market).catch(() => null) : null;
   return {
     pricePerKm: envPrice ?? dbPrice ?? DEFAULT_CONFIG.pricePerKm,
-    fallbackRoadFactor: readMarketEnvNumber('FALLBACK_ROAD_FACTOR', market) ?? DEFAULT_CONFIG.fallbackRoadFactor,
-    fallbackSpeedKmh: readMarketEnvNumber('FALLBACK_SPEED_KMH', market) ?? DEFAULT_CONFIG.fallbackSpeedKmh,
   };
 }
 
