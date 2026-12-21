@@ -130,7 +130,6 @@ export async function retryFailedRefunds(
     .in('status', ['failed', 'manual_required'])
     .lt('updated_at', updatedCutoff)
     .lt('attempts', REFUND_RETRY_MAX_ATTEMPTS)
-    .or(`next_retry_at.is.null,next_retry_at.lte.${nowIso}`)
     .order('updated_at', { ascending: true })
     .limit(REFUND_RETRY_BATCH_SIZE);
   if (error) throw error;
