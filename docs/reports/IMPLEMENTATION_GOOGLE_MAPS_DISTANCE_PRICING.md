@@ -45,11 +45,14 @@ Remplacer le calcul de distance par **Google Maps** pour obtenir une **distance 
    - vérifier le **cache Redis** (clé = coordonnées arrondies, sens conservé) avant tout appel ;
    - sinon utiliser Google et mettre le résultat en cache ;
    - si Google est désactivé/en erreur sur un trajet non mémorisé : lever `DISTANCE_PROVIDER_UNAVAILABLE` (HTTP 503), sans créer de course.
-4. Logger les métriques :
+4. Suivi de course : remplacer OSRM par Google Routes dans `missionTrackingService`
+   (itinéraire + ETA). Si Google est indisponible, conserver l’itinéraire connu
+   ou une estimation ETA locale (jamais utilisée pour le prix).
+5. Logger les métriques :
    - provider utilisé
    - latence
    - erreurs API (quota, 4xx/5xx)
-5. Sécuriser la clé :
+6. Sécuriser la clé :
    - clé utilisée **uniquement côté backend**
    - restrictions API + quotas + alertes budget Google Cloud
 
@@ -76,7 +79,7 @@ Remplacer le calcul de distance par **Google Maps** pour obtenir une **distance 
 ### Étape C — Tests
 - Tests unitaires provider (réponse Google, timeout, erreur quota).
 - Tests intégration calcul mission (distance réelle utilisée).
-- Tests fallback (Google KO → OSRM/estimation).
+- Tests de refus (Google KO → `DISTANCE_PROVIDER_UNAVAILABLE` / HTTP 503, aucune course créée).
 - Vérification sur trajets réels (10–20 cas par marché actif).
 
 ### Étape D — Déploiement

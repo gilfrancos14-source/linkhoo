@@ -31,7 +31,7 @@ import {
 } from '../services/taxiPricing';
 import { parseGoogleMapsUrl } from '../utils/googleMaps';
 import { geocodeAddress } from '../services/geocoding';
-import type { LatLng } from '../services/routing/osrmProvider';
+import type { LatLng } from '../services/routing/types';
 
 const router = Router();
 /** Surface client (`/api/client/taxi`) : acteur déjà résolu par la surface. */

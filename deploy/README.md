@@ -156,36 +156,20 @@ cd backend && npm run model:preload
 > (idempotent : un second lancement ne les écrase pas). Mettre `ALLOW_SEED=true`
 > est obligatoire en production, sinon le seed refuse de tourner.
 
-## 3 quater. OSRM (legacy — plus utilisé pour le prix)
+## 3 quater. OSRM (legacy — retiré du backend)
 
-> **Tarification** : OSRM et l’estimation locale ont été retirés du calcul du prix
-> taxi. La distance du devis vient exclusivement de Google Maps (Routes API) si
-> elle est activée dans l’admin ; sinon le calcul échoue (`DISTANCE_PROVIDER_UNAVAILABLE`,
-> HTTP 503) au lieu de créer une course à prix arbitraire. Les variables
-> `OSRM_BASE_URL_*` ne sont plus nécessaires pour la tarification.
+> OSRM n’est plus utilisé ni pour la **tarification** ni pour le **suivi de course**.
+> - Tarification : distance exclusivement via Google Maps (Routes API), avec cache
+>   Redis ; sinon échec explicite (`DISTANCE_PROVIDER_UNAVAILABLE`, HTTP 503).
+> - Suivi : itinéraire/ETA recalculés via Google Maps ; estimation locale uniquement
+>   pour l’ETA quand Google est indisponible (jamais pour le prix).
+>
+> Les variables `OSRM_BASE_URL_*` et le dossier `deploy/osrm/` ne sont plus
+> nécessaires. Cette section est conservée à titre historique.
 
-OSRM reste utilisé uniquement pour le **suivi de course** (recalcul d’itinéraire
-et ETA dans `missionTrackingService`). Cette section et `deploy/osrm/` sont
-donc à considérer comme optionnelles pour le suivi, pas pour le prix.
-
-Guide complet : **`deploy/osrm/README.md`**.
-
-```bash
-# Préparer un pays (ex. Bénin), puis démarrer son instance
-node deploy/osrm/prepare-market.mjs BJ
-docker compose -f deploy/osrm/docker-compose.yml --profile bj up -d
-```
-
-Puis dans `backend/.env.prod` :
-
-```env
-OSRM_BASE_URL_BJ=http://<adresse-osrm>:5012
-```
-
-> **Ressources** : chaque instance charge son extrait en RAM. Ne pas lancer les
-> 12 marchés sur le VPS 8 Go actuel. Démarrer uniquement les marchés actifs et
-> surveiller `docker stats` ; pour plusieurs pays en permanence, héberger OSRM
-> sur un serveur dédié.
+Le dossier `deploy/osrm/` est conservé à titre historique uniquement : ne pas
+le déployer, ne pas renseigner `OSRM_BASE_URL_*`. Le routage passe par Google
+Routes API, configuré dans Admin → Paramètres → Distance (Google Maps).
 
 ## 4. Nginx et TLS
 

@@ -1,5 +1,7 @@
 ﻿import { pool } from '../db/pool';
-import { getRoutingProvider, type LatLng, type RouteResult } from './routing/osrmProvider';
+import type { LatLng, RouteResult } from './routing/types';
+import { GoogleMapsRoutingProvider } from './routing/googleMapsProvider';
+import { getResolvedGoogleMapsDistanceConfig } from '../config/distanceProvider';
 
 export interface DriverLocationInput {
   lat: number;
@@ -39,7 +41,8 @@ export interface MissionTrackingSnapshot {
     seconds: number | null;
     etaAt: string | null;
     remainingDistanceMeters: number | null;
-    source: 'osrm' | 'estimated' | 'none';
+    // 'osrm' reste accepté pour les missions historiques ; les nouvelles écritures utilisent 'google'.
+    source: 'google' | 'osrm' | 'estimated' | 'none';
   };
 }
 
@@ -128,7 +131,7 @@ function computeEtaFromFreshRoute(route: { distanceMeters: number; durationSecon
 }
 
 function estimateEtaFromExistingRoute(route: { distanceMeters: number; durationSeconds: number }, driver: LatLng, destination: LatLng, now: Date) {
-  // Fallback when we don't recompute OSRM: estimate remaining by straight-line ratio, clamped.
+  // Fallback when we don't recompute Google: estimate remaining by straight-line ratio, clamped.
   const total = Math.max(1, route.distanceMeters);
   const straight = haversineMeters(driver, destination);
   // road distance is usually >= straight line; keep conservative upper-ish clamp
@@ -139,7 +142,7 @@ function estimateEtaFromExistingRoute(route: { distanceMeters: number; durationS
   return { etaSeconds, etaAt, remainingMeters };
 }
 
-async function maybeRecomputeRoute(mission: any, driverPoint: NormalizedLocationPoint, now: Date): Promise<{ route: RouteResult | null; eta: { etaSeconds: number; etaAt: string; remainingMeters: number } | null; source: 'osrm' | 'estimated' | 'none' }> {
+async function maybeRecomputeRoute(mission: any, driverPoint: NormalizedLocationPoint, now: Date): Promise<{ route: RouteResult | null; eta: { etaSeconds: number; etaAt: string; remainingMeters: number } | null; source: 'google' | 'estimated' | 'none' }> {
   const destination = (isFiniteNumber(mission.destination_lat) && isFiniteNumber(mission.destination_lng))
     ? { lat: Number(mission.destination_lat), lng: Number(mission.destination_lng) }
     : parsePoint(mission.destination_location);
@@ -167,12 +170,17 @@ async function maybeRecomputeRoute(mission: any, driverPoint: NormalizedLocation
   let route: RouteResult | null = null;
   if (shouldRecompute) {
     try {
-      const market = (mission.market as string | null) ?? null;
-      const provider = getRoutingProvider(market);
-      route = await provider.route({ lat: driverPoint.lat, lng: driverPoint.lng }, destination);
+      const cfg = await getResolvedGoogleMapsDistanceConfig().catch(() => null);
+      if (cfg?.enabled && cfg.apiKey) {
+        const provider = new GoogleMapsRoutingProvider({
+          apiKey: cfg.apiKey,
+          timeoutMs: cfg.timeoutMs,
+        });
+        route = await provider.route({ lat: driverPoint.lat, lng: driverPoint.lng }, destination);
+      }
     } catch (err) {
       // Fallback: keep existing route, do not fail tracking
-      console.warn('[tracking] OSRM route unavailable:', (err as Error).message);
+      console.warn('[tracking] Google route unavailable:', (err as Error).message);
       route = null;
     }
   }
@@ -182,11 +190,11 @@ async function maybeRecomputeRoute(mission: any, driverPoint: NormalizedLocation
     await pool.query(
       `UPDATE missions
        SET route_provider=$2, route_polyline=$3, route_distance_m=$4, route_duration_s=$5, route_steps=$6::jsonb, route_updated_at=now(),
-           eta_seconds=$7, eta_at=$8, remaining_distance_m=$9, eta_source='osrm', tracking_updated_at=now(), updated_at=now()
+           eta_seconds=$7, eta_at=$8, remaining_distance_m=$9, eta_source='google', tracking_updated_at=now(), updated_at=now()
        WHERE id=$1`,
       [mission.id, route.provider, route.polyline, route.distanceMeters, route.durationSeconds, JSON.stringify(route.steps || []), eta.etaSeconds, eta.etaAt, eta.remainingMeters]
     );
-    return { route, eta, source: 'osrm' };
+    return { route, eta, source: 'google' };
   }
 
   if (hasRoute) {
@@ -199,7 +207,7 @@ async function maybeRecomputeRoute(mission: any, driverPoint: NormalizedLocation
     return { route: null, eta, source: 'estimated' };
   }
 
-  // No route and OSRM unavailable: straight-line fallback
+  // No route and Google unavailable: straight-line fallback
   const remainingMeters = Math.round(haversineMeters({ lat: driverPoint.lat, lng: driverPoint.lng }, destination));
   // assume 25 km/h urban fallback
   const etaSeconds = Math.round((remainingMeters / 1000) / 25 * 3600);
@@ -332,7 +340,7 @@ export async function getMissionTracking(missionId: string, now = new Date()): P
     destination,
     driverLocation,
     route: {
-      provider: mission.route_provider ?? (hasRoute ? 'osrm' : null),
+      provider: mission.route_provider ?? (hasRoute ? 'google' : null),
       polyline: mission.route_polyline ?? null,
       distanceMeters: mission.route_distance_m == null ? null : Number(mission.route_distance_m),
       durationSeconds: mission.route_duration_s == null ? null : Number(mission.route_duration_s),
@@ -343,7 +351,7 @@ export async function getMissionTracking(missionId: string, now = new Date()): P
       seconds: etaSeconds,
       etaAt,
       remainingDistanceMeters,
-      source: mission.eta_source === 'osrm' || mission.eta_source === 'estimated'
+      source: mission.eta_source === 'google' || mission.eta_source === 'osrm' || mission.eta_source === 'estimated'
         ? mission.eta_source
         : (etaSeconds != null ? 'estimated' : 'none'),
     },
