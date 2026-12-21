@@ -1,31 +1,7 @@
-export interface LatLng {
-  lat: number;
-  lng: number;
-}
+import type { LatLng, RouteResult, RouteStep, RoutingProvider } from './types';
 
-export interface RouteStep {
-  instruction: string;
-  distanceMeters: number;
-  durationSeconds: number;
-  location: LatLng;
-  maneuver?: string;
-}
-
-export type RoutingProviderName = 'osrm' | 'google';
-
-export interface RouteResult {
-  provider: RoutingProviderName;
-  distanceMeters: number;
-  durationSeconds: number;
-  polyline: string;
-  steps: RouteStep[];
-  raw?: unknown;
-}
-
-export interface RoutingProvider {
-  name: RoutingProviderName;
-  route(origin: LatLng, destination: LatLng): Promise<RouteResult>;
-}
+// Types partagés (ré-exportés pour compatibilité avec les imports existants).
+export type { LatLng, RouteStep, RoutingProviderName, RouteResult, RoutingProvider } from './types';
 
 function asNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;

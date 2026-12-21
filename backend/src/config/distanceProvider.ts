@@ -24,7 +24,6 @@ export const GoogleMapsDistanceConfigSchema = z.object({
   enabled: z.boolean().default(false),
   apiKey: z.string().optional().default(''),
   timeoutMs: z.coerce.number().min(1000).max(30000).default(8000),
-  fallbackToOsrm: z.boolean().default(true),
 });
 
 export type GoogleMapsDistanceConfig = z.infer<typeof GoogleMapsDistanceConfigSchema>;
@@ -140,7 +139,6 @@ export async function getResolvedGoogleMapsDistanceConfig(): Promise<GoogleMapsD
     enabled: db?.enabled ?? enabledFromEnv ?? Boolean(envKey),
     apiKey: db?.apiKey?.trim() || envKey,
     timeoutMs: db?.timeoutMs ?? (Number(process.env.GOOGLE_MAPS_TIMEOUT_MS) || 8000),
-    fallbackToOsrm: db?.fallbackToOsrm ?? true,
   };
 }
 

@@ -6,7 +6,7 @@ import {
   getDriverLocationMaxAgeMs,
   getDriverLocationRefetchTimeoutMs,
   getTaxiFareConfig,
-  haversineMeters,
+  DistanceUnavailableError,
   parseDriverLocation,
   type RouteLegEstimate,
 } from './taxiPricing';
@@ -86,17 +86,14 @@ describe('taxiPricing', () => {
     expect(quote.price).toBe(3200);
   });
 
-  it('retombe sur une estimation à vol d’oiseau si OSRM échoue', async () => {
+  it('échoue explicitement si le fournisseur de distance est indisponible (pas d’estimation locale)', async () => {
     const provider = {
-      route: vi.fn().mockRejectedValue(new Error('OSRM down')),
+      route: vi.fn().mockRejectedValue(new Error('Google down')),
     };
 
-    const leg = await estimateRouteLeg({ lat: 5.35, lng: -4.01 }, { lat: 5.36, lng: -4.02 }, 'CI', provider);
-
-    const straight = haversineMeters({ lat: 5.35, lng: -4.01 }, { lat: 5.36, lng: -4.02 });
-    expect(leg.source).toBe('fallback');
-    expect(leg.distanceMeters).toBe(Math.round(straight * 1.3));
-    expect(leg.durationSeconds).toBeGreaterThan(0);
+    await expect(
+      estimateRouteLeg({ lat: 5.35, lng: -4.01 }, { lat: 5.36, lng: -4.02 }, 'CI', provider),
+    ).rejects.toBeInstanceOf(DistanceUnavailableError);
   });
 
   it('utilise les distances OSRM pour l’approche et le trajet', async () => {

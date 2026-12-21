@@ -21,7 +21,6 @@ router.get('/google-maps', async (_req: Request, res: Response) => {
         enabled: false,
         apiKey: '',
         timeoutMs: 8000,
-        fallbackToOsrm: true,
       },
     });
   } catch (error) {
@@ -39,7 +38,6 @@ router.put(
     body('enabled').isBoolean().withMessage('enabled doit être un booléen'),
     body('apiKey').optional({ nullable: true }).isString().isLength({ max: 500 }),
     body('timeoutMs').optional().isInt({ min: 1000, max: 30000 }).toInt(),
-    body('fallbackToOsrm').optional().isBoolean(),
   ],
   validateRequest,
   async (req: Request, res: Response) => {
@@ -54,7 +52,6 @@ router.put(
         enabled: Boolean(req.body.enabled),
         apiKey,
         timeoutMs: req.body.timeoutMs ?? existing?.timeoutMs ?? 8000,
-        fallbackToOsrm: req.body.fallbackToOsrm ?? existing?.fallbackToOsrm ?? true,
       });
       res.json({ success: true, message: 'Configuration Google Maps enregistrée.' });
     } catch (error) {

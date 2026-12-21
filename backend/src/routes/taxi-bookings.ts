@@ -21,6 +21,7 @@ import { isMarketCode } from '../config/markets';
 import {
   calculateTaxiFare,
   computeTaxiFare,
+  DistanceUnavailableError,
   estimateRouteLeg,
   getTaxiFareConfigAsync,
   isValidLatLng,
@@ -380,6 +381,9 @@ const listAvailableVehicles = async (req: Request, res: Response) => {
     });
 
   } catch (error) {
+    if (error instanceof DistanceUnavailableError) {
+      return res.status(error.status).json({ error: error.message, code: error.code });
+    }
     console.error('Get available vehicles error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -462,6 +466,9 @@ const getVehicleDetail = async (req: Request, res: Response) => {
     });
 
   } catch (error) {
+    if (error instanceof DistanceUnavailableError) {
+      return res.status(error.status).json({ error: error.message, code: error.code });
+    }
     console.error('Get vehicle details error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
@@ -760,6 +767,9 @@ const createMission = async (req: Request, res: Response) => {
     });
 
   } catch (error) {
+    if (error instanceof DistanceUnavailableError) {
+      return res.status(error.status).json({ error: error.message, code: error.code });
+    }
     console.error('Create mission error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }

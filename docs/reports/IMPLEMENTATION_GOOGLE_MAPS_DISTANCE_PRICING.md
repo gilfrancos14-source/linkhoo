@@ -1,18 +1,18 @@
 # Implémentation Google Maps (distance réelle) — Plan & coûts
 
 ## 1) Objectif
-Remplacer le calcul de distance actuel basé sur OSRM (ou fallback à vol d’oiseau) par **Google Maps** pour obtenir une **distance routière réelle** (km) et l’utiliser dans le calcul du prix taxi.
+Remplacer le calcul de distance par **Google Maps** pour obtenir une **distance routière réelle** (km) et l’utiliser dans le calcul du prix taxi. Ni OSRM ni estimation locale ne sont utilisés : si Google est indisponible, le calcul échoue explicitement au lieu de produire un prix arbitraire.
 
 ## 2) Pourquoi ce changement
-- OSRM donne une distance routière réelle, mais l’exploitation à grande échelle (12 marchés) demande une infra dédiée (RAM/maintenance, mises à jour cartes).
-- Aujourd’hui : seul BJ est prêt côté OSRM ; les autres marchés ne sont pas déployés. En absence d’OSRM, le backend peut retomber sur une estimation (vol d’oiseau × 1,3), ce qui réduit la précision.
-- Google Maps permet d’obtenir une distance routière réelle via API managée (sans gérer les serveurs OSRM).
+- L’exploitation d’OSRM à grande échelle (12 marchés) demandait une infra dédiée (RAM/maintenance, mises à jour cartes), non disponible sur le VPS actuel.
+- Sans fournisseur routier actif, le backend ne peut plus garantir un prix juste : l’estimation (vol d’oiseau × 1,3) a été supprimée pour éviter les prix arbitraires.
+- Google Maps fournit une distance routière réelle via API managée, sans infrastructure de routage à héberger.
 
 ## 3) Périmètre recommandé (phase 1)
 ### À remplacer en priorité (distance/prix)
 - **Distance/itinéraire backend** pour le calcul du prix taxi :
   - appel API Google (Routes API) pour obtenir `distanceMeters` / `durationSeconds`.
-- Conserver temporairement un **fallback** (OSRM ou estimation) en cas d’échec API.
+- Aucun fallback de distance : en cas d’échec API, l’opération échoue (`DISTANCE_PROVIDER_UNAVAILABLE`, HTTP 503) au lieu de créer une course à prix arbitraire.
 
 ### Optionnel (phase 2)
 - Géocodage/recherche adresse : Nominatim → Google Geocoding / Places.
@@ -36,15 +36,15 @@ Remplacer le calcul de distance actuel basé sur OSRM (ou fallback à vol d’oi
 ### Backend
 1. Ajouter une config env :
    - `GOOGLE_MAPS_API_KEY=...`
-   - `DISTANCE_PROVIDER=google` (ou `osrm`)
    - `GOOGLE_MAPS_TIMEOUT_MS=8000`
-2. Créer un service `distanceProvider` :
+   - `DISTANCE_CACHE_TTL_SECONDS=86400` (cache Redis, défaut 24 h)
+2. Créer un service `distanceProvider` (config DB + clé chiffrée) :
    - `getRouteDistance({ origin, destination, market })`
-   - providers: `google`, `osrm`, `fallback_haversine`
+   - provider unique : `google` (OSRM et estimation locale retirés)
 3. Dans le calcul de mission taxi :
-   - utiliser Google en priorité (si configuré)
-   - fallback OSRM si Google échoue
-   - fallback estimation si aucun provider dispo
+   - vérifier le **cache Redis** (clé = coordonnées arrondies, sens conservé) avant tout appel ;
+   - sinon utiliser Google et mettre le résultat en cache ;
+   - si Google est désactivé/en erreur sur un trajet non mémorisé : lever `DISTANCE_PROVIDER_UNAVAILABLE` (HTTP 503), sans créer de course.
 4. Logger les métriques :
    - provider utilisé
    - latence
@@ -111,6 +111,8 @@ Hypothèses à confirmer :
 - 1 appel distance à la création/devis mission
 - +1 appel à l’acceptation/recalcul (si appliqué)
 - + appels geocoding/autocomplete (si phase 2)
+
+**Réduction des appels :** le cache Redis des distances (TTL 24 h par défaut) évite de re-appeler Google pour un trajet identique déjà calculé. Les appels ci-dessus sont donc des appels **réels** après déduction du cache.
 
 ### Formule simple (10 001 à 100 000 req/mois)
 `Coût Routes mensuel ≈ ((nb_requêtes_routes_mensuelles - 10 000) / 1000) × 5 USD`

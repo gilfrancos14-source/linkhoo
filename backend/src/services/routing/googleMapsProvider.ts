@@ -1,4 +1,4 @@
-import type { LatLng, RouteResult, RoutingProvider } from './osrmProvider';
+import type { LatLng, RouteResult, RoutingProvider } from './types';
 
 function parseDurationSeconds(value: unknown): number {
   if (typeof value === 'number' && Number.isFinite(value)) return Math.max(0, Math.round(value));

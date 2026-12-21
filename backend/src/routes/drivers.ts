@@ -15,6 +15,7 @@ import { requireDriverAuth, requireDriverRegistrationAuth, requireDriverOrClerkA
 import {
   calculateTaxiFare,
   computeTaxiFare,
+  DistanceUnavailableError,
   getDriverLocationMaxAgeMs,
   getDriverLocationRefetchTimeoutMs,
   isValidLatLng,
@@ -936,6 +937,9 @@ const acceptMissionArgs: any[] = [requireDriverAuth,
     });
     
   } catch (error) {
+    if (error instanceof DistanceUnavailableError) {
+      return res.status(error.status).json({ error: error.message, code: error.code });
+    }
     console.error('Accept mission error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }

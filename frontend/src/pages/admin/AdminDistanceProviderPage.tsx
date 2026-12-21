@@ -6,14 +6,12 @@ interface GoogleMapsConfig {
   enabled: boolean;
   apiKey: string;
   timeoutMs: number;
-  fallbackToOsrm: boolean;
 }
 
 const EMPTY: GoogleMapsConfig = {
   enabled: false,
   apiKey: '',
   timeoutMs: 8000,
-  fallbackToOsrm: true,
 };
 
 export default function AdminDistanceProviderPage() {
@@ -102,7 +100,7 @@ export default function AdminDistanceProviderPage() {
             <div>
               <h2 className="text-lg font-semibold text-slate-900">Google Maps Routes API</h2>
               <p className="text-sm text-slate-500">
-                Prioritaire lorsqu'activée et configurée ; OSRM / estimation servent de secours.
+                Utilisée lorsqu'elle est activée et configurée ; aucun calcul de distance sans Google.
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -138,7 +136,7 @@ export default function AdminDistanceProviderPage() {
               <span>
                 <span className="block text-sm font-medium text-slate-900">Activer Google Maps pour la distance</span>
                 <span className="block text-xs text-slate-500">
-                  Si désactivé, le calcul reste sur OSRM (ou estimation).
+                  Si désactivé, le calcul de distance échoue et aucune course ne peut être créée.
                 </span>
               </span>
             </label>
@@ -182,22 +180,9 @@ export default function AdminDistanceProviderPage() {
               </div>
             </div>
 
-            <label className="flex items-start gap-3">
-              <input
-                type="checkbox"
-                checked={config.fallbackToOsrm}
-                onChange={(e) => setField('fallbackToOsrm', e.target.checked)}
-                className="mt-1 h-4 w-4 rounded border-slate-300"
-              />
-              <span>
-                <span className="block text-sm font-medium text-slate-900">Fallback OSRM si Google échoue</span>
-                <span className="block text-xs text-slate-500">Retente le calcul via OSRM quand Google renvoie une erreur.</span>
-              </span>
-            </label>
-
             <p className="rounded-xl bg-slate-50 px-4 py-3 text-xs text-slate-500 ring-1 ring-slate-200/70">
-              Dernier recours automatique : une estimation locale (distance à vol d'oiseau × facteur routier) est toujours
-              utilisée si aucun fournisseur ne répond, pour ne jamais bloquer une course avec un prix nul.
+              Sans Google activé ou en cas d'erreur API, le calcul échoue explicitement (aucune course n'est créée avec un
+              prix arbitraire). Activez Google Maps et vérifiez la clé avant d'ouvrir les réservations taxi.
             </p>
           </div>
         </div>

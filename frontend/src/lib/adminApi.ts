@@ -900,14 +900,13 @@ export const apiAdmin = {
   getGoogleMapsDistanceConfig: () =>
     adminRequest<{
       success: boolean;
-      data: { enabled: boolean; apiKey: string; timeoutMs: number; fallbackToOsrm: boolean };
+      data: { enabled: boolean; apiKey: string; timeoutMs: number };
     }>('/admin/distance-provider/google-maps'),
 
   saveGoogleMapsDistanceConfig: (config: {
     enabled: boolean;
     apiKey?: string;
     timeoutMs?: number;
-    fallbackToOsrm?: boolean;
   }) =>
     adminRequest<{ success: boolean; message: string }>('/admin/distance-provider/google-maps', {
       method: 'PUT',

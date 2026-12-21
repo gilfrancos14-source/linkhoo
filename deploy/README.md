@@ -156,11 +156,17 @@ cd backend && npm run model:preload
 > (idempotent : un second lancement ne les écrase pas). Mettre `ALLOW_SEED=true`
 > est obligatoire en production, sinon le seed refuse de tourner.
 
-## 3 quater. OSRM (distance réelle des courses taxi)
+## 3 quater. OSRM (legacy — plus utilisé pour le prix)
 
-Le prix taxi utilise la distance routière OSRM (approche chauffeur → client +
-client → appartement). Sans OSRM, le backend retombe sur une estimation à vol
-d'oiseau × 1,3.
+> **Tarification** : OSRM et l’estimation locale ont été retirés du calcul du prix
+> taxi. La distance du devis vient exclusivement de Google Maps (Routes API) si
+> elle est activée dans l’admin ; sinon le calcul échoue (`DISTANCE_PROVIDER_UNAVAILABLE`,
+> HTTP 503) au lieu de créer une course à prix arbitraire. Les variables
+> `OSRM_BASE_URL_*` ne sont plus nécessaires pour la tarification.
+
+OSRM reste utilisé uniquement pour le **suivi de course** (recalcul d’itinéraire
+et ETA dans `missionTrackingService`). Cette section et `deploy/osrm/` sont
+donc à considérer comme optionnelles pour le suivi, pas pour le prix.
 
 Guide complet : **`deploy/osrm/README.md`**.
 

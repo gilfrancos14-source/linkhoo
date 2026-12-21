@@ -1,5 +1,6 @@
-import { getRoutingProvider, type LatLng, type RoutingProvider } from './routing/osrmProvider';
+import type { LatLng, RoutingProvider } from './routing/types';
 import { GoogleMapsRoutingProvider } from './routing/googleMapsProvider';
+import { getCachedRoute, setCachedRoute } from './routing/distanceCache';
 import { getResolvedGoogleMapsDistanceConfig } from '../config/distanceProvider';
 import { getTaxiPricePerKm } from './taxiSettings';
 
@@ -11,12 +12,24 @@ import { getTaxiPricePerKm } from './taxiSettings';
  *  - trajet   : point de prise en charge → destination.
  *
  * Provider de distance (configurable admin / env) :
- *  - Google Maps Routes API (prioritaire si activé + clé configurée)
- *  - OSRM (fallback ou mode par défaut)
- *  - estimation haversine × facteur routier (dernier recours)
+ *  - Google Maps Routes API uniquement (si activé + clé configurée)
+ *
+ * Aucune estimation locale : si Google est désactivé ou indisponible, le calcul
+ * échoue explicitement (DISTANCE_PROVIDER_UNAVAILABLE) au lieu de produire un
+ * prix arbitraire.
  */
 
 export const TAXI_CURRENCY = 'XOF' as const;
+
+export class DistanceUnavailableError extends Error {
+  readonly status = 503;
+  readonly code = 'DISTANCE_PROVIDER_UNAVAILABLE' as const;
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'DistanceUnavailableError';
+  }
+}
 
 export interface RouteLegEstimate {
   distanceMeters: number;
@@ -112,42 +125,14 @@ export function isValidLatLng(point: unknown): point is LatLng {
   );
 }
 
-export function haversineMeters(a: LatLng, b: LatLng): number {
-  const R = 6371000;
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const dLat = toRad(b.lat - a.lat);
-  const dLng = toRad(b.lng - a.lng);
-  const lat1 = toRad(a.lat);
-  const lat2 = toRad(b.lat);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
-  return Math.round(2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h)));
-}
-
-function fallbackLeg(origin: LatLng, destination: LatLng, config: TaxiFareConfig): RouteLegEstimate {
-  const straight = haversineMeters(origin, destination);
-  const distanceMeters = Math.max(0, Math.round(straight * config.fallbackRoadFactor));
-  const speedMps = Math.max(1, (config.fallbackSpeedKmh * 1000) / 3600);
-  const durationSeconds = distanceMeters > 0 ? Math.max(1, Math.round(distanceMeters / speedMps)) : 0;
-  return { distanceMeters, durationSeconds, source: 'fallback' };
-}
-
-async function getConfiguredRoutingProviders(market?: string | null): Promise<RoutingProvider[]> {
+async function getConfiguredRoutingProviders(): Promise<RoutingProvider[]> {
   const cfg = await getResolvedGoogleMapsDistanceConfig().catch(() => ({
     enabled: false,
     apiKey: '',
     timeoutMs: 8000,
-    fallbackToOsrm: true,
   }));
-  const providers: RoutingProvider[] = [];
-  if (cfg.enabled && cfg.apiKey) {
-    providers.push(new GoogleMapsRoutingProvider({ apiKey: cfg.apiKey, timeoutMs: cfg.timeoutMs }));
-  }
-  // OSRM par défaut (ou fallback après Google)
-  const shouldUseOsrm = !cfg.enabled || cfg.fallbackToOsrm || !cfg.apiKey;
-  if (shouldUseOsrm) {
-    providers.push(getRoutingProvider(market));
-  }
-  return providers;
+  if (!cfg.enabled || !cfg.apiKey) return [];
+  return [new GoogleMapsRoutingProvider({ apiKey: cfg.apiKey, timeoutMs: cfg.timeoutMs })];
 }
 
 export async function estimateRouteLeg(
@@ -156,26 +141,41 @@ export async function estimateRouteLeg(
   market?: string | null,
   provider?: Pick<RoutingProvider, 'route' | 'name'>,
 ): Promise<RouteLegEstimate> {
-  const config = await getTaxiFareConfigAsync(market);
-  const providers: Array<Pick<RoutingProvider, 'route' | 'name'>> = provider ? [provider] : await getConfiguredRoutingProviders(market);
+  const providers: Array<Pick<RoutingProvider, 'route' | 'name'>> = provider ? [provider] : await getConfiguredRoutingProviders();
 
-  for (const p of providers) {
-    try {
-      const route = await p.route(origin, destination);
-      const source: RouteLegEstimate['source'] = p.name === 'google' ? 'google' : 'osrm';
-      return {
-        distanceMeters: Math.max(0, Math.round(route.distanceMeters)),
-        durationSeconds: Math.max(0, Math.round(route.durationSeconds)),
-        source,
-      };
-    } catch {
-      // try next provider
-    }
+  if (providers.length === 0) {
+    throw new DistanceUnavailableError(
+      'Service de distance indisponible : Google Maps n’est pas activé ou aucune clé API n’est configurée.',
+    );
   }
 
-  // Dernier recours obligatoire : estimation locale (vol d'oiseau × facteur routier).
-  // Garantit un prix > 0 même si tous les providers externes sont indisponibles.
-  return fallbackLeg(origin, destination, config);
+  // Trajet déjà calculé : évite de consommer le quota Google à nouveau.
+  // Un provider injecté explicitement (tests / override) contourne le cache partagé.
+  const cached = provider ? null : await getCachedRoute(origin, destination);
+  if (cached) {
+    return {
+      distanceMeters: Math.max(0, Math.round(Number(cached.distanceMeters))),
+      durationSeconds: Math.max(0, Math.round(Number(cached.durationSeconds))),
+      source: cached.source,
+    };
+  }
+
+  const p = providers[0];
+  try {
+    const route = await p.route(origin, destination);
+    const source: RouteLegEstimate['source'] = p.name === 'google' ? 'google' : 'osrm';
+    const leg: RouteLegEstimate = {
+      distanceMeters: Math.max(0, Math.round(route.distanceMeters)),
+      durationSeconds: Math.max(0, Math.round(route.durationSeconds)),
+      source,
+    };
+    if (!provider) void setCachedRoute(origin, destination, leg);
+    return leg;
+  } catch (error: any) {
+    throw new DistanceUnavailableError(
+      `Impossible de calculer la distance routière : ${error?.message || 'fournisseur indisponible'}`,
+    );
+  }
 }
 
 export function computeTaxiFare(params: {
