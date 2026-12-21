@@ -14,9 +14,12 @@ Remplacer le calcul de distance par **Google Maps** pour obtenir une **distance 
   - appel API Google (Routes API) pour obtenir `distanceMeters` / `durationSeconds`.
 - Aucun fallback de distance : en cas d’échec API, l’opération échoue (`DISTANCE_PROVIDER_UNAVAILABLE`, HTTP 503) au lieu de créer une course à prix arbitraire.
 
-### Optionnel (phase 2)
-- Géocodage/recherche adresse : Nominatim → Google Geocoding / Places.
-- Carte mobile/web : OSM/Leaflet → Google Maps SDK.
+### Phase 2 (en cours)
+- **Géocodage adresse (backend) : fait** — Google Geocoding API est prioritaire,
+  avec la même clé configurée dans l’admin ; Photon/Nominatim restent un repli
+  de disponibilité. Nécessite l’activation de l’API **Geocoding** sur la clé.
+- **Carte mobile/web : à faire** — OSM/Leaflet → Google Maps SDK (clé Android
+  distincte, rebuild APK).
 
 > Recommandation : commencer par **phase 1 (distance/prix)** seulement.
 

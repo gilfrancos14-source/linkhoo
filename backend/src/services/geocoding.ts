@@ -1,8 +1,10 @@
 /**
- * Géocodage open-source (Photon puis Nominatim) pour localiser une adresse
- * lorsque les coordonnées ne sont pas fournies. Utilisé comme repli par la
- * tarification taxi (destination = appartement réservé).
+ * Géocodage pour localiser une adresse lorsque les coordonnées ne sont pas
+ * fournies. Google Geocoding est prioritaire (même clé que Routes, configurée
+ * dans l'admin) ; Photon/Nominatim restent un repli de disponibilité.
  */
+
+import { googleGeocodeAddress } from './googleGeocoding';
 
 export interface GeocodeCandidate {
   label: string;
@@ -89,6 +91,9 @@ export async function geocodeAddress(
       ? opts.timeoutMs
       : DEFAULT_TIMEOUT_MS;
   const countryCode = opts?.market ? opts.market.trim().toLowerCase() : null;
+
+  const google = await googleGeocodeAddress(q, { countryCode, timeoutMs });
+  if (google) return google;
 
   const photon = await queryPhoton(q, timeoutMs);
   if (photon) return photon;

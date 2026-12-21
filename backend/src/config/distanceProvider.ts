@@ -142,6 +142,12 @@ export async function getResolvedGoogleMapsDistanceConfig(): Promise<GoogleMapsD
   };
 }
 
+/** Clé Google configurée dans l'admin (ou via env), réutilisable par géocodage/ETA. */
+export async function getGoogleMapsApiKey(): Promise<string> {
+  const cfg = await getResolvedGoogleMapsDistanceConfig().catch(() => null);
+  return String(cfg?.apiKey || '').trim();
+}
+
 export async function testGoogleMapsDistanceConnection(override?: {
   enabled?: boolean;
   apiKey?: string;

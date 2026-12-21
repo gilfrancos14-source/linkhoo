@@ -2,6 +2,8 @@ import { Router, type Request, type Response } from 'express';
 import { query } from 'express-validator';
 import { validateRequest } from '../utils/validateRequest';
 import { createClientLimiter } from '../utils/rateLimiters';
+import { getGoogleMapsApiKey } from '../config/distanceProvider';
+import { googleReverseGeocode } from '../services/googleGeocoding';
 
 const router = Router();
 const geocodeLimiter = createClientLimiter({ prefix: 'geocode', limit: 30 });
@@ -28,7 +30,7 @@ router.get(
       const q = String(req.query.q || '').trim();
       const limit = Math.min(Math.max(Number(req.query.limit || 5), 1), 8);
       const countrycodes = String(req.query.countrycodes || '').trim().toLowerCase();
-      const googleKey = process.env.GOOGLE_MAPS_API_KEY?.trim();
+      const googleKey = await getGoogleMapsApiKey();
 
       if (googleKey) {
         const url = new URL('https://maps.googleapis.com/maps/api/geocode/json');
@@ -172,19 +174,24 @@ router.get(
         }
       } catch { /* ignore */ }
 
-      // Reverse geocode via Nominatim (free) for a full address label
-      try {
-        const rev = new URL('https://nominatim.openstreetmap.org/reverse');
-        rev.searchParams.set('format', 'jsonv2');
-        rev.searchParams.set('lat', String(coords.lat));
-        rev.searchParams.set('lon', String(coords.lng));
-        const rr = await fetch(rev.toString(), { headers: { Accept: 'application/json', 'User-Agent': 'Ilehya/1.0 (taxi-booking geocoding)' } });
-        if (rr.ok) {
-          const data = await rr.json() as { display_name?: string; name?: string };
-          const reverseName = data.display_name || data.name || '';
-          if (reverseName) label = label ? `${label} (${reverseName})` : reverseName;
-        }
-      } catch { /* keep fallback */ }
+      // Reverse geocode via Google, puis Nominatim en repli de disponibilité.
+      const googleLabel = await googleReverseGeocode(coords.lat, coords.lng);
+      if (googleLabel) {
+        label = label ? `${label} (${googleLabel})` : googleLabel;
+      } else {
+        try {
+          const rev = new URL('https://nominatim.openstreetmap.org/reverse');
+          rev.searchParams.set('format', 'jsonv2');
+          rev.searchParams.set('lat', String(coords.lat));
+          rev.searchParams.set('lon', String(coords.lng));
+          const rr = await fetch(rev.toString(), { headers: { Accept: 'application/json', 'User-Agent': 'Ilehya/1.0 (taxi-booking geocoding)' } });
+          if (rr.ok) {
+            const data = await rr.json() as { display_name?: string; name?: string };
+            const reverseName = data.display_name || data.name || '';
+            if (reverseName) label = label ? `${label} (${reverseName})` : reverseName;
+          }
+        } catch { /* keep fallback */ }
+      }
 
       if (!label) label = `${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}`;
 
