@@ -23,7 +23,7 @@
 import type { IncomingHttpHeaders } from 'node:http';
 import { Router } from 'express';
 import type { Request, Response } from 'express';
-import { getPawapayConfig, PawapayConfigError } from '../payments/pawapay/config';
+import { resolvePawapayConfig, PawapayConfigError } from '../payments/pawapay/config';
 import { pawapaySignatureService } from '../payments/pawapay/signatures';
 import { applyPawapayEvent } from '../payments/service/applyEvent';
 import { PawapayApiError } from '../payments/pawapay/client';
@@ -52,7 +52,7 @@ function callbackUrl(req: Request): string {
 router.post('/', async (req: Request, res: Response) => {
   let config;
   try {
-    config = getPawapayConfig();
+    config = await resolvePawapayConfig();
   } catch (error) {
     if (error instanceof PawapayConfigError) {
       logger.warn('Webhook pawaPay : configuration indisponible', { code: error.code });

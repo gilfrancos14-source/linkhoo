@@ -43,8 +43,8 @@ const validReservation = {
   client_phone: '+225 07 00 00 00 00',
   room_id: 'room-1',
   room_title: 'Studio Cocody',
-  date_debut: '2026-05-01',
-  date_fin: '2026-05-04',
+  date_debut: '2030-05-01',
+  date_fin: '2030-05-04',
   duree_nombre: 3,
   duree_unite: 'nuit',
   montant: 150000,
@@ -159,14 +159,14 @@ describe('POST /api/reservations', () => {
   it('400 si la date de fin n’est pas après la date de début', async () => {
     const res = await request(app)
       .post('/api/reservations').set('Authorization', clerkBearer('user_1'))
-      .send({ ...validReservation, date_fin: '2026-05-01' });
+      .send({ ...validReservation, date_fin: '2030-05-01' });
     expect(res.status).toBe(400);
   });
 
   it('400 si la date de fin ne correspond pas à la durée', async () => {
     const res = await request(app)
       .post('/api/reservations').set('Authorization', clerkBearer('user_1'))
-      .send({ ...validReservation, date_fin: '2026-05-08' });
+      .send({ ...validReservation, date_fin: '2030-05-08' });
     expect(res.status).toBe(400);
   });
 
@@ -176,8 +176,8 @@ describe('POST /api/reservations', () => {
 
     const res = await request(app).post('/api/reservations').set('Authorization', clerkBearer('user_1')).send({
       ...validReservation,
-      date_debut: '2026-05-01',
-      date_fin: '2026-06-01',
+      date_debut: '2030-05-01',
+      date_fin: '2030-06-01',
       duree_nombre: 1,
       duree_unite: 'mois',
     });
@@ -260,7 +260,7 @@ describe('POST /api/reservations', () => {
         reservation_id: 'resa-1',
         // Texte de la cloche gérant : généré par le serveur, jamais tapé par
         // le client.
-        message: 'Nouvelle demande de réservation du 2026-05-01 au 2026-05-04.',
+        message: 'Nouvelle demande de réservation du 2030-05-01 au 2030-05-04.',
       }),
     );
     // P1 #8 : le front admin/gérant est réveillé en Realtime après l'insert.
@@ -274,8 +274,8 @@ describe('POST /api/reservations', () => {
 
     const res = await request(app).post('/api/reservations').set('Authorization', clerkBearer('user_1')).send({
       ...validReservation,
-      date_debut: '2026-05-01',
-      date_fin: '2026-07-01',
+      date_debut: '2030-05-01',
+      date_fin: '2030-07-01',
       duree_nombre: 2,
       duree_unite: 'mois',
       montant: 1,
@@ -839,7 +839,7 @@ describe('GET /api/reservations/check', () => {
     mockRpc([{ data: false, error: null }]);
 
     const res = await request(app).get(
-      '/api/reservations/check?room_id=room-1&date_debut=2026-05-01&date_fin=2026-05-04',
+      '/api/reservations/check?room_id=room-1&date_debut=2030-05-01&date_fin=2030-05-04',
     );
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ hasConflict: false });
@@ -847,8 +847,8 @@ describe('GET /api/reservations/check', () => {
     // réponses brutes à 1000 lignes, ce qui produisait de faux « aucun conflit ».
     expect(dbAdmin.rpc).toHaveBeenCalledWith('has_date_conflict', {
       p_room_id: 'room-1',
-      p_date_debut: '2026-05-01',
-      p_date_fin: '2026-05-04',
+      p_date_debut: '2030-05-01',
+      p_date_fin: '2030-05-04',
       p_exclude_id: null,
     });
     expect(reservations.select).not.toHaveBeenCalled();
@@ -858,7 +858,7 @@ describe('GET /api/reservations/check', () => {
     mockRpc([{ data: true, error: null }]);
 
     const res = await request(app).get(
-      '/api/reservations/check?room_id=room-1&date_debut=2026-05-01&date_fin=2026-05-04',
+      '/api/reservations/check?room_id=room-1&date_debut=2030-05-01&date_fin=2030-05-04',
     );
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ hasConflict: true });
@@ -866,7 +866,7 @@ describe('GET /api/reservations/check', () => {
 
   it('200 : repli sur la table si la RPC absente (integrity_migration.sql non exécutée)', async () => {
     reservations = fakeChain({
-      data: [{ id: 'x', room_id: 'room-1', date_debut: '2026-05-03', date_fin: '2026-05-06', statut: 'confirmee' }],
+      data: [{ id: 'x', room_id: 'room-1', date_debut: '2030-05-03', date_fin: '2030-05-06', statut: 'confirmee' }],
       error: null,
     });
     stubTables({});
@@ -875,7 +875,7 @@ describe('GET /api/reservations/check', () => {
     ]);
 
     const res = await request(app).get(
-      '/api/reservations/check?room_id=room-1&date_debut=2026-05-01&date_fin=2026-05-04',
+      '/api/reservations/check?room_id=room-1&date_debut=2030-05-01&date_fin=2030-05-04',
     );
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ hasConflict: true });

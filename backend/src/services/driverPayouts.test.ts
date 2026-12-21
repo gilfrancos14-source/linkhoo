@@ -56,10 +56,18 @@ describe('driverPayouts verification gate', () => {
     expect(mockConnect).not.toHaveBeenCalled();
   });
 
-  it('maps a concurrent withdrawal (23505) to a clean 409, not a 500', async () => {
+  it('map a concurrent withdrawal (23505) to a clean 409, not a 500', async () => {
     mockPoolQuery.mockReset();
     mockConnect.mockReset();
-    mockPoolQuery.mockResolvedValueOnce({ rows: [settings()] });
+    mockPoolQuery.mockResolvedValueOnce({
+      rows: [
+        settings({
+          market: 'CG',
+          payout_provider: 'AIRTEL_COG',
+          payout_phone: '+242061234567',
+        }),
+      ],
+    });
 
     const client: any = {
       query: vi.fn()

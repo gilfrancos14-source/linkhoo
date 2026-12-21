@@ -3,13 +3,17 @@ import { runPaymentJobs, startPaymentJobs } from './index';
 import { cleanupOrphanPayments } from './cleanupOrphanPayments';
 import { reconcilePendingPayments } from './reconcile';
 import { expireUnpaidBookings } from './expireUnpaid';
+import { expireUnpaidTaxiPayments } from './expireUnpaidTaxi';
 import { expirePaidPendingBookings } from './expirePaidPending';
 import { runPayoutDue } from './payoutDue';
+import { retryFailedRefunds } from './retryFailedRefunds';
 
 vi.mock('./cleanupOrphanPayments', () => ({ cleanupOrphanPayments: vi.fn() }));
 vi.mock('./reconcile', () => ({ reconcilePendingPayments: vi.fn() }));
 vi.mock('./expireUnpaid', () => ({ expireUnpaidBookings: vi.fn() }));
+vi.mock('./expireUnpaidTaxi', () => ({ expireUnpaidTaxiPayments: vi.fn() }));
 vi.mock('./expirePaidPending', () => ({ expirePaidPendingBookings: vi.fn() }));
+vi.mock('./retryFailedRefunds', () => ({ retryFailedRefunds: vi.fn() }));
 vi.mock('./payoutDue', () => ({ runPayoutDue: vi.fn() }));
 
 beforeEach(() => {
@@ -32,11 +36,25 @@ beforeEach(() => {
     cancelledReservations: 0,
     skipped: false,
   });
+  vi.mocked(expireUnpaidTaxiPayments).mockResolvedValue({
+    checked: 0,
+    expired: 0,
+    claimed: 0,
+    notified: 0,
+    skipped: false,
+  });
   vi.mocked(expirePaidPendingBookings).mockResolvedValue({
     checked: 0,
     cancelled: 0,
     blocked: 0,
     reconciled: 0,
+  });
+  vi.mocked(retryFailedRefunds).mockResolvedValue({
+    checked: 0,
+    retried: 0,
+    failed: 0,
+    escalated: 0,
+    skipped: false,
   });
   vi.mocked(runPayoutDue).mockResolvedValue({
     schedule: { skipped: false, checked: 0, created: 0, blocked: 0 },
@@ -55,7 +73,9 @@ describe('runPaymentJobs', () => {
 
     expect(reconcilePendingPayments).toHaveBeenCalledTimes(1);
     expect(expireUnpaidBookings).toHaveBeenCalledTimes(1);
+    expect(expireUnpaidTaxiPayments).toHaveBeenCalledTimes(1);
     expect(expirePaidPendingBookings).toHaveBeenCalledTimes(1);
+    expect(retryFailedRefunds).toHaveBeenCalledTimes(1);
     expect(cleanupOrphanPayments).toHaveBeenCalledTimes(1);
     expect(runPayoutDue).toHaveBeenCalledTimes(1);
   });
@@ -67,7 +87,9 @@ describe('runPaymentJobs', () => {
     await runPaymentJobs();
 
     expect(expireUnpaidBookings).toHaveBeenCalledTimes(1);
+    expect(expireUnpaidTaxiPayments).toHaveBeenCalledTimes(1);
     expect(expirePaidPendingBookings).toHaveBeenCalledTimes(1);
+    expect(retryFailedRefunds).toHaveBeenCalledTimes(1);
     expect(cleanupOrphanPayments).toHaveBeenCalledTimes(1);
     expect(runPayoutDue).toHaveBeenCalledTimes(1);
     expect(spy).toHaveBeenCalled();

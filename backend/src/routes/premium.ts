@@ -7,6 +7,8 @@ import { isPremiumActive, isPremiumExpired } from '../utils/premium';
 import { PaymentServiceError } from '../payments/errors';
 import { PawapayApiError } from '../payments/pawapay/client';
 import { PawapayConfigError } from '../payments/pawapay/config';
+import { CinetpayConfigError } from '../payments/cinetpay/config';
+import { CinetpayApiError } from '../payments/cinetpay/client';
 import { confirmPremiumPayment, createPremiumCheckout } from '../payments/service/premium';
 
 const router = Router();
@@ -25,6 +27,19 @@ function sendPaymentError(res: Response, err: unknown): boolean {
   if (err instanceof PawapayConfigError) {
     console.error(`[premium] pawaPay non configuré : ${err.code}`);
     res.status(503).json({ error: 'Paiement indisponible', code: err.code });
+    return true;
+  }
+  if (err instanceof CinetpayConfigError) {
+    console.error(`[premium] CinetPay non configuré : ${err.code}`);
+    res.status(503).json({ error: 'Paiement indisponible', code: err.code });
+    return true;
+  }
+  if (err instanceof CinetpayApiError) {
+    console.error(`[premium] erreur CinetPay (${err.statusCode || 'réseau'})`);
+    res.status(502).json({
+      error: 'Le prestataire de paiement est momentanément indisponible.',
+      code: 'CINETPAY_ERROR',
+    });
     return true;
   }
   if (err instanceof PawapayApiError) {

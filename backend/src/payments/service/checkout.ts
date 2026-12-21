@@ -1,17 +1,27 @@
 /**
- * Création d'une session de paiement pawaPay.
+ * Création d'une session de paiement (pawaPay ou CinetPay selon le marché).
  */
 
 import { randomBytes } from 'node:crypto';
 import { dbAdmin } from '../../config/db';
 import type { MarketCode } from '../../config/markets';
 import { PaymentServiceError } from '../errors';
-import { createPawapayCheckout, resolveFxRate } from '../pawapay/checkouts';
-import { getMarketPaymentConfig, getPawapayConfig, isMarketSupported } from '../pawapay/config';
+import {
+  createPawapayCheckout,
+  resolveFxRate as resolvePawapayFxRate,
+} from '../pawapay/checkouts';
+import { getMarketPaymentConfig, resolvePawapayConfig } from '../pawapay/config';
 import { PawapayApiError } from '../pawapay/client';
-import { getCinetpayConfig, getMarketPaymentConfig as getCinetpayMarketConfig } from '../cinetpay/config';
+import {
+  CinetpayConfigError,
+  getMarketPaymentConfig as getCinetpayMarketConfig,
+  resolveCinetpayConfig,
+} from '../cinetpay/config';
 import { CinetpayApiError } from '../cinetpay/client';
-import { createCinetpayCheckout } from '../cinetpay/checkouts';
+import {
+  createCinetpayCheckout,
+  resolveFxRate as resolveCinetpayFxRate,
+} from '../cinetpay/checkouts';
 import { resolvePaymentProvider, isOnlinePaymentSupported } from '../provider';
 import { paymentReturnBaseUrl } from '../returnUrl';
 import type { CheckoutSession, PayerType, PaymentPurpose } from '../types';
@@ -27,6 +37,7 @@ export interface CreateCheckoutInput {
   readonly gerantClerkUserId?: string | null;
   readonly clientId?: string | null;
   readonly reservationId?: string | null;
+  readonly missionId?: string | null;
   readonly boostId?: string | null;
   readonly description: string;
   readonly returnPath: string;
@@ -69,7 +80,7 @@ async function findReusablePayment(
   input: CreateCheckoutInput,
 ): Promise<CheckoutSession | null> {
   if (!input.reusePendingPayment) return null;
-  if (!input.reservationId && !input.gerantClerkUserId) return null;
+  if (!input.reservationId && !input.gerantClerkUserId && !input.missionId) return null;
 
   let query = dbAdmin
     .from('payments')
@@ -79,9 +90,13 @@ async function findReusablePayment(
     .in('status', ['created', 'pending', 'requires_action'])
     .gt('expires_at', new Date().toISOString());
 
-  query = input.reservationId
-    ? query.eq('reservation_id', input.reservationId)
-    : query.eq('gerant_clerk_user_id', input.gerantClerkUserId as string);
+  if (input.missionId) {
+    query = query.eq('mission_id', input.missionId);
+  } else if (input.reservationId) {
+    query = query.eq('reservation_id', input.reservationId);
+  } else {
+    query = query.eq('gerant_clerk_user_id', input.gerantClerkUserId as string);
+  }
 
   const { data, error } = await query
     .order('created_at', { ascending: false })
@@ -101,6 +116,14 @@ async function findReusablePayment(
     fxRate: Number(row.fx_rate),
     expiresAt: row.expires_at ?? '',
   };
+}
+
+function checkoutFailureCode(error: unknown): string {
+  if (error instanceof PawapayApiError) return 'PAWAPAY_ERROR';
+  if (error instanceof CinetpayApiError) return 'CINETPAY_ERROR';
+  if (error instanceof CinetpayConfigError) return `CINETPAY_${error.code}`;
+  if (error instanceof Error) return error.name;
+  return 'PROVIDER_ERROR';
 }
 
 export async function createCheckout(input: CreateCheckoutInput): Promise<CheckoutSession> {
@@ -128,33 +151,18 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Checko
   if (reusable) return reusable;
 
   const provider = resolvePaymentProvider(input.market);
-  if (provider === 'pawapay') getPawapayConfig(); else getCinetpayConfig();
+  if (provider === 'pawapay') await resolvePawapayConfig();
+  else await resolveCinetpayConfig();
 
-  const marketConfig = provider === 'cinetpay' ? getCinetpayMarketConfig(input.market) : getMarketPaymentConfig(input.market);
+  const marketConfig =
+    provider === 'cinetpay'
+      ? getCinetpayMarketConfig(input.market)
+      : getMarketPaymentConfig(input.market);
   const chargeCurrency = marketConfig.currency;
-  const fxRate = provider === 'cinetpay'
-    ? (chargeCurrency === 'XOF'
-        ? 1
-        : await (async () => {
-            const { data, error } = await (await import('../../config/db')).dbAdmin
-              .from('fx_rates')
-              .select('rate')
-              .eq('base_currency', 'XOF')
-              .eq('quote_currency', chargeCurrency)
-              .lte('effective_at', new Date().toISOString())
-              .order('effective_at', { ascending: false })
-              .limit(1)
-              .maybeSingle();
-            if (error || !data) {
-              throw new PaymentServiceError('FX_RATE_MISSING', `Aucun taux XOF->${chargeCurrency} disponible pour ${input.market}.`, 422);
-            }
-            const r = Number(data.rate);
-            if (!Number.isFinite(r) || r <= 0) {
-              throw new PaymentServiceError('FX_RATE_MISSING', `Taux XOF->${chargeCurrency} invalide pour ${input.market}.`, 422);
-            }
-            return r;
-          })())
-    : await resolveFxRate(input.market, chargeCurrency as any);
+  const fxRate =
+    provider === 'cinetpay'
+      ? await resolveCinetpayFxRate(input.market, chargeCurrency)
+      : await resolvePawapayFxRate(input.market, chargeCurrency as never);
   const amount = Math.round(input.amountXof * fxRate);
 
   const reference = buildPaymentReference();
@@ -171,6 +179,7 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Checko
       gerant_clerk_user_id: input.gerantClerkUserId ?? null,
       client_id: input.clientId ?? null,
       reservation_id: input.reservationId ?? null,
+      mission_id: input.missionId ?? null,
       boost_id: input.boostId ?? null,
       market: input.market,
       amount,
@@ -212,63 +221,66 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Checko
     throw new PaymentServiceError('PAYMENT_CREATE_FAILED', 'Paiement non enregistré.', 500);
   }
 
+  const checkoutInput = {
+    paymentId,
+    reference,
+    market: input.market,
+    amountXof: input.amountXof,
+    description: input.description,
+    returnPath: input.returnPath,
+    failurePath: input.failurePath ?? input.returnPath,
+    metadata: input.metadata,
+  };
+
   let checkoutResult;
   try {
-    checkoutResult = await createPawapayCheckout({
-      paymentId,
-      reference,
-      market: input.market,
-      amountXof: input.amountXof,
-      description: input.description,
-      returnPath: input.returnPath,
-      failurePath: input.failurePath ?? input.returnPath,
-      metadata: input.metadata,
-    });
+    if (provider === 'cinetpay') {
+      // `createCinetpayCheckout` persiste lui-même le checkout (url, token,
+      // statut pending) après l'appel API.
+      checkoutResult = await createCinetpayCheckout(checkoutInput);
+    } else {
+      checkoutResult = await createPawapayCheckout(checkoutInput);
 
-    const { error: pawapayUpdateError } = await dbAdmin
-      .from('payments')
-      .update({
-        amount: checkoutResult.amount,
-        currency: checkoutResult.currency,
-        amount_xof: input.amountXof,
-        fx_rate: checkoutResult.fxRate,
-        expires_at: checkoutResult.expiresAt,
-        pawapay_checkout_id: checkoutResult.checkoutId,
-        checkout_url: checkoutResult.checkoutUrl,
-        status: 'pending',
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', paymentId);
+      const { error: pawapayUpdateError } = await dbAdmin
+        .from('payments')
+        .update({
+          amount: checkoutResult.amount,
+          currency: checkoutResult.currency,
+          amount_xof: input.amountXof,
+          fx_rate: checkoutResult.fxRate,
+          expires_at: checkoutResult.expiresAt,
+          pawapay_checkout_id: checkoutResult.checkoutId,
+          checkout_url: checkoutResult.checkoutUrl,
+          status: 'pending',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', paymentId);
 
-    if (pawapayUpdateError) {
-      try {
-        await dbAdmin
-          .from('payments')
-          .update({
-            status: 'failed',
-            failure_code: 'checkout_persist_failed',
-            failure_message: `Checkout pawaPay créé (${checkoutResult.checkoutId}) mais non enregistré : ${pawapayUpdateError.message}`.slice(0, 500),
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', paymentId);
-      } catch (markError) {
-        console.error('[checkout] mark-failed impossible (pawaPay)', markError);
+      if (pawapayUpdateError) {
+        try {
+          await dbAdmin
+            .from('payments')
+            .update({
+              status: 'failed',
+              failure_code: 'checkout_persist_failed',
+              failure_message: `Checkout pawaPay créé (${checkoutResult.checkoutId}) mais non enregistré : ${pawapayUpdateError.message}`.slice(0, 500),
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', paymentId);
+        } catch (markError) {
+          console.error('[checkout] mark-failed impossible (pawaPay)', markError);
+        }
+        throw new PaymentServiceError(
+          'PAYMENT_CREATE_FAILED',
+          `Checkout créé mais non enregistré : ${pawapayUpdateError.message}`,
+          500,
+          { payment_id: paymentId, provider_checkout_id: checkoutResult.checkoutId },
+        );
       }
-      throw new PaymentServiceError(
-        'PAYMENT_CREATE_FAILED',
-        `Checkout créé mais non enregistré : ${pawapayUpdateError.message}`,
-        500,
-        { payment_id: paymentId, provider_checkout_id: checkoutResult.checkoutId },
-      );
     }
   } catch (error) {
     // mark-failed protégé : l'erreur d'origine n'est pas masquée.
-    const code =
-      error instanceof PawapayApiError
-        ? 'PAWAPAY_ERROR'
-        : error instanceof Error
-          ? error.name
-          : 'PROVIDER_ERROR';
+    const code = checkoutFailureCode(error);
     const message = error instanceof Error ? error.message : 'Création du checkout impossible';
 
     try {
@@ -294,7 +306,7 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Checko
     redirectUrl: checkoutResult.redirectUrl ?? checkoutResult.checkoutUrl,
     checkoutId: checkoutResult.checkoutId,
     amount: checkoutResult.amount,
-    currency: checkoutResult.currency,
+    currency: checkoutResult.currency as CheckoutSession['currency'],
     amountXof: checkoutResult.amountXof,
     fxRate: checkoutResult.fxRate,
     expiresAt: checkoutResult.expiresAt,

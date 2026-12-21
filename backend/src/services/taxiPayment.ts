@@ -15,10 +15,36 @@
 import { dbAdmin } from '../config/db';
 import { pool } from '../db/pool';
 import { createCheckout } from '../payments/service/checkout';
-import { getPawapayConfig, isMarketSupported } from '../payments/pawapay/config';
+import { isOnlinePaymentSupported, resolvePaymentProvider } from '../payments/provider';
+import { resolvePawapayConfig } from '../payments/pawapay/config';
+import { resolveCinetpayConfig } from '../payments/cinetpay/config';
 import { PaymentServiceError } from '../payments/errors';
 import type { MarketCode } from '../config/markets';
 import type { CheckoutSession } from '../payments/types';
+
+export const REUSABLE_PAYMENT_STATUSES = new Set(['created', 'pending', 'requires_action']);
+
+/**
+ * Ferme les checkouts taxi ouverts dont le lien est dépassé. Indispensable
+ * avant toute nouvelle création : l'index unique partiel inclut les lignes
+ * ouvertes tant qu'elles ne sont pas passées à `expired`.
+ */
+export async function expireStaleTaxiPayments(
+  missionId: string,
+  now: Date = new Date(),
+): Promise<number> {
+  const { data, error } = await dbAdmin
+    .from('payments')
+    .update({ status: 'expired', updated_at: now.toISOString() })
+    .eq('mission_id', missionId)
+    .eq('purpose', 'taxi')
+    .in('status', [...REUSABLE_PAYMENT_STATUSES])
+    .not('expires_at', 'is', null)
+    .lte('expires_at', now.toISOString())
+    .select('id');
+  if (error) throw error;
+  return Array.isArray(data) ? data.length : 0;
+}
 
 export interface TaxiPaymentSession extends CheckoutSession {
   readonly missionId: string;
@@ -35,7 +61,7 @@ export async function createTaxiMissionPayment(input: {
   if (!Number.isInteger(input.amountXof) || input.amountXof <= 0) {
     throw new PaymentServiceError('PAYMENT_CREATE_FAILED', 'Montant XOF invalide.', 400);
   }
-  if (!isMarketSupported(input.market)) {
+  if (!isOnlinePaymentSupported(input.market)) {
     throw new PaymentServiceError(
       'ONLINE_PAYMENT_DISABLED',
       `Le paiement en ligne n'est pas disponible sur le marché ${input.market}.`,
@@ -43,7 +69,10 @@ export async function createTaxiMissionPayment(input: {
       { market: input.market },
     );
   }
-  getPawapayConfig();
+  if (resolvePaymentProvider(input.market) === 'cinetpay') await resolveCinetpayConfig();
+  else await resolvePawapayConfig();
+
+  await expireStaleTaxiPayments(input.missionId);
 
   const session = await createCheckout({
     purpose: 'taxi',
@@ -51,9 +80,11 @@ export async function createTaxiMissionPayment(input: {
     amountXof: input.amountXof,
     payerType: 'client',
     clientId: input.clientId,
+    missionId: input.missionId,
     description: input.description,
     returnPath: input.returnPath,
     metadata: { mission_id: input.missionId },
+    reusePendingPayment: true,
   });
 
   await pool.query(
@@ -63,8 +94,6 @@ export async function createTaxiMissionPayment(input: {
 
   return { ...session, missionId: input.missionId };
 }
-
-const REUSABLE_PAYMENT_STATUSES = new Set(['created', 'pending', 'requires_action']);
 
 interface TaxiPaymentRow {
   reference: string;

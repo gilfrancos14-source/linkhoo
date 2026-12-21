@@ -397,16 +397,22 @@ export class LocationTrackingService extends EventEmitter {
    * diffusion vers les seuls clients autorisés à suivre ce chauffeur.
    */
   public broadcastDriverLocation(driverId: string, location: DriverLocationPayload): void {
-    this.driverLocations.set(driverId, {
+    const base: LocationData = {
       driverId,
       latitude: location.latitude,
       longitude: location.longitude,
       timestamp: new Date(location.timestamp),
       accuracy: location.accuracy ?? undefined,
       speed: location.speed ?? undefined,
-    });
+    };
+    this.driverLocations.set(driverId, base);
 
-    this.broadcastLocationUpdate(driverId, this.driverLocations.get(driverId)!);
+    this.broadcastLocationUpdate(driverId, {
+      ...base,
+      ...(location.missionId ? { missionId: location.missionId } : {}),
+      ...(location.etaSeconds != null ? { etaSeconds: location.etaSeconds } : {}),
+      ...(location.remainingDistanceMeters != null ? { remainingDistanceMeters: location.remainingDistanceMeters } : {}),
+    });
   }
 
   public broadcastTrackingUpdate(driverId: string, location: LocationData & { missionId?: string; etaSeconds?: number; remainingDistanceMeters?: number; isStale?: boolean }) {
@@ -567,6 +573,18 @@ export class LocationTrackingService extends EventEmitter {
     for (const subscription of subscriptions) {
       if (subscription.ws.readyState === WebSocket.OPEN) {
         subscription.ws.send(message);
+      }
+    }
+  }
+
+  /** Diffuse un événement au WebSocket du chauffeur s'il est connecté. */
+  public broadcastToDriver(driverId: string, payload: Record<string, unknown>): void {
+    const ws = this.driverSockets.get(driverId);
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try {
+        ws.send(JSON.stringify(payload));
+      } catch {
+        // socket en cours de fermeture : le push FCM reste le canal fiable
       }
     }
   }

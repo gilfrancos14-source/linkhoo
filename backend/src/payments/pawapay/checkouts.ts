@@ -4,12 +4,7 @@
 
 import { dbAdmin } from '../../config/db';
 import type { MarketCode } from '../../config/markets';
-import {
-  getPawapayConfig,
-  getMarketPaymentConfig,
-  isMarketSupported,
-  PawapayConfigError,
-} from './config';
+import { resolvePawapayConfig, PawapayConfigError, getMarketPaymentConfig, isMarketSupported } from './config';
 import { PawapayClient } from './client';
 import { logger } from '../../lib/logger';
 import type { PawapayCurrency, PawapayMetadataField } from './types';
@@ -109,7 +104,7 @@ export async function resolveFxRate(market: MarketCode, currency: PawapayCurrenc
 export async function createPawapayCheckout(
   input: PawapayCheckoutInput,
 ): Promise<PawapayCheckoutResult> {
-  const config = getPawapayConfig();
+  const config = await resolvePawapayConfig();
   const marketConfig = getMarketPaymentConfig(input.market);
 
   if (!isMarketSupported(input.market)) {

@@ -7,7 +7,7 @@
  */
 
 import { dbAdmin } from '../../config/db';
-import { getPawapayConfig } from './config';
+import { resolvePawapayConfig } from './config';
 import { PawapayClient } from './client';
 import { logger } from '../../lib/logger';
 import { PaymentServiceError } from '../errors';
@@ -23,7 +23,7 @@ export type PawapayDeposit = DepositResource;
  * @throws PaymentServiceError si le dépôt est introuvable
  */
 export async function getDeposit(depositId: string): Promise<DepositResource> {
-  const config = getPawapayConfig();
+  const config = await resolvePawapayConfig();
   const client = new PawapayClient(config);
 
   const lookup = await client.getDepositStatus(depositId);
@@ -145,7 +145,7 @@ export async function syncPendingDeposits(): Promise<number> {
   const pendingPayments = await getPendingDeposits();
   if (pendingPayments.length === 0) return 0;
 
-  const config = getPawapayConfig();
+  const config = await resolvePawapayConfig();
   const client = new PawapayClient(config);
 
   for (const payment of pendingPayments) {

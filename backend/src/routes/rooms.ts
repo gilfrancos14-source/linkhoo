@@ -358,7 +358,7 @@ const listAvailableRooms = async (req: Request, res: Response, next: NextFunctio
       dbAdmin
         .from('reservations')
         .select('room_id')
-        .neq('statut', 'annulee')
+        .eq('statut', 'confirmee')
         .lt('date_debut', depart)
         .gt('date_fin', arrivee)
         .order('id', { ascending: true })

@@ -39,6 +39,8 @@ import {
 } from '../payments/service/refundAdmin';
 import { PaymentServiceError } from '../payments/errors';
 import { PawapayConfigError } from '../payments/pawapay/config';
+import { CinetpayConfigError } from '../payments/cinetpay/config';
+import { CinetpayApiError } from '../payments/cinetpay/client';
 import { PawapayApiError } from '../payments/pawapay/client';
 import { payoutVerificationSchema } from '../validations/payments';
 import { listAdminPayouts, retryAdminPayout } from '../payments/service/payoutAdmin';
@@ -54,6 +56,7 @@ import { adminRouter as tourismAdminRouter } from './tourism';
 import { adminRouter as escapadesAdminRouter } from './escapades';
 import { adminRouter as promotionsAdminRouter } from './promotionRoutes';
 import adminTaxiSettingsRouter from './admin-taxi-settings';
+import adminPaymentProvidersRouter from './admin/paymentProviders';
 
 const promoGroupSchema = z.object({
   promo_group: z.enum(['promo_15', 'promo_10', 'promo_5']).nullable(),
@@ -1126,6 +1129,16 @@ router.post('/reservations/:id/check-availability', requireAdminAuth, requirePer
       const msg = rpcError.message || '';
       if (msg.includes('DATE_CONFLICT')) {
         hasConflict = true;
+      } else if (msg.includes('RESERVATION_NOT_PENDING')) {
+        return res.status(409).json({
+          error: 'Cette réservation a déjà été traitée',
+          code: 'RESERVATION_NOT_PENDING',
+        });
+      } else if (msg.includes('DATE_IN_PAST')) {
+        return res.status(409).json({
+          error: 'La date de début de cette réservation est passée',
+          code: 'DATE_IN_PAST',
+        });
       } else if (msg.includes('NOT_FOUND')) {
         return res.status(404).json({ error: 'Réservation introuvable' });
       } else {
@@ -1192,6 +1205,17 @@ function sendRefundError(res: Response, err: unknown): boolean {
   }
   if (err instanceof PawapayConfigError) {
     res.status(503).json({ error: 'Paiement indisponible', code: err.code });
+    return true;
+  }
+  if (err instanceof CinetpayConfigError) {
+    res.status(503).json({ error: 'Paiement indisponible', code: err.code });
+    return true;
+  }
+  if (err instanceof CinetpayApiError) {
+    res.status(502).json({
+      error: 'Le prestataire de paiement est momentanément indisponible.',
+      code: 'CINETPAY_ERROR',
+    });
     return true;
   }
   if (err instanceof PawapayApiError) {
@@ -1467,5 +1491,6 @@ router.use('/events', eventsAdminRouter);
 router.use('/tourism', tourismAdminRouter);
 router.use('/escapades', escapadesAdminRouter);
 router.use('/promotions', requireAdminAuth, promotionsAdminRouter);
+router.use('/payment-providers', requireAdminAuth, requireSuperadmin, adminPaymentProvidersRouter);
 
 export default router;

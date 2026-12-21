@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useGerantTheme } from '../../../hooks/useGerantTheme';
 import GerantAppSidebar from './GerantAppSidebar';
-import GerantAppTopbar, { type GerantTopbarSearch } from './GerantAppTopbar';
+import GerantAppTopbar from './GerantAppTopbar';
 import '../../../styles/gerant-dashboard.css';
 
 interface GerantPageFrameProps {
@@ -11,11 +11,10 @@ interface GerantPageFrameProps {
   avatarUrl?: string | null;
   isVerified?: boolean;
   children: ReactNode;
-  topbarSearch?: GerantTopbarSearch;
 }
 
 /**
- * Coquille commune aux pages gérant refondues (dashboard, chambres, …).
+ * Coquille commune aux pages gérant refondues (dashboard, chambres, etc.).
  *
  * Elle fournit le fond, le thème clair/sombre, la sidebar et la topbar de la
  * maquette, et laisse chaque page composer son propre `<main>`. Le reset scopé
@@ -28,7 +27,6 @@ export default function GerantPageFrame({
   avatarUrl,
   isVerified,
   children,
-  topbarSearch,
 }: GerantPageFrameProps) {
   const { isDark } = useGerantTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -50,7 +48,6 @@ export default function GerantPageFrame({
             avatarUrl={avatarUrl}
             isVerified={isVerified}
             onOpenSidebar={() => setMobileOpen(true)}
-            search={topbarSearch}
           />
 
           <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-gutter-lg p-gutter-md sm:p-gutter-lg">

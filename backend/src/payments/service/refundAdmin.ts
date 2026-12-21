@@ -21,6 +21,7 @@ import {
   type RefundProviderStatus,
   type RefundReason,
 } from './refund';
+import { requestTaxiMissionRefund } from '../../services/taxiRefund';
 
 export type AdminRefundStatus =
   | 'requested'
@@ -43,10 +44,21 @@ export interface AdminRefundReservation {
   paymentStatus: string | null;
 }
 
+export interface AdminRefundMission {
+  clientName: string | null;
+  clientPhone: string | null;
+  clientEmail: string | null;
+  status: string | null;
+  pickupAddress: string | null;
+  destinationAddress: string | null;
+  price: number | null;
+}
+
 export interface AdminRefund {
   id: string;
   paymentId: string;
   reservationId: string | null;
+  missionId: string | null;
   status: AdminRefundStatus;
   amount: number;
   currency: string;
@@ -60,6 +72,7 @@ export interface AdminRefund {
   requestedAt: string;
   updatedAt: string;
   reservation: AdminRefundReservation | null;
+  mission: AdminRefundMission | null;
 }
 
 export interface AdminRefundCounts {
@@ -86,7 +99,7 @@ export interface SyncAdminRefundResult {
 }
 
 const REFUND_COLUMNS =
-  'id, payment_id, reservation_id, amount, currency, reason, reason_details, status, provider_refund_id, provider_status, requested_at, updated_at';
+  'id, payment_id, reservation_id, mission_id, amount, currency, reason, reason_details, status, provider_refund_id, provider_status, requested_at, updated_at';
 
 /** Statuts affichés par le panneau (y compris le suivi des remboursements en vol). */
 const PANEL_STATUSES = ['failed', 'manual_required', 'processing'] as const;
@@ -98,6 +111,7 @@ interface RefundRow {
   id: string;
   payment_id: string;
   reservation_id: string | null;
+  mission_id: string | null;
   amount: number | string;
   currency: string;
   reason: string;
@@ -112,8 +126,26 @@ interface RefundRow {
 interface PaymentRow {
   id: string;
   reservation_id: string | null;
+  mission_id: string | null;
   provider_payment_id: string | null;
   status: string;
+}
+
+interface MissionRow {
+  id: string;
+  client_id: string | null;
+  status: string | null;
+  pickup_address: string | null;
+  destination_address: string | null;
+  price: number | string | null;
+}
+
+interface ClientContactRow {
+  id: string;
+  nom: string | null;
+  prenom: string | null;
+  telephone: string | null;
+  email: string | null;
 }
 
 interface ReservationRow {
@@ -140,7 +172,7 @@ async function fetchRefundRow(paymentRefundId: string): Promise<RefundRow | null
 async function fetchPaymentRow(paymentId: string): Promise<PaymentRow | null> {
   const { data, error } = await dbAdmin
     .from('payments')
-    .select('id, reservation_id, provider_payment_id, status')
+    .select('id, reservation_id, mission_id, provider_payment_id, status')
     .eq('id', paymentId)
     .maybeSingle();
   if (error) throw error;
@@ -202,7 +234,7 @@ export async function listAdminRefunds(
   if (paymentIds.length > 0) {
     const { data: paymentRows, error: paymentError } = await dbAdmin
       .from('payments')
-      .select('id, reservation_id, provider_payment_id, status')
+      .select('id, reservation_id, mission_id, provider_payment_id, status')
       .in('id', paymentIds);
     if (paymentError) throw paymentError;
     for (const payment of (paymentRows as PaymentRow[] | null) ?? []) {
@@ -231,14 +263,56 @@ export async function listAdminRefunds(
     }
   }
 
+  const missionIds = [
+    ...new Set(
+      refunds
+        .map((row) => row.mission_id ?? paymentsById.get(row.payment_id)?.mission_id ?? null)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const missionsById = new Map<string, MissionRow>();
+  const clientsById = new Map<string, ClientContactRow>();
+  if (missionIds.length > 0) {
+    const { data: missionRows, error: missionError } = await dbAdmin
+      .from('missions')
+      .select('id, client_id, status, pickup_address, destination_address, price')
+      .in('id', missionIds);
+    if (missionError) throw missionError;
+    for (const mission of (missionRows as MissionRow[] | null) ?? []) {
+      missionsById.set(mission.id, mission);
+    }
+
+    const clientIds = [
+      ...new Set(
+        [...missionsById.values()]
+          .map((mission) => mission.client_id)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    if (clientIds.length > 0) {
+      const { data: clientRows, error: clientError } = await dbAdmin
+        .from('clients')
+        .select('id, nom, prenom, telephone, email')
+        .in('id', clientIds);
+      if (clientError) throw clientError;
+      for (const client of (clientRows as ClientContactRow[] | null) ?? []) {
+        clientsById.set(client.id, client);
+      }
+    }
+  }
+
   const items: AdminRefund[] = refunds.map((row) => {
     const payment = paymentsById.get(row.payment_id);
     const reservationId = row.reservation_id ?? payment?.reservation_id ?? null;
     const reservation = reservationId ? reservationsById.get(reservationId) : undefined;
+    const missionId = row.mission_id ?? payment?.mission_id ?? null;
+    const mission = missionId ? missionsById.get(missionId) : undefined;
+    const client = mission?.client_id ? clientsById.get(mission.client_id) : undefined;
     return {
       id: row.id,
       paymentId: row.payment_id,
       reservationId,
+      missionId,
       status: row.status,
       amount: Number(row.amount),
       currency: row.currency,
@@ -258,6 +332,18 @@ export async function listAdminRefunds(
             dateFin: reservation.date_fin,
             statut: reservation.statut,
             paymentStatus: reservation.payment_status,
+          }
+        : null,
+      mission: mission
+        ? {
+            clientName:
+              `${client?.prenom ?? ''} ${client?.nom ?? ''}`.trim() || null,
+            clientPhone: client?.telephone ?? null,
+            clientEmail: client?.email ?? null,
+            status: mission.status,
+            pickupAddress: mission.pickup_address,
+            destinationAddress: mission.destination_address,
+            price: mission.price === null || mission.price === undefined ? null : Number(mission.price),
           }
         : null,
     };
@@ -315,11 +401,12 @@ export async function retryAdminRefund(
     );
   }
 
-  const reservationId = refund.reservation_id ?? payment.reservation_id;
-  if (!reservationId) {
+  const missionId = refund.mission_id ?? payment.mission_id ?? null;
+  const reservationId = refund.reservation_id ?? payment.reservation_id ?? null;
+  if (!missionId && !reservationId) {
     throw new PaymentServiceError(
       'PAYMENT_NOT_REFUNDABLE',
-      "Ce remboursement n'est rattaché à aucune réservation.",
+      "Ce remboursement n'est rattaché à aucune réservation ni mission.",
       409,
     );
   }
@@ -345,12 +432,18 @@ export async function retryAdminRefund(
     }
   }
 
-  const outcome = await requestReservationRefund({
-    reservationId,
-    reason: refund.reason as RefundReason,
-    reasonDetails: refund.reason_details,
-    requestedBy: `admin:${adminId}`,
-  });
+  const outcome = missionId
+    ? await requestTaxiMissionRefund(missionId, {
+        reason: refund.reason as RefundReason,
+        reasonDetails: refund.reason_details,
+        requestedBy: `admin:${adminId}`,
+      })
+    : await requestReservationRefund({
+        reservationId: reservationId as string,
+        reason: refund.reason as RefundReason,
+        reasonDetails: refund.reason_details,
+        requestedBy: `admin:${adminId}`,
+      });
 
   // Une nouvelle demande (ou un remboursement déjà vivant) remplace cette
   // tentative : marquer l'ancienne ligne « annulée » évite qu'elle reste

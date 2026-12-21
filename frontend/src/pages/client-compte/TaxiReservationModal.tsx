@@ -4,6 +4,7 @@ import { useMarket } from '../../contexts/MarketContext';
 import { apiClients, type ClientProfileData } from '../../lib/api';
 import { formatPrice } from '../../lib/roomDisplay';
 import {
+  cancelTaxiMission,
   createTaxiMission,
   createTaxiMissionPaymentSession,
   getAvailableVehicles,
@@ -123,6 +124,7 @@ export default function TaxiReservationModal({
     phone: string;
   } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [photoIdx, setPhotoIdx] = useState(0);
   const openedRef = useRef(false);
@@ -355,6 +357,40 @@ export default function TaxiReservationModal({
     if (url) window.location.href = url;
   };
 
+  const refundLabel = (state?: string | null) => {
+    switch (state) {
+      case 'requested':
+      case 'processing':
+        return 'Remboursement en cours';
+      case 'succeeded':
+        return 'Remboursé';
+      case 'failed':
+        return 'Remboursement en échec (support contacté)';
+      case 'manual_required':
+        return 'Remboursement manuel requis';
+      default:
+        return null;
+    }
+  };
+
+  const handleCancelMission = async () => {
+    if (!missionId || cancelling) return;
+    const ok = window.confirm('Annuler cette course ? Si elle a déjà été payée, le remboursement sera lancé automatiquement.');
+    if (!ok) return;
+    setCancelling(true);
+    setError(null);
+    try {
+      const res = await cancelTaxiMission(missionId);
+      setSummary((prev) => prev ? { ...prev, status: 'cancelled', canPay: false, refund: res.refund ?? prev.refund } : prev);
+      onMissionCreated?.(missionId);
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : 'Annulation impossible.';
+      setError(detail);
+    } finally {
+      setCancelling(false);
+    }
+  };
+
   const vehicleLabel = summary?.vehicle
     ? [summary.vehicle.brand, summary.vehicle.model].filter(Boolean).join(' ')
     : confirmInfo?.vehicleLabel
@@ -372,6 +408,8 @@ export default function TaxiReservationModal({
     : (selectedVehicle?.photos?.filter(Boolean) ?? []);
   const isPaid = summary?.isPaid ?? false;
   const paymentReady = summary?.payment?.state === 'checkout';
+  const canCancelMission = !!summary && ['pending', 'accepted'].includes(summary.status);
+  const refundText = refundLabel(summary?.refund?.state);
 
   if (!open) return null;
 
@@ -757,7 +795,7 @@ export default function TaxiReservationModal({
             </div>
 
             {/* Paiement */}
-            {isPaid ? (
+            {isPaid && summary?.status !== 'cancelled' ? (
               <p className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-md bg-light-success-container text-light-on-success-container text-body-sm" role="status">
                 <ClientIcon name="verified" className="text-title-sm" />
                 Course réglée. Merci !
@@ -772,7 +810,15 @@ export default function TaxiReservationModal({
                 <span>Payer {price != null ? `${formatPrice(price)} FCFA` : 'la course'}</span>
               </button>
             ) : summary?.status === 'cancelled' ? (
-              <p className="text-body-sm text-light-error font-medium" role="alert">Cette course a été annulée.</p>
+              <div className="flex flex-col gap-2">
+                <p className="text-body-sm text-light-error font-medium" role="alert">Cette course a été annulée.</p>
+                {refundText && (
+                  <p className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-surface-variant text-body-sm text-light-on-surface-variant" role="status">
+                    <ClientIcon name="payments" className="text-title-sm" />
+                    {refundText}
+                  </p>
+                )}
+              </div>
             ) : (
               <p className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-surface-variant text-body-sm text-light-on-surface-variant" role="status">
                 <ClientIcon name="progress_activity" className="text-title-sm animate-spin" />
@@ -782,12 +828,24 @@ export default function TaxiReservationModal({
               </p>
             )}
 
+            {canCancelMission && (
+              <button
+                type="button"
+                onClick={() => void handleCancelMission()}
+                disabled={cancelling}
+                className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full border border-light-error/30 bg-light-surface-container-lowest text-light-error font-label text-label-md hover:bg-light-error-container/20 transition-colors duration-state-change disabled:opacity-50"
+              >
+                <ClientIcon name="cancel" className="text-title-sm" />
+                <span>{cancelling ? 'Annulation…' : 'Annuler la course'}</span>
+              </button>
+            )}
+
             {/* Actions */}
             <div className="flex flex-col-reverse sm:flex-row items-center justify-between gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => { setSummary(null); setStep('form'); }}
-                disabled={isPaid}
+                disabled={isPaid || summary?.status === 'cancelled' || summary?.status === 'in_progress'}
                 className="w-full sm:w-auto px-5 py-2.5 rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-primary-container font-label text-label-md hover:bg-light-surface-container-low transition-colors duration-state-change disabled:opacity-50"
               >
                 Modifier la réservation

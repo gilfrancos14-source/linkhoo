@@ -1,8 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dbAdmin } from '../config/db';
 import { pool } from '../db/pool';
 import { createCheckout } from '../payments/service/checkout';
-import { createTaxiMissionPayment, getTaxiMissionPaymentSession, isTaxiMissionPaid } from './taxiPayment';
+import {
+  createTaxiMissionPayment,
+  expireStaleTaxiPayments,
+  getTaxiMissionPaymentSession,
+  isTaxiMissionPaid,
+} from './taxiPayment';
 import { fakeChain, useDbTables } from '../testHelpers/supertestApp';
 
 vi.mock('../config/db', async () => {
@@ -34,6 +39,15 @@ vi.mock('../payments/pawapay/config', async (importOriginal) => {
 describe('createTaxiMissionPayment', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    process.env.CINETPAY_API_KEY = 'cinetpay_key_test';
+    process.env.CINETPAY_SITE_ID = 'cinetpay_site_test';
+    process.env.CINETPAY_SECRET_KEY = 'cinetpay_secret_test';
+  });
+
+  afterEach(() => {
+    delete process.env.CINETPAY_API_KEY;
+    delete process.env.CINETPAY_SITE_ID;
+    delete process.env.CINETPAY_SECRET_KEY;
   });
 
   it('crée un checkout pawaPay (purpose taxi) et rattache la référence à la mission', async () => {
@@ -47,6 +61,7 @@ describe('createTaxiMissionPayment', () => {
       expiresAt: '2026-12-09T12:00:00Z',
     } as never);
     vi.mocked(pool.query).mockResolvedValue({ rows: [{ id: 'm-1' }], error: null, rowCount: 1 } as never);
+    useDbTables(dbAdmin.from, { payments: fakeChain({ data: [], error: null }) });
 
     const session = await createTaxiMissionPayment({
       missionId: 'm-1',
@@ -100,6 +115,24 @@ describe('isTaxiMissionPaid', () => {
 
     await expect(isTaxiMissionPaid('m-1')).resolves.toBe(true);
     expect(vi.mocked(dbAdmin.from)).toHaveBeenCalledWith('payments');
+  });
+});
+
+describe('expireStaleTaxiPayments (P0.3)', () => {
+  it('marque expirés les checkouts taxi ouverts dont le lien est dépassé', async () => {
+    const chain = fakeChain({ data: [{ id: 'pay-old' }], error: null });
+    useDbTables(dbAdmin.from, { payments: chain });
+
+    const count = await expireStaleTaxiPayments('m-1', new Date('2026-12-21T12:00:00.000Z'));
+
+    expect(chain.update).toHaveBeenCalledWith({
+      status: 'expired',
+      updated_at: '2026-12-21T12:00:00.000Z',
+    });
+    expect(chain.eq).toHaveBeenCalledWith('mission_id', 'm-1');
+    expect(chain.eq).toHaveBeenCalledWith('purpose', 'taxi');
+    expect(chain.lte).toHaveBeenCalledWith('expires_at', '2026-12-21T12:00:00.000Z');
+    expect(count).toBe(1);
   });
 });
 

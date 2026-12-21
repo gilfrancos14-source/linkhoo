@@ -137,13 +137,17 @@ describe('confirmPremiumPayment', () => {
   });
 
   it('refuse un paiement sans checkout pawaPay', async () => {
-    stubPaymentTables({ ...PAYMENT, pawapay_checkout_id: null });
+    stubPaymentTables({ ...PAYMENT, provider_payment_link_id: null });
+    vi.mocked(lookupProviderPayment).mockResolvedValue({
+      payment: null,
+      latestStatus: 'pending',
+    });
 
     await expect(confirmPremiumPayment(PAYMENT.reference, 'user_1')).rejects.toMatchObject({
       code: 'PAYMENT_NOT_SUCCEEDED',
       status: 400,
     });
-    expect(lookupProviderPayment).not.toHaveBeenCalled();
+    expect(lookupProviderPayment).toHaveBeenCalledWith(PAYMENT.reference);
   });
 
   it('refuse tant que pawaPay n’a pas confirmé', async () => {

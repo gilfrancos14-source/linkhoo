@@ -18,19 +18,31 @@ import {
   cancellationDeadlineIso,
 } from '../payments/cancellation';
 import {
+  NO_SHOW_TOO_EARLY_MESSAGE,
+  canMarkNoShow,
+  noShowEligibleAtIso,
+} from '../payments/noShow';
+import {
+  RESERVATION_DATE_IN_PAST_MESSAGE,
   clientReservationQuerySchema,
   reservationCheckQuerySchema,
   reservationCreateSchema,
   reservationPaymentConfirmSchema,
+  reservationReasonSchema,
   reservationStatusSchema,
 } from '../validations/reservation';
 import { PawapayConfigError } from '../payments/pawapay/config';
+import { CinetpayConfigError } from '../payments/cinetpay/config';
+import { CinetpayApiError } from '../payments/cinetpay/client';
 import { PaymentServiceError } from '../payments/errors';
 import { PawapayApiError } from '../payments/pawapay/client';
 import { startBookingPayment, confirmBookingPayment } from '../payments/service/booking';
 import { requestReservationRefund } from '../payments/service/refund';
 import type { RefundOutcome } from '../payments/service/refund';
-import { notifyClientReservationDecision } from '../services/clientNotifications';
+import {
+  notifyClient,
+  notifyClientReservationDecision,
+} from '../services/clientNotifications';
 
 const router = Router();
 /** Surface publique : lectures uniquement (calcul de disponibilité). */
@@ -95,11 +107,50 @@ async function withBookingPayment<T extends { id: string }>(
  * remboursement est temporairement indisponible. Le job de réconciliation
  * reprendra l'état réel.
  */
+export interface RefundSummary {
+  readonly state: 'none' | 'requested' | 'processing' | 'succeeded' | 'failed' | 'manual_required';
+  readonly reason?: string;
+  readonly requested: boolean;
+  readonly status: string | null;
+  readonly refundId: string | null;
+  readonly details?: string;
+}
+
+function summarizeReservationRefund(outcome: RefundOutcome): RefundSummary {
+  if (outcome.requested) {
+    return {
+      state: (outcome.status ?? 'requested') as RefundSummary['state'],
+      ...(outcome.reason ? { reason: outcome.reason } : {}),
+      requested: true,
+      status: outcome.status,
+      refundId: outcome.refundId,
+      ...(outcome.details ? { details: outcome.details } : {}),
+    };
+  }
+  if (outcome.reason === 'already_refunded') {
+    return {
+      state: 'succeeded',
+      reason: 'already_refunded',
+      requested: false,
+      status: outcome.status ?? 'succeeded',
+      refundId: outcome.refundId,
+    };
+  }
+  return {
+    state: outcome.reason === 'not_paid' ? 'none' : 'failed',
+    ...(outcome.reason ? { reason: outcome.reason } : {}),
+    requested: false,
+    status: outcome.status,
+    refundId: outcome.refundId,
+    ...(outcome.details ? { details: outcome.details } : {}),
+  };
+}
+
 async function refundIfPaid(
   reservation: { id: string; payment_status?: string | null },
   reason: 'client_cancellation' | 'gerant_refusal' | 'gerant_cancellation',
   requestedBy: string,
-): Promise<RefundOutcome | null> {
+): Promise<RefundSummary | null> {
   const status = reservation.payment_status ?? 'unpaid';
   if (!['paid', 'deposit_paid', 'partially_refunded'].includes(status)) return null;
 
@@ -115,13 +166,19 @@ async function refundIfPaid(
         outcome.details ?? '',
       );
     }
-    return outcome;
+    return summarizeReservationRefund(outcome);
   } catch (error) {
     console.error(
       `[reservations] remboursement ${reservation.id} impossible:`,
       error instanceof Error ? error.message : error,
     );
-    return null;
+    return {
+      state: 'failed',
+      reason: 'refund_request_failed',
+      requested: false,
+      status: null,
+      refundId: null,
+    };
   }
 }
 
@@ -133,6 +190,19 @@ function sendPaymentError(res: Response, err: unknown): boolean {
   if (err instanceof PawapayConfigError) {
     console.error(`[reservations] pawaPay non configuré : ${err.code}`);
     res.status(503).json({ error: 'Paiement indisponible', code: err.code });
+    return true;
+  }
+  if (err instanceof CinetpayConfigError) {
+    console.error(`[reservations] CinetPay non configuré : ${err.code}`);
+    res.status(503).json({ error: 'Paiement indisponible', code: err.code });
+    return true;
+  }
+  if (err instanceof CinetpayApiError) {
+    console.error(`[reservations] erreur CinetPay : ${err.message} (${err.statusCode || 'réseau'})`);
+    res.status(502).json({
+      error: 'Le prestataire de paiement est momentanément indisponible.',
+      code: 'CINETPAY_ERROR',
+    });
     return true;
   }
   if (err instanceof PawapayApiError) {
@@ -173,6 +243,30 @@ async function expireStalePending(roomId: string): Promise<void> {
     .in('payment_status', ['unpaid', 'failed'])
     .lt('created_at', cutoff);
   if (error) console.error('[reservations] expireStalePending échoué:', error.message);
+}
+
+async function insertReservationEvent(input: {
+  reservationId: string;
+  eventType: string;
+  actor: string | null;
+  meta?: Record<string, unknown>;
+}): Promise<void> {
+  try {
+    await dbAdmin.from('reservation_events').insert({
+      reservation_id: input.reservationId,
+      event_type: input.eventType,
+      actor: input.actor,
+      meta: input.meta ?? {},
+    });
+  } catch (error) {
+    // Table créée par migration P1.9 : ne pas bloquer la décision métier si
+    // l'écriture de l'événement échoue (ex. migration pas encore appliquée).
+    console.warn('[reservations] insert reservation_event échoué:', {
+      reservationId: input.reservationId,
+      eventType: input.eventType,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
 
 const listGerantReservations = async (req: Request, res: Response, next: NextFunction) => {
@@ -311,6 +405,16 @@ const createReservation = async (req: Request, res: Response, next: NextFunction
   try {
     const parsedBody = reservationCreateSchema.safeParse(req.body);
     if (!parsedBody.success) {
+      const dateInPast = parsedBody.error.issues.some(
+        (issue) =>
+          issue.path[0] === 'date_debut' && issue.message === RESERVATION_DATE_IN_PAST_MESSAGE,
+      );
+      if (dateInPast) {
+        return res.status(400).json({
+          error: RESERVATION_DATE_IN_PAST_MESSAGE,
+          code: 'DATE_IN_PAST',
+        });
+      }
       return res.status(400).json({ error: 'Données de réservation invalides' });
     }
 
@@ -384,6 +488,12 @@ const createReservation = async (req: Request, res: Response, next: NextFunction
       const msg = rpcError.message || '';
       if (msg.includes('DATE_CONFLICT')) {
         return res.status(409).json({ error: 'Ces dates ne sont pas disponibles pour cette chambre' });
+      }
+      if (msg.includes('DATE_IN_PAST')) {
+        return res.status(409).json({
+          error: RESERVATION_DATE_IN_PAST_MESSAGE,
+          code: 'DATE_IN_PAST',
+        });
       }
       if (msg.includes('ROOM_NOT_FOUND')) {
         return res.status(404).json({ error: 'Chambre introuvable' });
@@ -493,7 +603,7 @@ const updateReservationStatus = async (req: Request, res: Response, next: NextFu
     // confirmer une demande, ou la refuser tant qu'elle est en attente — mais
     // il ne peut pas annuler un séjour confirmé et payé : le client a réservé,
     // la chambre est retenue, et seule l'annulation du client (avec ses
-    // frais de 2 %) libère le séjour.
+    // frais de 3 %) libère le séjour.
     if (parsedBody.data.statut === 'annulee' && currentReservation.statut === 'confirmee') {
       return res.status(403).json({
         error: "Seul le client peut annuler une réservation confirmée.",
@@ -501,8 +611,12 @@ const updateReservationStatus = async (req: Request, res: Response, next: NextFu
       });
     }
 
+    // Rejeu de confirmation : renvoyer l'état courant sans RPC ni notification.
+    const alreadyConfirmed =
+      parsedBody.data.statut === 'confirmee' && currentReservation.statut === 'confirmee';
+
     let data: Record<string, unknown> | null = null;
-    if (parsedBody.data.statut === 'confirmee') {
+    if (parsedBody.data.statut === 'confirmee' && !alreadyConfirmed) {
       const { data: rpcRows, error: rpcError } = await dbAdmin.rpc('confirm_reservation_checked', {
         p_reservation_id: parsedParams.data.id,
       });
@@ -510,6 +624,18 @@ const updateReservationStatus = async (req: Request, res: Response, next: NextFu
         const msg = rpcError.message || '';
         if (msg.includes('DATE_CONFLICT')) {
           return res.status(409).json({ error: 'Conflit de dates avec une autre réservation confirmée' });
+        }
+        if (msg.includes('RESERVATION_NOT_PENDING')) {
+          return res.status(409).json({
+            error: 'Cette réservation a déjà été traitée',
+            code: 'RESERVATION_NOT_PENDING',
+          });
+        }
+        if (msg.includes('DATE_IN_PAST')) {
+          return res.status(409).json({
+            error: 'Impossible de confirmer une réservation dont la date de début est passée',
+            code: 'DATE_IN_PAST',
+          });
         }
         if (msg.includes('NOT_FOUND')) {
           return res.status(404).json({ error: 'Réservation introuvable' });
@@ -523,6 +649,14 @@ const updateReservationStatus = async (req: Request, res: Response, next: NextFu
         throw rpcError;
       }
       data = (Array.isArray(rpcRows) ? rpcRows[0] : rpcRows) as Record<string, unknown> | null;
+    } else if (alreadyConfirmed) {
+      const { data: existing, error: existingError } = await dbAdmin
+        .from('reservations')
+        .select(RESERVATION_COLUMNS)
+        .eq('id', parsedParams.data.id)
+        .maybeSingle();
+      if (existingError) throw existingError;
+      data = existing as Record<string, unknown> | null;
     } else {
       const { data: updated, error } = await dbAdmin
         .from('reservations')
@@ -538,8 +672,9 @@ const updateReservationStatus = async (req: Request, res: Response, next: NextFu
     // Le client est informé de la décision du gérant (cloche + e-mail).
     // Fire-and-forget : une panne de notification ne change pas la réponse.
     if (
-      parsedBody.data.statut === 'confirmee' ||
-      parsedBody.data.statut === 'annulee'
+      !alreadyConfirmed &&
+      (parsedBody.data.statut === 'confirmee' ||
+        parsedBody.data.statut === 'annulee')
     ) {
       void notifyClientReservationDecision({
         clientEmail: currentReservation.client_email,
@@ -573,6 +708,272 @@ const updateReservationStatus = async (req: Request, res: Response, next: NextFu
 router.patch('/:id', requireClerkAuth, updateReservationStatus);
 gerantRouter.patch('/:id', updateReservationStatus);
 
+const gerantCancelReservation = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsedParams = idParamsSchema.safeParse(req.params);
+    const parsedBody = reservationReasonSchema.safeParse(req.body);
+    if (!parsedParams.success || !parsedBody.success) {
+      return res.status(400).json({ error: 'Motif d’annulation invalide' });
+    }
+
+    const authUserId = req.actor?.clerkUserId ?? req.auth?.userId;
+    if (!authUserId) return res.status(401).json({ error: 'Non autorisé' });
+    if (!(await isGerantUser(authUserId))) {
+      return res.status(403).json({ error: 'Profil gérant introuvable' });
+    }
+
+    const reservationId = parsedParams.data.id;
+    const reason = parsedBody.data.reason;
+
+    const { data: reservation, error: fetchError } = await dbAdmin
+      .from('reservations')
+      .select('id, room_id, room_title, client_email, client_name, date_debut, date_fin, statut, payment_status, annulee_reason')
+      .eq('id', reservationId)
+      .maybeSingle();
+    if (fetchError) throw fetchError;
+    if (!reservation) return res.status(404).json({ error: 'Réservation introuvable' });
+
+    const { data: room } = await dbAdmin
+      .from('rooms')
+      .select('gerant_id')
+      .eq('id', reservation.room_id)
+      .maybeSingle();
+    if (!room || room.gerant_id !== authUserId) {
+      return res.status(403).json({ error: 'Non autorisé — cette réservation ne vous appartient pas' });
+    }
+
+    if (reservation.statut === 'annulee') {
+      return res.json({
+        ...(hideClientPhone(reservation as Record<string, unknown>) as Record<string, unknown>),
+        success: true,
+        idempotent: true,
+        message: 'Réservation déjà annulée.',
+        refund: reservation.payment_status && ['paid', 'partially_refunded'].includes(String(reservation.payment_status))
+          ? { state: 'succeeded', reason: 'already_refunded', requested: false, status: 'succeeded', refundId: null }
+          : { state: 'none', requested: false, status: null, refundId: null },
+      });
+    }
+    if (reservation.statut !== 'confirmee') {
+      return res.status(409).json({
+        error: 'Seule une réservation confirmée peut être annulée par le gérant via cette action.',
+        code: 'RESERVATION_NOT_CONFIRMED',
+      });
+    }
+
+    const { data: updated, error: updateError } = await dbAdmin
+      .from('reservations')
+      .update({
+        statut: 'annulee',
+        responded_at: new Date().toISOString(),
+        annulee_reason: 'gerant_cancellation',
+      })
+      .eq('id', reservationId)
+      .eq('statut', 'confirmee')
+      .select(RESERVATION_COLUMNS)
+      .maybeSingle();
+    if (updateError) throw updateError;
+    if (!updated) {
+      return res.status(409).json({
+        error: 'Cette réservation a déjà été traitée',
+        code: 'RESERVATION_NOT_PENDING',
+      });
+    }
+
+    await insertReservationEvent({
+      reservationId,
+      eventType: 'gerant_cancellation',
+      actor: `gerant:${authUserId}`,
+      meta: {
+        reason,
+        previousStatus: reservation.statut,
+        paymentStatus: reservation.payment_status ?? null,
+        roomId: reservation.room_id,
+        market: null,
+      },
+    });
+
+    // Notification client : annulation gérant = remboursement total.
+    void notifyClient({
+      clientEmail: reservation.client_email,
+      type: 'reservation_cancelled',
+      roomId: reservation.room_id,
+      roomTitle: reservation.room_title,
+      message: `Votre réservation pour "${reservation.room_title ?? 'votre logement'}" a été annulée par l'hôte. Motif : ${reason}. Un remboursement intégral sera effectué si le séjour avait été payé.`,
+      actionPath: '/ci/suivi-reservation',
+    });
+
+    const refund = await refundIfPaid(
+      { id: reservationId, payment_status: reservation.payment_status },
+      'gerant_cancellation',
+      `gerant:${authUserId}`,
+    );
+
+    await dbAdmin.from('notifications').insert({
+      id: randomUUID(),
+      type: 'reservation_cancelled',
+      room_title: reservation.room_title,
+      room_id: reservation.room_id,
+      client_name: reservation.client_name,
+      client_email: reservation.client_email,
+      client_phone: null,
+      message: `Vous avez annulé la réservation confirmée de ${reservation.client_name} (${reservation.date_debut} → ${reservation.date_fin}). Motif : ${reason}`,
+      reservation_id: reservationId,
+      gerant_id: authUserId,
+    });
+    void publishNotificationChanged('admin', 'gerant');
+
+    const { data: gerantData } = await dbAdmin
+      .from('gerants')
+      .select('phone, nom, prenom, is_verified, is_premium, premium_expires_at')
+      .eq('clerk_user_id', room.gerant_id)
+      .maybeSingle();
+
+    return res.json(
+      hideClientPhone({
+        ...(updated as Record<string, unknown>),
+        gerant_phone: gerantData?.phone || null,
+        gerant_nom: gerantData?.nom || null,
+        gerant_prenom: gerantData?.prenom || null,
+        gerant_is_verified: gerantData?.is_verified || false,
+        gerant_is_premium: isPremiumActive(gerantData),
+        ...(refund ? { refund } : {}),
+      }),
+    );
+  } catch (err) {
+    next(err);
+  }
+};
+
+gerantRouter.post('/:id/gerant-cancel', gerantCancelReservation);
+
+const markReservationNoShow = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsedParams = idParamsSchema.safeParse(req.params);
+    const parsedBody = reservationReasonSchema.safeParse(req.body);
+    if (!parsedParams.success || !parsedBody.success) {
+      return res.status(400).json({ error: 'Motif no-show invalide' });
+    }
+
+    const authUserId = req.actor?.clerkUserId ?? req.auth?.userId;
+    if (!authUserId) return res.status(401).json({ error: 'Non autorisé' });
+    if (!(await isGerantUser(authUserId))) {
+      return res.status(403).json({ error: 'Profil gérant introuvable' });
+    }
+
+    const reservationId = parsedParams.data.id;
+    const reason = parsedBody.data.reason;
+
+    const { data: reservation, error: fetchError } = await dbAdmin
+      .from('reservations')
+      .select('id, room_id, room_title, client_email, client_name, date_debut, date_fin, statut, payment_status, annulee_reason')
+      .eq('id', reservationId)
+      .maybeSingle();
+    if (fetchError) throw fetchError;
+    if (!reservation) return res.status(404).json({ error: 'Réservation introuvable' });
+
+    const { data: room } = await dbAdmin
+      .from('rooms')
+      .select('gerant_id')
+      .eq('id', reservation.room_id)
+      .maybeSingle();
+    if (!room || room.gerant_id !== authUserId) {
+      return res.status(403).json({ error: 'Non autorisé — cette réservation ne vous appartient pas' });
+    }
+
+    if (reservation.statut === 'annulee' && reservation.annulee_reason === 'no_show') {
+      return res.json({
+        ...(hideClientPhone(reservation as Record<string, unknown>) as Record<string, unknown>),
+        success: true,
+        idempotent: true,
+        message: 'No-show déjà enregistré.',
+      });
+    }
+    if (reservation.statut !== 'confirmee') {
+      return res.status(409).json({
+        error: 'Seule une réservation confirmée peut être signalée en no-show.',
+        code: 'RESERVATION_NOT_CONFIRMED',
+      });
+    }
+    if (!canMarkNoShow(reservation.date_debut)) {
+      return res.status(409).json({
+        error: NO_SHOW_TOO_EARLY_MESSAGE,
+        code: 'NO_SHOW_TOO_EARLY',
+        no_show_eligible_at: noShowEligibleAtIso(reservation.date_debut),
+      });
+    }
+
+    // Payout maintenu (décision métier) : on ne rembourse PAS le client.
+    // On clôture la réservation en annulée/no_show pour tracer l'incident.
+    const { data: updated, error: updateError } = await dbAdmin
+      .from('reservations')
+      .update({
+        statut: 'annulee',
+        responded_at: new Date().toISOString(),
+        annulee_reason: 'no_show',
+      })
+      .eq('id', reservationId)
+      .eq('statut', 'confirmee')
+      .select(RESERVATION_COLUMNS)
+      .maybeSingle();
+    if (updateError) throw updateError;
+    if (!updated) {
+      return res.status(409).json({
+        error: 'Cette réservation a déjà été traitée',
+        code: 'RESERVATION_NOT_PENDING',
+      });
+    }
+
+    await insertReservationEvent({
+      reservationId,
+      eventType: 'no_show',
+      actor: `gerant:${authUserId}`,
+      meta: {
+        reason,
+        previousStatus: reservation.statut,
+        paymentStatus: reservation.payment_status ?? null,
+        roomId: reservation.room_id,
+        payoutMaintained: true,
+      },
+    });
+
+    void notifyClient({
+      clientEmail: reservation.client_email,
+      type: 'reservation_no_show',
+      roomId: reservation.room_id,
+      roomTitle: reservation.room_title,
+      message: `Votre réservation pour "${reservation.room_title ?? 'votre logement'}" a été signalée comme non présentée (no-show) par l'hôte. Motif : ${reason}. Si vous contestez, contactez le support.`,
+      actionPath: '/ci/suivi-reservation',
+    });
+
+    await dbAdmin.from('notifications').insert({
+      id: randomUUID(),
+      type: 'reservation_cancelled',
+      room_title: reservation.room_title,
+      room_id: reservation.room_id,
+      client_name: reservation.client_name,
+      client_email: reservation.client_email,
+      client_phone: null,
+      message: `No-show signalé pour ${reservation.client_name} (${reservation.date_debut} → ${reservation.date_fin}). Motif : ${reason}. Versement gérant maintenu.`,
+      reservation_id: reservationId,
+      gerant_id: authUserId,
+    });
+    void publishNotificationChanged('admin', 'gerant');
+
+    return res.json(
+      hideClientPhone({
+        ...(updated as Record<string, unknown>),
+        success: true,
+        no_show: true,
+        payout_maintained: true,
+      }),
+    );
+  } catch (err) {
+    next(err);
+  }
+};
+
+gerantRouter.post('/:id/no-show', markReservationNoShow);
+
 const cancelReservation = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedParams = idParamsSchema.safeParse(req.params);
@@ -604,9 +1005,10 @@ const cancelReservation = async (req: Request, res: Response, next: NextFunction
     if (reservation.statut === 'annulee') {
       return res.status(400).json({ error: 'Cette réservation est déjà annulée' });
     }
-    // Fenêtre d'annulation : 24 h avant l'arrivée. Au-delà, c'est bloqué —
-    // le séjour est engagé et le gérant a حسابé son chiffre d'affaires.
-    if (!canCancelReservation(reservation.date_debut)) {
+    // P1.7 : une demande en attente n'engage pas encore le séjour -> annulation
+    // libre, sans fenêtre 24 h et sans frais. Une confirmée reste soumise à la
+    // fenêtre de 24 h (frais d'annulation gérés côté remboursement).
+    if (reservation.statut === 'confirmee' && !canCancelReservation(reservation.date_debut)) {
       return res.status(403).json({
         error: CANCELLATION_TOO_LATE_MESSAGE,
         code: 'CANCELLATION_DEADLINE_PASSED',
@@ -616,7 +1018,11 @@ const cancelReservation = async (req: Request, res: Response, next: NextFunction
 
     const { data, error } = await dbAdmin
       .from('reservations')
-      .update({ statut: 'annulee', responded_at: new Date().toISOString() })
+      .update({
+        statut: 'annulee',
+        responded_at: new Date().toISOString(),
+        annulee_reason: reservation.statut === 'en_attente' ? 'client_cancelled_pending' : 'client_cancellation',
+      })
       .eq('id', parsedParams.data.id)
       .select('id, room_id, room_title, date_debut, date_fin, statut, created_at')
       .single();
@@ -787,6 +1193,16 @@ const checkAvailability = async (req: Request, res: Response, next: NextFunction
   try {
     const parsedQuery = reservationCheckQuerySchema.safeParse(req.query);
     if (!parsedQuery.success) {
+      const dateInPast = parsedQuery.error.issues.some(
+        (issue) =>
+          issue.path[0] === 'date_debut' && issue.message === RESERVATION_DATE_IN_PAST_MESSAGE,
+      );
+      if (dateInPast) {
+        return res.status(400).json({
+          error: RESERVATION_DATE_IN_PAST_MESSAGE,
+          code: 'DATE_IN_PAST',
+        });
+      }
       return res.status(400).json({ error: 'Paramètres de disponibilité invalides' });
     }
 

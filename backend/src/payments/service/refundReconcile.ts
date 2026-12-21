@@ -98,20 +98,23 @@ export async function reconcileReservationRefundState(
     return { changed: false, reason: 'refund_in_flight', finalStatus: 'processing' };
   }
 
-  // 2) Tous les refunds sont succeeded → annuler la réservation.
+  // 2) Tous les refunds sont succeeded → réservation annulée et remboursée.
+  //    Inclut `annulee` + `paid` (ex. annulation effectuée puis remboursement
+  //    abouti plus tard) : on aligne alors `payment_status='refunded'`.
   if (succeeded > 0 && failed === 0) {
     if (reservation.statut === 'annulee' && reservation.payment_status === 'refunded') {
       return { changed: false, reason: 'already_cancelled_refunded', finalStatus: 'succeeded' };
     }
+    const patch: Record<string, unknown> = {
+      statut: 'annulee',
+      payment_status: 'refunded',
+    };
+    if (reservation.statut === 'en_attente') patch.responded_at = now.toISOString();
     const { error: updateError } = await dbAdmin
       .from('reservations')
-      .update({
-        statut: 'annulee',
-        payment_status: 'refunded',
-        responded_at: now.toISOString(),
-      })
+      .update(patch)
       .eq('id', reservationId)
-      .eq('statut', 'en_attente');
+      .in('statut', ['en_attente', 'annulee']);
     if (updateError) throw updateError;
     return { changed: true, reason: 'refund_succeeded_cancelled', finalStatus: 'succeeded' };
   }
@@ -130,13 +133,103 @@ export async function reconcileReservationRefundState(
         payment_status: 'paid',
       })
       .eq('id', reservationId)
-      .eq('statut', 'en_attente');
+      .neq('payment_status', 'paid');
     if (updateError) throw updateError;
     return { changed: true, reason: 'refund_failed_restored_paid', finalStatus: 'failed' };
   }
 
   // 4) Mélange réussi/échoué (remboursement partiel) → laisser tel quel.
   return { changed: false, reason: 'mixed_state', finalStatus: 'processing' };
+}
+
+/**
+ * Aligne l'état de remboursement d'une mission taxi sur `payment_refunds`
+ * (source de vérité). Idempotent, utilisable après un webhook, une relance
+ * admin ou un job de reprise.
+ */
+export async function reconcileMissionRefundState(
+  missionId: string,
+  now: Date = new Date(),
+): Promise<RefundReconcileResult> {
+  const { data: missionRow, error: missionError } = await dbAdmin
+    .from('missions')
+    .select('id, refund_status, refunded_amount, refunded_at')
+    .eq('id', missionId)
+    .maybeSingle();
+  if (missionError) throw missionError;
+
+  const mission = missionRow as
+    | {
+        id: string;
+        refund_status?: string | null;
+        refunded_amount?: number | string | null;
+        refunded_at?: string | null;
+      }
+    | null;
+  if (!mission) {
+    return { changed: false, reason: 'mission_not_found', finalStatus: 'none' };
+  }
+
+  const { data: refundRows, error: refundError } = await dbAdmin
+    .from('payment_refunds')
+    .select('status, amount, policy_snapshot')
+    .eq('mission_id', missionId);
+  if (refundError) throw refundError;
+
+  const refunds =
+    (refundRows as
+      | Array<{
+          status: RefundStatus | 'canceled';
+          amount: number | string;
+          policy_snapshot?: { platform_fee?: number | string; gerant_fee?: number | string } | null;
+        }>
+      | null) ?? [];
+
+  const aliveStatuses = new Set(['requested', 'processing', 'succeeded', 'manual_required']);
+  const total = refunds
+    .filter((r) => aliveStatuses.has(r.status))
+    .reduce((sum, row) => {
+      const fee =
+        Number(row.policy_snapshot?.platform_fee ?? 0) + Number(row.policy_snapshot?.gerant_fee ?? 0);
+      return sum + Number(row.amount) + (Number.isFinite(fee) ? fee : 0);
+    }, 0);
+
+  const has = (status: string) => refunds.some((r) => r.status === status);
+  let finalStatus: RefundStatus | 'none' = 'none';
+  if (refunds.length > 0) {
+    if (has('processing')) finalStatus = 'processing';
+    else if (has('requested')) finalStatus = 'requested';
+    else if (has('manual_required')) finalStatus = 'manual_required';
+    else if (has('succeeded')) finalStatus = 'succeeded';
+    else if (has('failed')) finalStatus = 'failed';
+  }
+
+  const patch: Record<string, unknown> = {
+    refunded_amount: total,
+    refund_status: finalStatus === 'none' ? null : finalStatus,
+    updated_at: now.toISOString(),
+  };
+  if (finalStatus === 'succeeded' && !mission.refunded_at) {
+    patch.refunded_at = now.toISOString();
+  }
+
+  const changed =
+    String(mission.refund_status ?? '') !== String(patch.refund_status ?? '') ||
+    Number(mission.refunded_amount ?? 0) !== total;
+
+  if (changed) {
+    const { error: updateError } = await dbAdmin
+      .from('missions')
+      .update(patch)
+      .eq('id', missionId);
+    if (updateError) throw updateError;
+  }
+
+  return {
+    changed,
+    reason: changed ? 'mission_refund_reconciled' : 'mission_refund_unchanged',
+    finalStatus,
+  };
 }
 
 /**

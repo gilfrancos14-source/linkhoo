@@ -1,8 +1,20 @@
-import type { CinetpayConfig, CinetpayInitResponse, CinetpayCheckResponse } from './types';
+import type {
+  CinetpayConfig,
+  CinetpayInitResponse,
+  CinetpayCheckResponse,
+} from './types';
 
 export class CinetpayApiError extends Error {
   readonly statusCode: number;
-  constructor(message: string, statusCode = 0) { super(message); this.name='CinetpayApiError'; this.statusCode=statusCode; }
+  /** Code applicatif renvoyé par CinetPay (ex. "627"), si disponible. */
+  readonly apiCode: string | null;
+
+  constructor(message: string, statusCode = 0, apiCode: string | null = null) {
+    super(message);
+    this.name = 'CinetpayApiError';
+    this.statusCode = statusCode;
+    this.apiCode = apiCode;
+  }
 }
 
 export class CinetpayClient {
@@ -23,20 +35,36 @@ export class CinetpayClient {
         });
         if (res.status >= 500 && attempt < maxAttempts - 1) {
           clearTimeout(timeoutId);
-          await new Promise(r => setTimeout(r, 300 * Math.pow(2, attempt)));
+          await new Promise((r) => setTimeout(r, 300 * Math.pow(2, attempt)));
           continue;
         }
         const text = await res.text();
         let json: any = {};
-        try { json = text ? JSON.parse(text) : {}; } catch { json = { raw: text }; }
-        if (!res.ok) throw new CinetpayApiError(`HTTP ${res.status}: ${text}`, res.status);
+        try {
+          json = text ? JSON.parse(text) : {};
+        } catch {
+          json = { raw: text };
+        }
+        if (!res.ok) {
+          throw new CinetpayApiError(
+            `HTTP ${res.status}: ${text}`,
+            res.status,
+            json?.code ? String(json.code) : null,
+          );
+        }
         return json as T;
       } catch (error) {
-        if (error instanceof CinetpayApiError && error.statusCode >= 400 && error.statusCode < 500) throw error;
+        if (
+          error instanceof CinetpayApiError &&
+          error.statusCode >= 400 &&
+          error.statusCode < 500
+        ) {
+          throw error;
+        }
         const isAbort = error instanceof Error && error.name === 'AbortError';
         if (attempt < maxAttempts - 1) {
           clearTimeout(timeoutId);
-          await new Promise(r => setTimeout(r, 300 * Math.pow(2, attempt)));
+          await new Promise((r) => setTimeout(r, 300 * Math.pow(2, attempt)));
           continue;
         }
         if (isAbort) throw new CinetpayApiError('Requête CinetPay expirée (timeout)', 408);
@@ -49,9 +77,17 @@ export class CinetpayClient {
   }
 
   initPayment(input: {
-    transaction_id: string; amount: number; currency: string; description: string;
-    return_url: string; notify_url: string; metadata?: string; channels?: string;
-    customer_name?: string; customer_surname?: string; customer_phone_number?: string;
+    transaction_id: string;
+    amount: number;
+    currency: string;
+    description: string;
+    return_url: string;
+    notify_url: string;
+    metadata?: string;
+    channels?: string;
+    customer_name?: string;
+    customer_surname?: string;
+    customer_phone_number?: string;
   }): Promise<CinetpayInitResponse> {
     return this.request('/v2/payment', {
       apikey: this.config.apiKey,

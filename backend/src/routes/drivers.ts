@@ -7,7 +7,9 @@ import { uploadFiles } from '../utils/upload';
 import { pool } from '../db/pool';
 import { getSignedObjectUrl } from '../db/storage';
 import { sendNotification } from '../services/notifications';
+import { sendNotification as sendPushDirect } from '../utils/pushNotifications';
 import { getTrackingService } from '../services/locationTracking';
+import { expireStalePendingMissions } from '../services/taxiMissionExpiry';
 import { locationTrackingApiService } from '../services/locationTrackingApi';
 import { requireDriverAuth, requireDriverRegistrationAuth, requireDriverOrClerkAuth, getDriverIdentity } from '../middleware/driverAuth';
 import {
@@ -20,6 +22,7 @@ import {
   type TaxiFareQuote,
 } from '../services/taxiPricing';
 import { createTaxiMissionPayment } from '../services/taxiPayment';
+import { requestTaxiMissionRefund, summarizeTaxiRefund } from '../services/taxiRefund';
 import { notifyClientTaxiAccepted } from '../services/clientNotifications';
 import type { MarketCode } from '../config/markets';
 
@@ -483,6 +486,22 @@ const patchDeviceTokenHandler = async (req: Request, res: Response) => {
 router.patch('/device-token', requireDriverAuth, patchDeviceTokenHandler);
 chauffeurProfileRouter.patch('/device-token', requireDriverAuth, patchDeviceTokenHandler);
 
+const pushTestHandler = async (req: Request, res: Response) => {
+  try {
+    const driverId = getDriverIdentity(req)!.id;
+    const r = await pool.query('SELECT device_token FROM drivers WHERE id = $1', [driverId]);
+    const token = String(r.rows[0]?.device_token || '').trim();
+    if (!token) return res.status(400).json({ error: 'NO_DEVICE_TOKEN', message: 'Aucun token push enregistré pour ce chauffeur.' });
+    const result = await sendPushDirect(token, 'Test notification Linkehoo', 'Votre configuration push chauffeur fonctionne.', { type: 'push_test' });
+    return res.json({ success: result.success, error: result.error || null, invalidToken: result.invalidToken || false });
+  } catch (error) {
+    console.error('Push test error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+};
+router.post('/push-test', requireDriverAuth, pushTestHandler);
+chauffeurProfileRouter.post('/push-test', requireDriverAuth, pushTestHandler);
+
 // Update driver availability (own status only)
 const patchAvailabilityHandler = async (req: Request, res: Response) => {
   try {
@@ -564,12 +583,15 @@ const getDriverLocationHandler = async (req: Request, res: Response) => {
 };
 
 router.get('/:driverId/location', requireDriverOrClerkAuth, getDriverLocationHandler);
-// Surface client (/api/client/tracking/drivers/:driverId/location) - garde acteur d�j� appliqu�e
+// Surface client (/api/client/tracking/drivers/:driverId/location) - garde acteur d?j? appliqu?e
 clientRouter.get('/:driverId/location', getDriverLocationHandler);
 // Get driver missions (own missions only)
 const getMissionsHandler = async (req: Request, res: Response) => {
   try {
     const driverId = getDriverIdentity(req)!.id;
+    try {
+      await expireStalePendingMissions();
+    } catch (e) { console.warn('expire missions error:', e); }
     const status = req.query.status as string;
     
     let query = `
@@ -819,14 +841,31 @@ const acceptMissionArgs: any[] = [requireDriverAuth,
           amountXof: finalPrice,
           market: missionMarket as MarketCode,
           clientId: String(mission.client_id),
-          description: `Course taxi — ${mission.pickup_address} → ${mission.destination_address}`,
+          description: `Course taxi - ${mission.pickup_address} -> ${mission.destination_address}`,
           returnPath: `/${missionMarket.toLowerCase()}/reservation/taxi?mission=${encodeURIComponent(missionId)}`,
         });
       } catch (paymentError) {
-        console.error('Create taxi mission payment on accept error:', paymentError);
+        console.error('[taxi] create payment session on accept failed', { missionId, driverId, finalPrice, error: paymentError });
       }
     }
-    
+    if (finalPrice > 0 && !paymentSession) {
+      console.warn('[taxi] mission accepted without payment session', { missionId, driverId, finalPrice, market: missionMarket });
+    }
+    console.info('[taxi] mission accepted', { missionId, driverId, finalPrice, locationRefreshed, approachBilled: fare ? fare.approachDistanceMeters > 0 : false, paymentState: paymentSession ? 'checkout' : 'pending_client' });
+    try {
+      await pool.query(
+        `INSERT INTO mission_dispatch_events (mission_id, driver_id, event_type, reason, meta) VALUES ($1,$2,'accepted',NULL,$3::jsonb)`,
+        [missionId, driverId, JSON.stringify({
+          finalPrice,
+          locationRefreshed,
+          approachBilled: fare ? fare.approachDistanceMeters > 0 : false,
+          paymentState: paymentSession ? 'checkout' : 'pending_client',
+        })],
+      );
+    } catch (eventErr) {
+      console.warn('[taxi] accept event insert failed:', eventErr);
+    }
+
     // Send notification to client (final price, then payment)
     const clientResult = await pool.query(
       'SELECT id, device_token, email FROM clients WHERE id = (SELECT client_id FROM missions WHERE id = $1)',
@@ -902,6 +941,460 @@ const acceptMissionArgs: any[] = [requireDriverAuth,
   }
 }
 ];
+// Decline mission (assigned driver only). Re-dispatch to another driver when possible.
+const declineMissionHandler = async (req: Request, res: Response) => {
+  try {
+    const missionId = String(req.params.missionId);
+    const driverId = getDriverIdentity(req)!.id;
+    const reason = typeof req.body?.reason === 'string' && req.body.reason.trim() ? req.body.reason.trim().slice(0, 200) : null;
+
+    const missionResult = await pool.query(
+      `SELECT id, client_id, status, market, pickup_address, destination_address, price, driver_id, vehicle_id, declined_driver_ids, dispatch_attempts, pickup_lat, pickup_lng
+       FROM missions WHERE id = $1 AND driver_id = $2`,
+      [missionId, driverId]
+    );
+    if (missionResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Mission not found or does not belong to this driver' });
+    }
+    const mission = missionResult.rows[0];
+    if (mission.status !== 'pending') {
+      return res.status(409).json({ error: "Cette mission n'est plus en attente", code: 'MISSION_NOT_PENDING' });
+    }
+
+    await pool.query(
+      `UPDATE missions
+       SET declined_driver_ids = (SELECT ARRAY(SELECT DISTINCT e FROM unnest(COALESCE(declined_driver_ids, '{}') || ARRAY[$2]::text[]) e)),
+           driver_id = NULL,
+           vehicle_id = NULL,
+           dispatch_attempts = COALESCE(dispatch_attempts, 0) + 1,
+           last_decline_reason = $3,
+           updated_at = now()
+       WHERE id = $1 AND driver_id = $2 AND status = 'pending'`,
+      [missionId, driverId, reason]
+    );
+
+    try {
+      await pool.query(
+        `INSERT INTO mission_dispatch_events (mission_id, driver_id, event_type, reason, meta) VALUES ($1,$2,'declined',$3,$4::jsonb)`,
+        [missionId, driverId, reason, JSON.stringify({ market: mission.market || null })]
+      );
+    } catch (e) { console.warn('[taxi] decline event insert failed:', e); }
+
+    await pool.query('UPDATE drivers SET is_available = true, updated_at = now() WHERE id = $1', [driverId]);
+
+    const market = String(mission.market || 'CI').toUpperCase();
+    const maxAttempts = 5;
+    const attempts = Number(mission.dispatch_attempts || 0);
+    let replacement = { rows: [] as any[] };
+    if (attempts < maxAttempts) {
+      replacement = await pool.query(
+        `SELECT v.id AS vehicle_id, d.id AS driver_id, d.device_token, d.first_name, d.last_name,
+                CASE
+                  WHEN $4::double precision IS NOT NULL AND $5::double precision IS NOT NULL
+                   AND NULLIF(d.last_location->>'lat','') IS NOT NULL
+                   AND NULLIF(d.last_location->>'lng','') IS NOT NULL
+                  THEN (
+                    6371000 * acos(
+                      least(1, greatest(-1,
+                        cos(radians($4::double precision)) * cos(radians((d.last_location->>'lat')::double precision)) *
+                        cos(radians((d.last_location->>'lng')::double precision) - radians($5::double precision)) +
+                        sin(radians($4::double precision)) * sin(radians((d.last_location->>'lat')::double precision))
+                      ))
+                    )
+                  )
+                  ELSE NULL
+                END AS distance_m
+         FROM vehicles v
+         JOIN drivers d ON d.id = v.driver_id
+         WHERE v.is_active = true
+           AND d.status = 'active'
+           AND COALESCE(d.is_available, true) = true
+           AND d.id <> $2
+           AND NOT (d.id::text = ANY(COALESCE((SELECT declined_driver_ids FROM missions WHERE id = $1), '{}')))
+           AND UPPER(COALESCE(d.market, 'CI')) = $3
+         ORDER BY (CASE WHEN d.last_location IS NULL THEN 1 ELSE 0 END) ASC, distance_m ASC NULLS LAST, d.updated_at DESC NULLS LAST
+         LIMIT 1`,
+        [missionId, driverId, market, mission.pickup_lat ?? null, mission.pickup_lng ?? null]
+      );
+    }
+
+    let reassigned = false;
+    if (replacement.rows.length > 0) {
+      const next = replacement.rows[0];
+      const assigned = await pool.query(
+        `UPDATE missions
+         SET driver_id = $2, vehicle_id = $3, status = 'pending', dispatched_at = now(), updated_at = now()
+         WHERE id = $1 AND status = 'pending' AND driver_id IS NULL`,
+        [missionId, next.driver_id, next.vehicle_id]
+      );
+      if ((assigned.rowCount ?? 0) > 0) {
+        reassigned = true;
+        try {
+          await pool.query(
+            `INSERT INTO mission_dispatch_events (mission_id, driver_id, event_type, reason, meta) VALUES ($1,$2,'reassigned',NULL,$3::jsonb)`,
+            [missionId, next.driver_id, JSON.stringify({ fromDriverId: driverId })]
+          );
+        } catch {}
+        if (next.device_token) {
+          await sendNotification(
+            String(next.device_token),
+            'Nouvelle demande de course',
+            `Course de ${mission.pickup_address} à ${mission.destination_address}. Prix indicatif : ${Number(mission.price ?? 0)} XOF. Ouvrez l'application pour accepter.`,
+            { type: 'mission_request', missionId }
+          );
+        }
+      }
+    }
+
+    try {
+      const clientResult = await pool.query('SELECT email, device_token FROM clients WHERE id = $1', [mission.client_id]);
+      const client = clientResult.rows[0];
+      if (client?.device_token) {
+        await sendNotification(
+          String(client.device_token),
+          reassigned ? "Recherche d'un autre chauffeur" : 'Recherche de chauffeur en cours',
+          reassigned
+            ? 'Votre chauffeur a décliné. Nous avons envoyé la demande à un autre chauffeur.'
+            : "Votre chauffeur a décliné. Nous recherchons un autre chauffeur disponible.",
+          { type: reassigned ? 'mission_reassigning' : 'mission_declined_pending', missionId }
+        );
+      }
+    } catch (notifyErr) {
+      console.warn('Decline mission client notify error:', notifyErr);
+    }
+
+    if (!reassigned) {
+      try {
+        await pool.query(
+          `INSERT INTO mission_dispatch_events (mission_id, driver_id, event_type, reason, meta) VALUES ($1,$2,'dispatch_pending',NULL,$3::jsonb)`,
+          [missionId, driverId, JSON.stringify({ attempts: attempts + 1, maxAttempts })]
+        );
+      } catch {}
+    }
+    console.info('[taxi] mission declined', { missionId, driverId, reassigned, reason: reason || null, attempts: attempts + 1 });
+    return res.json({
+      success: true,
+      message: reassigned ? 'Mission refusée et réassignée.' : (attempts + 1 >= maxAttempts ? 'Mission refusée. Aucun autre chauffeur disponible pour le moment.' : 'Mission refusée. En attente de réassignation.'),
+      reassigned,
+    });
+  } catch (error) {
+    console.error('Decline mission error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+router.patch('/missions/:missionId/decline', requireDriverAuth, declineMissionHandler);
+chauffeurMissionsRouter.patch('/:missionId/decline', requireDriverAuth, declineMissionHandler);
+
+// Driver cancel mission (assigned driver, before completion)
+const cancelMissionHandler = async (req: Request, res: Response) => {
+  try {
+    const missionId = String(req.params.missionId);
+    const driverId = getDriverIdentity(req)!.id;
+    const reason = typeof req.body?.reason === 'string' && req.body.reason.trim() ? req.body.reason.trim().slice(0, 200) : null;
+
+    const missionResult = await pool.query(
+      `SELECT id, client_id, status, pickup_address, destination_address, driver_id,
+              is_paid, payment_reference, price, refund_status,
+              market, pickup_lat, pickup_lng, declined_driver_ids, dispatch_attempts
+         FROM missions
+        WHERE id = $1 AND driver_id = $2`,
+      [missionId, driverId]
+    );
+    if (missionResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Mission not found or does not belong to this driver' });
+    }
+    const mission = missionResult.rows[0];
+
+    // Rejeu d'une annulation déjà faite : réponse stable sans double effet.
+    if (mission.status === 'cancelled') {
+      return res.json({
+        success: true,
+        message: 'Mission déjà annulée.',
+        idempotent: true,
+        refund: { state: mission.refund_status || (mission.is_paid ? 'requested' : 'none') },
+      });
+    }
+    if (!['pending', 'accepted', 'in_progress'].includes(String(mission.status))) {
+      return res.status(409).json({ error: "Cette mission ne peut plus être annulée", code: 'MISSION_NOT_CANCELLABLE' });
+    }
+    const wasInProgress = mission.status === 'in_progress';
+    const shouldReassignInsteadOfCancel =
+      mission.status === 'pending' || (mission.status === 'accepted' && !Boolean(mission.is_paid));
+
+    // P1.6 : un chauffeur qui annule une course non payée ne doit pas faire
+    // perdre la course au client -> on réassigne (comme un refus).
+    if (shouldReassignInsteadOfCancel) {
+      await pool.query(
+        `UPDATE missions
+            SET declined_driver_ids = (SELECT ARRAY(SELECT DISTINCT e FROM unnest(COALESCE(declined_driver_ids, '{}') || ARRAY[$2]::text[]) e)),
+                driver_id = NULL,
+                vehicle_id = NULL,
+                status = 'pending',
+                dispatch_attempts = COALESCE(dispatch_attempts, 0) + 1,
+                last_decline_reason = $3,
+                dispatched_at = now(),
+                updated_at = now()
+          WHERE id = $1 AND driver_id = $2 AND status IN ('pending','accepted')`,
+        [missionId, driverId, reason || 'driver_cancelled']
+      );
+
+      try {
+        await pool.query(
+          `INSERT INTO mission_dispatch_events (mission_id, driver_id, event_type, reason, meta) VALUES ($1,$2,'declined',$3,$4::jsonb)`,
+          [missionId, driverId, reason || 'driver_cancelled', JSON.stringify({ market: mission.market || null, previousStatus: mission.status, via: 'cancel' })]
+        );
+      } catch (e) { console.warn('[taxi] cancel->decline event insert failed:', e); }
+
+      await pool.query(
+        `UPDATE drivers d
+            SET is_available = true, updated_at = now()
+          WHERE d.id = $1
+            AND NOT EXISTS (
+              SELECT 1 FROM missions m
+               WHERE m.driver_id = d.id AND m.id <> $2
+                 AND m.status IN ('pending','accepted','in_progress')
+            )`,
+        [driverId, missionId],
+      );
+
+      const market = String(mission.market || 'CI').toUpperCase();
+      const maxAttempts = 5;
+      const attempts = Number(mission.dispatch_attempts || 0);
+      let replacement = { rows: [] as any[] };
+      if (attempts < maxAttempts) {
+        replacement = await pool.query(
+          `SELECT v.id AS vehicle_id, d.id AS driver_id, d.device_token, d.first_name, d.last_name,
+                  CASE
+                    WHEN $4::double precision IS NOT NULL AND $5::double precision IS NOT NULL
+                     AND NULLIF(d.last_location->>'lat','') IS NOT NULL
+                     AND NULLIF(d.last_location->>'lng','') IS NOT NULL
+                    THEN (
+                      6371000 * acos(
+                        least(1, greatest(-1,
+                          cos(radians($4::double precision)) * cos(radians((d.last_location->>'lat')::double precision)) *
+                          cos(radians((d.last_location->>'lng')::double precision) - radians($5::double precision)) +
+                          sin(radians($4::double precision)) * sin(radians((d.last_location->>'lat')::double precision))
+                        ))
+                      )
+                    )
+                    ELSE NULL
+                  END AS distance_m
+            FROM vehicles v
+            JOIN drivers d ON d.id = v.driver_id
+           WHERE v.is_active = true
+             AND d.status = 'active'
+             AND COALESCE(d.is_available, true) = true
+             AND d.id <> $2
+             AND NOT (d.id::text = ANY(COALESCE((SELECT declined_driver_ids FROM missions WHERE id = $1), '{}')))
+             AND UPPER(COALESCE(d.market, 'CI')) = $3
+           ORDER BY (CASE WHEN d.last_location IS NULL THEN 1 ELSE 0 END) ASC, distance_m ASC NULLS LAST, d.updated_at DESC NULLS LAST
+           LIMIT 1`,
+          [missionId, driverId, market, mission.pickup_lat ?? null, mission.pickup_lng ?? null]
+        );
+      }
+
+      let reassigned = false;
+      if (replacement.rows.length > 0) {
+        const next = replacement.rows[0] as { vehicle_id: string; driver_id: string; device_token?: string | null };
+        const assigned = await pool.query(
+          `UPDATE missions
+              SET driver_id = $2, vehicle_id = $3, status = 'pending', dispatched_at = now(), updated_at = now()
+            WHERE id = $1 AND status = 'pending' AND driver_id IS NULL`,
+          [missionId, next.driver_id, next.vehicle_id]
+        );
+        if ((assigned.rowCount ?? 0) > 0) {
+          reassigned = true;
+          try {
+            await pool.query(
+              `INSERT INTO mission_dispatch_events (mission_id, driver_id, event_type, reason, meta) VALUES ($1,$2,'reassigned',NULL,$3::jsonb)`,
+              [missionId, next.driver_id, JSON.stringify({ fromDriverId: driverId, via: 'cancel' })]
+            );
+          } catch {}
+          if (next.device_token) {
+            await sendNotification(
+              String(next.device_token),
+              'Nouvelle demande de course',
+              `Course de ${mission.pickup_address} à ${mission.destination_address}. Prix indicatif : ${Number(mission.price ?? 0)} XOF. Ouvrez l'application pour accepter.`,
+              { type: 'mission_request', missionId }
+            );
+          }
+        }
+      }
+
+      if (!reassigned) {
+        try {
+          await pool.query(
+            `INSERT INTO mission_dispatch_events (mission_id, driver_id, event_type, reason, meta) VALUES ($1,$2,'dispatch_pending',NULL,$3::jsonb)`,
+            [missionId, driverId, JSON.stringify({ attempts: attempts + 1, maxAttempts, via: 'cancel' })]
+          );
+        } catch {}
+      }
+
+      try {
+        const clientResult = await pool.query('SELECT email, device_token FROM clients WHERE id = $1', [mission.client_id]);
+        const client = clientResult.rows[0] as { device_token?: string | null } | undefined;
+        if (client?.device_token) {
+          await sendNotification(
+            String(client.device_token),
+            reassigned ? "Recherche d'un autre chauffeur" : 'Recherche de chauffeur en cours',
+            reassigned
+              ? 'Votre chauffeur a annulé. Nous avons envoyé la demande à un autre chauffeur.'
+              : "Votre chauffeur a annulé. Nous recherchons un autre chauffeur disponible.",
+            { type: reassigned ? 'mission_reassigning' : 'mission_declined_pending', missionId }
+          );
+        }
+      } catch (notifyErr) {
+        console.warn('Cancel->reassign client notify error:', notifyErr);
+      }
+
+      console.info('[taxi] mission cancelled by driver -> reassigned flow', {
+        missionId,
+        driverId,
+        previousStatus: mission.status,
+        reassigned,
+        reason: reason || null,
+      });
+      return res.json({
+        success: true,
+        reassigned,
+        message: reassigned
+          ? 'Mission annulée et réassignée à un autre chauffeur.'
+          : 'Mission annulée. Recherche d’un autre chauffeur en cours.',
+        refund: { state: 'none' },
+      });
+    }
+
+    const updated = await pool.query(
+      `UPDATE missions
+       SET status = 'cancelled', cancelled_reason = $3, cancelled_at = now(), updated_at = now()
+       WHERE id = $1 AND driver_id = $2 AND status IN ('pending','accepted','in_progress')
+       RETURNING id, is_paid`,
+      [missionId, driverId, reason || 'driver_cancelled']
+    );
+    if ((updated.rowCount ?? 0) === 0) {
+      return res.status(409).json({ error: 'Annulation impossible', code: 'MISSION_NOT_CANCELLABLE' });
+    }
+    const cancelledRow = updated.rows[0] as { id: string; is_paid?: boolean | null } | undefined;
+    const wasPaid =
+      cancelledRow?.is_paid === undefined ? Boolean(mission.is_paid) : Boolean(cancelledRow.is_paid);
+
+    // Ne libère le chauffeur que s'il n'a pas d'autre mission active.
+    await pool.query(
+      `UPDATE drivers d
+          SET is_available = true, updated_at = now()
+        WHERE d.id = $1
+          AND NOT EXISTS (
+            SELECT 1 FROM missions m
+             WHERE m.driver_id = d.id AND m.id <> $2
+               AND m.status IN ('pending','accepted','in_progress')
+          )`,
+      [driverId, missionId],
+    );
+
+    try {
+      await pool.query(
+        `INSERT INTO mission_dispatch_events (mission_id, driver_id, event_type, reason, meta) VALUES ($1,$2,'cancelled',$3,$4::jsonb)`,
+        [missionId, driverId, reason, JSON.stringify({ by: 'driver', previousStatus: mission.status })]
+      );
+    } catch (e) { console.warn('[taxi] cancel event insert failed:', e); }
+
+    // Décision métier : une annulation chauffeur EN COURS DE COURSE est un
+    // incident (le client est remboursé intégralement, le chauffeur est signalé).
+    // On trace l'incident de façon dédupliquée pour le back-office.
+    if (wasInProgress) {
+      try {
+        await pool.query(
+          `INSERT INTO mission_dispatch_events (mission_id, driver_id, event_type, reason, meta)
+           SELECT $1, $2, 'incident', 'driver_cancelled_in_progress', $3::jsonb
+            WHERE NOT EXISTS (
+              SELECT 1 FROM mission_dispatch_events
+               WHERE mission_id = $1
+                 AND event_type = 'incident'
+                 AND reason = 'driver_cancelled_in_progress'
+            )`,
+          [
+            missionId,
+            driverId,
+            JSON.stringify({ by: 'driver', previousStatus: mission.status, refund: wasPaid ? 'full' : 'none' }),
+          ],
+        );
+      } catch (incidentErr) {
+        console.warn('[taxi] driver in_progress incident insert failed:', incidentErr);
+      }
+    }
+
+    // Course déjà payée : remboursement intégral (le chauffeur est responsable
+    // de l'annulation). Une erreur technique n'empêche pas l'annulation : elle
+    // est exposée dans la réponse pour reprise (P0.5).
+    let refund: ReturnType<typeof summarizeTaxiRefund> = { state: 'none' };
+    if (wasPaid) {
+      try {
+        const outcome = await requestTaxiMissionRefund(missionId, {
+          reason: 'platform_cancellation',
+          reasonDetails: wasInProgress
+            ? 'Annulation par le chauffeur en cours de course'
+            : 'Annulation par le chauffeur',
+          requestedBy: `driver:${driverId}`,
+        });
+        refund = summarizeTaxiRefund(outcome);
+      } catch (refundErr) {
+        console.error('[taxi] driver cancel refund failed:', refundErr);
+        refund = { state: 'failed', reason: 'refund_request_failed' };
+      }
+    }
+
+    try {
+      const clientResult = await pool.query('SELECT device_token FROM clients WHERE id = $1', [mission.client_id]);
+      const clientToken = clientResult.rows[0]?.device_token;
+      if (clientToken) {
+        const body =
+          refund.state === 'failed'
+            ? `La course de ${mission.pickup_address} à ${mission.destination_address} a été annulée. Le remboursement sera traité par le support.`
+            : `La course de ${mission.pickup_address} à ${mission.destination_address} a été annulée. Veuillez relancer une demande.`;
+        await sendNotification(
+          String(clientToken),
+          'Course annulée par le chauffeur',
+          body,
+          { type: 'mission_cancelled', missionId }
+        );
+      }
+    } catch (notifyErr) {
+      console.warn('[taxi] cancel client notify error:', notifyErr);
+    }
+
+    try {
+      const tracking = getTrackingService();
+      tracking.broadcastToClient(String(mission.client_id), {
+        type: 'mission_cancelled',
+        missionId,
+        by: 'driver',
+        timestamp: new Date().toISOString(),
+      });
+      tracking.removeSubscriptionForMission(String(mission.client_id), missionId);
+    } catch {
+      // service temps réel non initialisé : la notification push suffit
+    }
+
+    console.info('[taxi] mission cancelled by driver', {
+      missionId,
+      driverId,
+      reason: reason || null,
+      inProgress: wasInProgress,
+      incident: wasInProgress ? 'driver_cancelled_in_progress' : null,
+      refund: refund.state,
+    });
+    return res.json({ success: true, message: 'Mission annulée.', refund });
+  } catch (error) {
+    console.error('Cancel mission error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+router.patch('/missions/:missionId/cancel', requireDriverAuth, cancelMissionHandler);
+chauffeurMissionsRouter.patch('/:missionId/cancel', requireDriverAuth, cancelMissionHandler);
+
+
 router.patch('/missions/:missionId/accept', ...acceptMissionArgs);
 chauffeurMissionsRouter.patch('/:missionId/accept', ...acceptMissionArgs);
 

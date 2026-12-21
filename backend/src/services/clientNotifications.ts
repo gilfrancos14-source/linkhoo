@@ -25,6 +25,7 @@ export type ClientNotificationType =
   | 'reservation_confirmed'
   | 'reservation_rejected'
   | 'reservation_cancelled'
+  | 'reservation_no_show'
   | 'payment_succeeded'
   | 'payment_failed'
   | 'payment_refunded'
@@ -35,6 +36,7 @@ const EMAIL_SUBJECTS: Partial<Record<ClientNotificationType, string>> = {
   reservation_confirmed: 'Votre réservation est confirmée',
   reservation_rejected: 'Votre réservation a été refusée',
   reservation_cancelled: 'Votre réservation a été annulée',
+  reservation_no_show: 'Votre réservation a été signalée en no-show',
   payment_succeeded: 'Votre paiement est confirmé',
   payment_failed: 'Votre paiement n’a pas abouti',
   payment_refunded: 'Votre remboursement est effectué',

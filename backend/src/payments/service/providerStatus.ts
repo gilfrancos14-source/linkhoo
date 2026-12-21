@@ -1,10 +1,13 @@
 /**
- * Lecture de l'état réel d'un paiement chez pawaPay.
+ * Lecture de l'état réel d'un paiement chez le prestataire (pawaPay ou CinetPay).
  */
 
-import { getPawapayConfig } from '../pawapay/config';
+import { resolvePawapayConfig } from '../pawapay/config';
 import { PawapayClient } from '../pawapay/client';
 import { mapPawapayStatus } from '../pawapay/mapping';
+import { resolveCinetpayConfig } from '../cinetpay/config';
+import { CinetpayClient } from '../cinetpay/client';
+import { mapCinetpayStatus } from '../cinetpay/mapping';
 
 export interface ProviderPayment {
   readonly id: string | null;
@@ -27,12 +30,16 @@ export function providerCurrency(value: unknown): string | null {
   return typeof value === 'string' && /^[A-Z]{3}$/.test(value) ? value : null;
 }
 
+interface LookupPaymentRow {
+  provider?: string | null;
+  pawapay_checkout_id?: string | null;
+}
+
 /**
- * Relit un checkout pawaPay et retourne le dépôt COMPLETED s'il existe.
- *
- * Les erreurs TECHNIQUES (DB down, config absente, réseau) remontent au
- * caller : les convertir en `failed` afficherait « paiement échoué » alors que
- * le paiement est peut-être en cours, poussant l'utilisateur à recommencer
+ * Relit un paiement chez son prestataire et retourne le détail COMPLET s'il
+ * existe. Les erreurs TECHNIQUES (DB down, config absente, réseau) remontent
+ * au caller : les convertir en `failed` afficherait un paiement échoué alors
+ * que le paiement est peut-être en cours, poussant l'utilisateur à recommencer
  * (double débit potentiel).
  */
 export async function lookupProviderPayment(
@@ -42,15 +49,47 @@ export async function lookupProviderPayment(
 
   const { data: row, error: dbError } = await dbAdmin
     .from('payments')
-    .select('pawapay_checkout_id')
+    .select('provider, pawapay_checkout_id')
     .eq('reference', reference)
     .maybeSingle();
   if (dbError) throw dbError;
 
-  const checkoutId = row?.pawapay_checkout_id as string | undefined;
+  const provider = (row as LookupPaymentRow | null)?.provider ?? 'pawapay';
+  if (provider === 'cinetpay') {
+    return lookupCinetpayPayment(reference);
+  }
+  return lookupPawapayPayment((row as LookupPaymentRow | null)?.pawapay_checkout_id ?? null);
+}
+
+async function lookupCinetpayPayment(reference: string): Promise<ProviderPaymentLookup> {
+  const client = new CinetpayClient(await resolveCinetpayConfig());
+  const check = await client.checkPayment(reference);
+
+  if (String(check.code) !== '00' || !check.data) {
+    return { payment: null, latestStatus: 'pending' };
+  }
+
+  const mapper = mapCinetpayStatus(check.data.status);
+  if (mapper === 'succeeded') {
+    return {
+      payment: {
+        id: check.data.operator_id ? String(check.data.operator_id) : reference,
+        amount: check.data.amount !== undefined
+          ? providerNumber(Number(check.data.amount))
+          : null,
+        currency: providerCurrency(String(check.data.currency ?? '').toUpperCase()),
+      },
+      latestStatus: 'succeeded',
+    };
+  }
+
+  return { payment: null, latestStatus: mapper };
+}
+
+async function lookupPawapayPayment(checkoutId: string | null): Promise<ProviderPaymentLookup> {
   if (!checkoutId) return { payment: null, latestStatus: 'pending' };
 
-  const client = new PawapayClient(getPawapayConfig());
+  const client = new PawapayClient(await resolvePawapayConfig());
   const lookup = await client.getCheckoutStatus(checkoutId);
 
   if (lookup.status !== 'FOUND') {

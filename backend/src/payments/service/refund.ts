@@ -16,7 +16,10 @@
  */
 
 import { dbAdmin } from '../../config/db';
-import { PawapayConfigError, getPawapayConfig } from '../pawapay/config';
+import { PawapayConfigError, resolvePawapayConfig } from '../pawapay/config';
+import { CinetpayConfigError, resolveCinetpayConfig } from '../cinetpay/config';
+import { CinetpayTransferClient } from '../cinetpay/transferClient';
+import { CinetpayTransferApiError } from '../cinetpay/transferClient';
 import { PaymentServiceError } from '../errors';
 import { PawapayApiError, PawapayClient } from '../pawapay/client';
 import { createRefundId } from '../pawapay/utils';
@@ -24,8 +27,13 @@ import type { PawapayWebhookEvent } from '../pawapay/webhooks';
 import type { PawapayCurrency } from '../pawapay/types';
 import type { RefundStatus } from '../types';
 import { splitCancellationFee } from '../cancellation';
-import { reconcileReservationRefundState } from './refundReconcile';
+import {
+  reconcileMissionRefundState,
+  reconcileReservationRefundState,
+} from './refundReconcile';
 import { scheduleCancellationFeePayout } from './payout';
+import { validateTransferAmount, formatPhoneNumberForTransfer, generateClientTransactionId, handleTokenRefresh } from '../cinetpay/transfers';
+import type { MarketCode } from '../../config/markets';
 
 export type RefundReason =
   | 'client_cancellation'
@@ -41,7 +49,8 @@ export type RefundMissReason =
   | 'not_paid'
   | 'already_refunded'
   | 'no_provider_payment'
-  | 'provider_refused';
+  | 'provider_refused'
+  | 'provider_not_supported_yet';
 
 export interface RefundOutcome {
   readonly requested: boolean;
@@ -68,9 +77,33 @@ interface RefundablePayment {
   status: string;
   amount: number;
   currency: string;
+  provider: string;
   provider_payment_id: string | null;
   gerant_clerk_user_id: string | null;
   market: string;
+  reservation_id?: string | null;
+  mission_id?: string | null;
+  client_id?: string | null;
+  metadata?: Record<string, unknown> | null;
+}
+
+export interface RequestPaymentRefundInput {
+  readonly paymentId: string;
+  /**
+   * Montant à rembourser (borné au restant remboursable). Par défaut tout le
+   * restant. Sert aux remboursements partiels exceptionnels.
+   */
+  readonly amount?: number;
+  readonly reason: RefundReason;
+  readonly requestedBy: string;
+  readonly reasonDetails?: string | null;
+  readonly reservationId?: string | null;
+  readonly missionId?: string | null;
+  /**
+   * Force ou désactive la retenue d'annulation de 3 %. Par défaut, seule une
+   * réservation annulée par le client y est soumise.
+   */
+  readonly applyCancellationFee?: boolean;
 }
 
 const REASON_DETAILS: Record<RefundReason, string> = {
@@ -111,11 +144,23 @@ async function fetchReservation(reservationId: string): Promise<ReservationRefun
   return (data as ReservationRefundRow | null) ?? null;
 }
 
+async function fetchPaymentById(paymentId: string): Promise<RefundablePayment | null> {
+  const { data, error } = await dbAdmin
+    .from('payments')
+    .select(
+      'id, status, amount, currency, provider, provider_payment_id, gerant_clerk_user_id, market, reservation_id, mission_id, client_id, metadata',
+    )
+    .eq('id', paymentId)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as RefundablePayment | null) ?? null;
+}
+
 async function fetchRefundablePayment(
   reservation: ReservationRefundRow,
 ): Promise<RefundablePayment | null> {
   const columns =
-    'id, status, amount, currency, provider_payment_id, gerant_clerk_user_id, market';
+    'id, status, amount, currency, provider, provider_payment_id, gerant_clerk_user_id, market, reservation_id, mission_id, client_id, metadata';
 
   if (reservation.payment_id) {
     const { data, error } = await dbAdmin
@@ -150,11 +195,21 @@ async function alreadyRefundedAmount(paymentId: string): Promise<number> {
   // Les retenues d'annulation (part plateforme + part gérant) sont conservées
   // : elles comptent comme déjà remboursées, sinon un second appel les reverserait.
   return (
-    (data as { amount: number | string; policy_snapshot?: { platform_fee?: number } | null }[] | null) ??
-    []
+    (data as
+      | {
+          amount: number | string;
+          policy_snapshot?: { platform_fee?: number; gerant_fee?: number } | null;
+        }[]
+      | null) ?? []
   ).reduce((sum, row) => {
-    const fee = Number(row.policy_snapshot?.platform_fee ?? 0);
-    return sum + Number(row.amount) + (Number.isFinite(fee) ? fee : 0);
+    const platformFee = Number(row.policy_snapshot?.platform_fee ?? 0);
+    const gerantFee = Number(row.policy_snapshot?.gerant_fee ?? 0);
+    return (
+      sum +
+      Number(row.amount) +
+      (Number.isFinite(platformFee) ? platformFee : 0) +
+      (Number.isFinite(gerantFee) ? gerantFee : 0)
+    );
   }, 0);
 }
 
@@ -167,6 +222,302 @@ async function updateRefund(
     .update({ ...patch, updated_at: new Date().toISOString() })
     .eq('id', refundId);
   if (error) throw error;
+}
+
+async function updateRefundWithProviderRefund(
+  refundId: string,
+  providerRefundId: string,
+  status: 'processing' | 'succeeded' | 'failed',
+  providerStatus?: string,
+): Promise<void> {
+  const now = new Date().toISOString();
+  const { error } = await dbAdmin
+    .from('payment_refunds')
+    .update({
+      provider_refund_id: providerRefundId,
+      status: status === 'succeeded' ? 'succeeded' : 'processing',
+      provider_status: providerStatus || status.toUpperCase(),
+      updated_at: now,
+      ...(status === 'succeeded' ? { completed_at: now } : {}),
+    })
+    .eq('id', refundId);
+  if (error) throw error;
+}
+
+interface CinetpayRefundContact {
+  clientPhone: string;
+  marketCode: MarketCode;
+  clientName: string;
+  clientEmail: string;
+}
+
+async function resolveCinetpayRefundContact(
+  payment: RefundablePayment,
+  reservationIdOverride?: string | null,
+  missionIdOverride?: string | null,
+): Promise<CinetpayRefundContact> {
+  const metadata = (payment.metadata ?? {}) as Record<string, unknown>;
+  const reservationId =
+    reservationIdOverride ||
+    payment.reservation_id ||
+    (typeof metadata.reservation_id === 'string' ? metadata.reservation_id : null);
+
+  if (reservationId) {
+    const { data, error } = await dbAdmin
+      .from('reservations')
+      .select('client_phone, market_code, client_name, client_email')
+      .eq('id', reservationId)
+      .maybeSingle();
+    if (error) {
+      throw new PaymentServiceError(
+        'PAYMENT_NOT_FOUND',
+        `Impossible de récupérer les informations de la réservation: ${error.message}`,
+        500,
+      );
+    }
+    const reservation = data as
+      | {
+          client_phone?: string | null;
+          market_code?: string | null;
+          client_name?: string | null;
+          client_email?: string | null;
+        }
+      | null;
+    const phone = reservation?.client_phone?.trim() ?? '';
+    if (phone) {
+      return {
+        clientPhone: phone,
+        marketCode: (reservation?.market_code || payment.market) as MarketCode,
+        clientName:
+          reservation?.client_name?.trim() ||
+          (typeof metadata.client_name === 'string' ? metadata.client_name : '') ||
+          'Client',
+        clientEmail:
+          reservation?.client_email?.trim() ||
+          (typeof metadata.client_email === 'string' ? metadata.client_email : ''),
+      };
+    }
+  }
+
+  const missionId =
+    missionIdOverride ||
+    payment.mission_id ||
+    (typeof metadata.mission_id === 'string' ? metadata.mission_id : null);
+
+  if (missionId) {
+    const { data, error } = await dbAdmin
+      .from('missions')
+      .select('client_phone_number, client_id, market')
+      .eq('id', missionId)
+      .maybeSingle();
+    if (error) {
+      throw new PaymentServiceError(
+        'PAYMENT_NOT_FOUND',
+        `Impossible de récupérer les informations de la mission: ${error.message}`,
+        500,
+      );
+    }
+    const mission = data as
+      | {
+          client_phone_number?: string | null;
+          client_id?: string | null;
+          market?: string | null;
+        }
+      | null;
+    let phone = mission?.client_phone_number?.trim() ?? '';
+    let clientName = typeof metadata.client_name === 'string' ? metadata.client_name : '';
+    let clientEmail = typeof metadata.client_email === 'string' ? metadata.client_email : '';
+
+    if ((!phone || !clientName) && mission?.client_id) {
+      const { data: clientData, error: clientError } = await dbAdmin
+        .from('clients')
+        .select('nom, prenom, telephone, email')
+        .eq('id', mission.client_id)
+        .maybeSingle();
+      if (clientError) {
+        throw new PaymentServiceError(
+          'PAYMENT_NOT_FOUND',
+          `Impossible de récupérer les informations du client: ${clientError.message}`,
+          500,
+        );
+      }
+      const client = clientData as
+        | {
+            nom?: string | null;
+            prenom?: string | null;
+            telephone?: string | null;
+            email?: string | null;
+          }
+        | null;
+      if (!phone) phone = client?.telephone?.trim() ?? '';
+      if (!clientName) clientName = `${client?.prenom ?? ''} ${client?.nom ?? ''}`.trim();
+      if (!clientEmail) clientEmail = client?.email?.trim() ?? '';
+    }
+
+    if (phone) {
+      return {
+        clientPhone: phone,
+        marketCode: (mission?.market || payment.market) as MarketCode,
+        clientName: clientName || 'Client',
+        clientEmail,
+      };
+    }
+  }
+
+  throw new PaymentServiceError(
+    'REFUND_MANUAL_REQUIRED',
+    'Le numéro de téléphone client est requis pour un remboursement CinetPay.',
+    400,
+  );
+}
+
+async function processCinetpayRefund(
+  payment: RefundablePayment,
+  refundAmount: number,
+  _reason: string,
+  refundId: string,
+  context: { reservationId?: string | null; missionId?: string | null } = {},
+): Promise<RefundOutcome> {
+  let transferClient: any = null;
+  void _reason;
+  try {
+    const contact = await resolveCinetpayRefundContact(
+      payment,
+      context.reservationId,
+      context.missionId,
+    );
+
+    // Valide le montant pour le marché
+    const { valid, error: amountError } = validateTransferAmount(
+      contact.marketCode,
+      refundAmount,
+    );
+
+    if (!valid) {
+      throw new PaymentServiceError('PAYOUT_AMOUNT_INVALID', `Montant invalide pour ce march?: ${amountError || 'invalide'}`, 400);
+    }
+
+    // Formate le numéro de téléphone
+    const { prefix, phone, error: phoneError } = formatPhoneNumberForTransfer(
+      contact.clientPhone,
+      contact.marketCode,
+    );
+
+    if (phoneError) {
+      throw new PaymentServiceError('PAYOUT_DETAILS_INCOMPLETE', `Formatage du numéro de téléphone échoué : ${phoneError}`, 400);
+    }
+
+    // Récupère la configuration CinetPay
+    await resolveCinetpayConfig();
+    const dbCfg = await (await import('../../config/paymentProviders')).getProviderConfig<Record<string, any>>('cinetpay', true);
+    const tr = (dbCfg?.transfer as any) || {};
+    transferClient = new (CinetpayTransferClient as any)({
+      apiKey: tr.apiKey || process.env.CINETPAY_TRANSFER_API_KEY || '',
+      password: tr.password || process.env.CINETPAY_TRANSFER_PASSWORD || '',
+      baseUrl: tr.baseUrl || process.env.CINETPAY_TRANSFER_BASE_URL || 'https://client.cinetpay.com',
+      timeoutMs: Number(tr.timeoutMs || process.env.CINETPAY_TRANSFER_TIMEOUT_MS || 15000),
+    });
+
+    // Ajoute le contact si nécessaire
+    await transferClient.addContact([{
+      prefix,
+      phone,
+      name: contact.clientName,
+      surname: '',
+      email: contact.clientEmail,
+    }]);
+
+    // Envoie le remboursement
+    const sendResponse = await transferClient.sendMoney({
+      contacts: [{
+        prefix,
+        phone,
+        amount: refundAmount,
+        client_transaction_id: generateClientTransactionId('REF'),
+      }],
+    });
+
+    // Extrait l'ID de transaction provider
+    const providerRefundId = sendResponse.data[0]?.transaction_id || '';
+
+    // Met à jour le remboursement dans la base de données
+    await updateRefundWithProviderRefund(
+      refundId,
+      providerRefundId,
+      'processing',
+      sendResponse.data[0]?.treatment_status || 'NEW',
+    );
+
+    // Retourne le statut de traitement
+    return {
+      requested: true,
+      status: 'processing',
+      refundId,
+      platformFee: 0,
+      gerantFee: 0,
+      clientAmount: refundAmount,
+    };
+  } catch (error) {
+    // Si c'est une erreur CinetPay, on gère le rafraîchissement du token
+    if (error instanceof CinetpayTransferApiError) {
+      const shouldRetry = await handleTokenRefresh(transferClient, error);
+      if (shouldRetry) {
+        // On retente une fois
+        return processCinetpayRefund(payment, refundAmount, _reason, refundId, context);
+      }
+    }
+
+    // Contexte client incomplet (téléphone introuvable, etc.) : la ligne de
+    // remboursement reste réservée et un humain doit compléter le dossier.
+    if (error instanceof PaymentServiceError) {
+      await updateRefund(refundId, {
+        status: 'manual_required',
+        provider_status: error.code,
+      });
+      return {
+        requested: true,
+        status: 'manual_required',
+        refundId,
+        reason: 'provider_refused',
+        details: error.message,
+      };
+    }
+
+    const definitive =
+      error instanceof CinetpayConfigError ||
+      (error instanceof CinetpayTransferApiError &&
+        error.statusCode !== null &&
+        error.statusCode >= 400 &&
+        error.statusCode < 500);
+
+    if (!definitive) {
+      await updateRefund(refundId, {
+        status: 'processing',
+        provider_status: 'unconfirmed',
+      });
+      return {
+        requested: true,
+        status: 'processing',
+        refundId,
+        details: error instanceof Error ? error.message : String(error),
+      };
+    }
+
+    const { error: cancelError } = await dbAdmin.rpc('payment_cancel_refund', {
+      p_refund_id: refundId,
+    });
+    if (cancelError) {
+      console.error('[refund] compensation impossible:', cancelError.message);
+    }
+
+    return {
+      requested: true,
+      status: 'failed',
+      refundId,
+      reason: 'provider_refused',
+      details: error instanceof Error ? error.message : String(error),
+    };
+  }
 }
 
 function rpcMiss(error: { message?: string }): RefundMissReason | null {
@@ -184,10 +535,10 @@ function rpcMiss(error: { message?: string }): RefundMissReason | null {
  * `payments:payment_id(...)` : le joint ne fonctionne que si la FK est
  * exposée par PostgREST, et il casse silencieusement sinon.
  */
-async function reconcileReservationFromRefundId(refundId: string): Promise<void> {
+async function reconcileFromRefundId(refundId: string): Promise<void> {
   const { data: refundRow, error: refundError } = await dbAdmin
     .from('payment_refunds')
-    .select('payment_id')
+    .select('payment_id, mission_id')
     .eq('id', refundId)
     .maybeSingle();
   if (refundError) {
@@ -198,12 +549,13 @@ async function reconcileReservationFromRefundId(refundId: string): Promise<void>
     return;
   }
 
-  const paymentId = (refundRow as { payment_id?: string | null } | null)?.payment_id;
+  const refund = refundRow as { payment_id?: string | null; mission_id?: string | null } | null;
+  const paymentId = refund?.payment_id;
   if (!paymentId) return;
 
   const { data: paymentRow, error: paymentError } = await dbAdmin
     .from('payments')
-    .select('reservation_id')
+    .select('reservation_id, mission_id')
     .eq('id', paymentId)
     .maybeSingle();
   if (paymentError) {
@@ -215,7 +567,22 @@ async function reconcileReservationFromRefundId(refundId: string): Promise<void>
     return;
   }
 
-  const reservationId = (paymentRow as { reservation_id?: string | null } | null)?.reservation_id;
+  const payment = paymentRow as { reservation_id?: string | null; mission_id?: string | null } | null;
+  const missionId = refund?.mission_id ?? payment?.mission_id ?? null;
+  if (missionId) {
+    try {
+      await reconcileMissionRefundState(missionId);
+    } catch (err) {
+      console.warn('[refund] reconcile mission échoué', {
+        refundId,
+        missionId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    return;
+  }
+
+  const reservationId = payment?.reservation_id ?? null;
   if (!reservationId) return;
 
   try {
@@ -229,27 +596,24 @@ async function reconcileReservationFromRefundId(refundId: string): Promise<void>
   }
 }
 
-export async function requestReservationRefund(input: {
-  reservationId: string;
-  reason: RefundReason;
-  requestedBy: string;
-  reasonDetails?: string | null;
-}): Promise<RefundOutcome> {
-  const reservation = await fetchReservation(input.reservationId);
-  if (!reservation) {
-    throw new PaymentServiceError('PAYMENT_NOT_FOUND', 'Réservation introuvable.', 404);
-  }
-  if (reservation.payment_status === 'refunded') {
-    return { requested: false, status: 'succeeded', refundId: null, reason: 'already_refunded' };
-  }
-
-  const payment = await fetchRefundablePayment(reservation);
+export async function requestPaymentRefund(
+  input: RequestPaymentRefundInput,
+): Promise<RefundOutcome> {
+  const payment = await fetchPaymentById(input.paymentId);
   if (!payment || payment.status !== 'succeeded') {
     return { requested: false, status: null, refundId: null, reason: 'not_paid' };
   }
 
   const remaining = payment.amount - (await alreadyRefundedAmount(payment.id));
   if (remaining <= 0) {
+    return { requested: false, status: 'succeeded', refundId: null, reason: 'already_refunded' };
+  }
+
+  const requestedAmount =
+    input.amount === undefined
+      ? remaining
+      : Math.min(Math.max(Math.trunc(input.amount), 0), remaining);
+  if (requestedAmount <= 0) {
     return { requested: false, status: 'succeeded', refundId: null, reason: 'already_refunded' };
   }
 
@@ -263,10 +627,13 @@ export async function requestReservationRefund(input: {
   // reçoit 97 %. Un refus ou une annulation du gérant n'est pas pénalisé.
   // Sur une annulation, la commission habituelle (5/10/15 %) n'est pas
   // prélevée : elle ne s'applique qu'aux séjours réellement effectués.
-  const cancellation = CANCELLATION_REFUND_REASONS.has(input.reason);
+  const cancellation =
+    input.applyCancellationFee ?? CANCELLATION_REFUND_REASONS.has(input.reason);
   const { platformFee, gerantFee, clientAmount } = cancellation
-    ? splitCancellationFee(remaining)
-    : { platformFee: 0, gerantFee: 0, clientAmount: remaining };
+    ? splitCancellationFee(requestedAmount)
+    : { platformFee: 0, gerantFee: 0, clientAmount: requestedAmount };
+  const reservationId = input.reservationId ?? payment.reservation_id ?? null;
+  const missionId = input.missionId ?? payment.mission_id ?? null;
 
   if (clientAmount <= 0) {
     return { requested: false, status: null, refundId: null, reason: 'already_refunded' };
@@ -309,6 +676,14 @@ export async function requestReservationRefund(input: {
     );
   }
 
+  if (payment.provider === 'cinetpay') {
+    // Utilise l'API de transfert CinetPay pour les remboursements
+    return await processCinetpayRefund(payment, clientAmount, details, refundId, {
+      reservationId,
+      missionId,
+    });
+  }
+
   if (!payment.provider_payment_id) {
     await updateRefund(refundId, {
       status: 'manual_required',
@@ -323,11 +698,7 @@ export async function requestReservationRefund(input: {
   }
 
   try {
-    if ((payment as any).provider === 'cinetpay') {
-      await updateRefund(refundId, { status: 'manual_required', provider_status: 'cinetpay_refund_not_automated' });
-      return { requested: true, status: 'manual_required', refundId, reason: 'provider_not_supported_yet' as any };
-    }
-    const client = new PawapayClient(getPawapayConfig());
+    const client = new PawapayClient(await resolvePawapayConfig());
     const refundUuid = createRefundId();
 
     // Persisté AVANT l'appel : un callback peut arriver avant la réponse HTTP.
@@ -370,16 +741,17 @@ export async function requestReservationRefund(input: {
     // Elle n'est créée QUE sur le chemin de succès : si le prestataire refuse
     // (4xx), `payment_cancel_refund` annule la retenue et aucun payout ne part.
     if (cancellation && gerantFee > 0) {
-      if (!payment.gerant_clerk_user_id) {
-        console.warn('[refund] part gérant non reversée : gérant inconnu', {
+      if (!reservationId || !payment.gerant_clerk_user_id) {
+        console.warn('[refund] part gérant non reversée : cible inconnue', {
           refundId,
-          reservationId: reservation.id,
+          reservationId,
+          missionId,
         });
       } else {
         try {
           await scheduleCancellationFeePayout({
             refundId,
-            reservationId: reservation.id,
+            reservationId,
             paymentId: payment.id,
             gerantClerkUserId: payment.gerant_clerk_user_id,
             market: payment.market as Parameters<typeof scheduleCancellationFeePayout>[0]['market'],
@@ -440,6 +812,40 @@ export async function requestReservationRefund(input: {
   }
 }
 
+/**
+ * Remboursement d'une réservation chambre : résout le paiement puis délègue
+ * au service générique. Conserve l'idempotence portée par
+ * `reservations.payment_status`.
+ */
+export async function requestReservationRefund(input: {
+  reservationId: string;
+  reason: RefundReason;
+  requestedBy: string;
+  reasonDetails?: string | null;
+}): Promise<RefundOutcome> {
+  const reservation = await fetchReservation(input.reservationId);
+  if (!reservation) {
+    throw new PaymentServiceError('PAYMENT_NOT_FOUND', 'Réservation introuvable.', 404);
+  }
+  if (reservation.payment_status === 'refunded') {
+    return { requested: false, status: 'succeeded', refundId: null, reason: 'already_refunded' };
+  }
+
+  const payment = await fetchRefundablePayment(reservation);
+  if (!payment || payment.status !== 'succeeded') {
+    return { requested: false, status: null, refundId: null, reason: 'not_paid' };
+  }
+
+  return requestPaymentRefund({
+    paymentId: payment.id,
+    reason: input.reason,
+    requestedBy: input.requestedBy,
+    reasonDetails: input.reasonDetails,
+    reservationId: reservation.id,
+    applyCancellationFee: CANCELLATION_REFUND_REASONS.has(input.reason),
+  });
+}
+
 async function findRefundByProviderId(
   providerRefundId: string,
 ): Promise<{ id: string; status: string } | null> {
@@ -476,7 +882,7 @@ export async function applyRefundProviderStatus(
         provider_status: providerStatus,
         completed_at: new Date().toISOString(),
       });
-      await reconcileReservationFromRefundId(paymentRefundId);
+      await reconcileFromRefundId(paymentRefundId);
       return;
     }
 
@@ -489,7 +895,7 @@ export async function applyRefundProviderStatus(
         status: 'failed',
         provider_status: providerStatus,
       });
-      await reconcileReservationFromRefundId(paymentRefundId);
+      await reconcileFromRefundId(paymentRefundId);
       return;
     }
 
@@ -498,7 +904,7 @@ export async function applyRefundProviderStatus(
         status: 'failed',
         provider_status: providerStatus,
       });
-      await reconcileReservationFromRefundId(paymentRefundId);
+      await reconcileFromRefundId(paymentRefundId);
       return;
     }
 

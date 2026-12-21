@@ -46,13 +46,21 @@ afterEach(() => {
 });
 
 describe('expireUnpaidBookings', () => {
-  it('ne fait rien quand pawaPay n’est pas configuré', async () => {
-    setEnv({ PAWAPAY_API_KEY: undefined });
+  it('ne fait rien quand aucun paiement n’est expiré', async () => {
+    useDbTables(dbAdmin.from, {
+      payments: fakeChain({ data: [], error: null }),
+    });
 
     const result = await expireUnpaidBookings();
 
-    expect(result.skipped).toBe(true);
-    expect(dbAdmin.from).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      checked: 0,
+      expired: 0,
+      claimed: 0,
+      cancelledReservations: 0,
+      skipped: false,
+    });
+    expect(dbAdmin.from).toHaveBeenCalled();
   });
 
   it('expire le lien et annule la réservation restée non payée', async () => {

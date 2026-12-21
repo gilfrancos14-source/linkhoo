@@ -948,5 +948,48 @@
       "repas_sur_demande": "Repas sur demande / room service",
       "restaurant": "Restaurant sur place"
     }
+  },
+  "admin": {
+    "paymentProviders": {
+      "title": "Configuration des Providers de Paiement",
+      "description": "Configurez les paramètres des providers de paiement CinetPay et PawaPay",
+      "providersList": "Liste des Providers",
+      "selectProvider": "Sélectionnez un provider",
+      "selectProviderDesc": "Choisissez un provider dans la liste pour configurer ses paramètres",
+      "configuration": "Configuration",
+      "apiKey": "API Key",
+      "siteId": "Site ID",
+      "secretKey": "Secret Key",
+      "transferApiKey": "API Key de Transfert",
+      "transferPassword": "Mot de passe de Transfert",
+      "transferBaseUrl": "URL de Transfert",
+      "transferTimeout": "Timeout de Transfert",
+      "environment": "Environnement",
+      "baseUrl": "URL de base",
+      "timeout": "Timeout",
+      "webhookSecret": "Webhook Secret",
+      "merchantId": "Merchant ID",
+      "applyEvents": "Appliquer les événements",
+      "transferConfig": "Configuration des Transferts",
+      "testConnection": "Tester la connexion",
+      "save": "Sauvegarder",
+      "delete": "Supprimer",
+      "lastUpdated": "Dernière mise à jour",
+      "status": {
+        "active": "Actif",
+        "inactive": "Inactif",
+        "error": "Erreur"
+      },
+      "testSuccess": "Connexion réussie",
+      "testFailed": "Connexion échouée",
+      "testError": "Erreur lors du test",
+      "saveSuccess": "Configuration sauvegardée",
+      "saveError": "Erreur lors de la sauvegarde",
+      "deleteSuccess": "Configuration supprimée",
+      "deleteError": "Erreur lors de la suppression",
+      "deleteConfirm": "Êtes-vous sûr de vouloir supprimer cette configuration ?",
+      "fetchError": "Erreur lors du chargement des providers",
+      "fetchConfigError": "Erreur lors du chargement de la configuration"
+    }
   }
 }

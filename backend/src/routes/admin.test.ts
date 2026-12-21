@@ -911,6 +911,36 @@ describe('POST /api/admin/reservations/:id/check-availability', () => {
     expect(publishNotificationChanged).toHaveBeenCalledWith('client');
   });
 
+  it('409 : le RPC signale RESERVATION_NOT_PENDING', async () => {
+    reservations = fakeChain({ data: reservationRow(true), error: null });
+    stubTables();
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
+      data: null,
+      error: { message: 'RESERVATION_NOT_PENDING' },
+    } as never);
+
+    const res = await request(app)
+      .post('/api/admin/reservations/res1/check-availability')
+      .set(auth(adminToken()));
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('RESERVATION_NOT_PENDING');
+  });
+
+  it('409 : le RPC signale DATE_IN_PAST', async () => {
+    reservations = fakeChain({ data: reservationRow(true), error: null });
+    stubTables();
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({
+      data: null,
+      error: { message: 'DATE_IN_PAST' },
+    } as never);
+
+    const res = await request(app)
+      .post('/api/admin/reservations/res1/check-availability')
+      .set(auth(adminToken()));
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('DATE_IN_PAST');
+  });
+
   it('404 : le RPC renvoie NOT_FOUND', async () => {
     reservations = fakeChain({ data: reservationRow(true), error: null });
     stubTables();

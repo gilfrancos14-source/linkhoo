@@ -116,5 +116,6 @@ export const pool = {
       rows: any[];
       rowCount: number;
     }>,
+  connect: () => getPool().connect(),
   end: () => closePool(),
 };

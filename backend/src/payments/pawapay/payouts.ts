@@ -8,7 +8,7 @@
  */
 
 import { dbAdmin } from '../../config/db';
-import { getPawapayConfig } from './config';
+import { resolvePawapayConfig } from './config';
 import { PawapayClient } from './client';
 import { logger } from '../../lib/logger';
 import { PaymentServiceError } from '../errors';
@@ -41,7 +41,7 @@ export interface CreatePayoutResult {
 }
 
 export async function createPayout(input: CreatePayoutInput): Promise<CreatePayoutResult> {
-  const config = getPawapayConfig();
+  const config = await resolvePawapayConfig();
   const client = new PawapayClient(config);
 
   const payoutId = createPayoutId();
@@ -115,7 +115,7 @@ export async function createPayout(input: CreatePayoutInput): Promise<CreatePayo
 }
 
 export async function getPayout(payoutId: string): Promise<PayoutResource> {
-  const config = getPawapayConfig();
+  const config = await resolvePawapayConfig();
   const client = new PawapayClient(config);
 
   const lookup: PayoutLookupResult = await client.getPayoutStatus(payoutId);

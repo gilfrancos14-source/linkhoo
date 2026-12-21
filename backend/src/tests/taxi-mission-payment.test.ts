@@ -3,7 +3,11 @@ import request from 'supertest';
 import { verifyToken } from '@clerk/backend';
 import taxiBookingsRouter from '../routes/taxi-bookings';
 import { pool } from '../db/pool';
-import { createTaxiMissionPayment, getTaxiMissionPaymentSession } from '../services/taxiPayment';
+import {
+  createTaxiMissionPayment,
+  expireStaleTaxiPayments,
+  getTaxiMissionPaymentSession,
+} from '../services/taxiPayment';
 import { buildTestApp, clerkBearer, defaultVerifyToken } from '../testHelpers/supertestApp';
 import { requireClerkAuth } from '../middleware/clerkAuth';
 
@@ -26,6 +30,7 @@ vi.mock('@clerk/backend', () => ({
 
 vi.mock('../services/taxiPayment', () => ({
   createTaxiMissionPayment: vi.fn(),
+  expireStaleTaxiPayments: vi.fn(),
   getTaxiMissionPaymentSession: vi.fn(),
 }));
 
@@ -205,6 +210,21 @@ describe('POST /api/taxi-bookings/missions/:missionId/payment-session', () => {
         clientId: 'c-1',
       }),
     );
+    expect(expireStaleTaxiPayments).toHaveBeenCalledWith(MISSION_ID);
     expect(res.body).toMatchObject({ state: 'checkout', session: { reference: SESSION.reference } });
+  });
+
+  it('nettoie un ancien lien expiré puis crée un nouveau checkout', async () => {
+    mockMissionLookup(missionRow());
+    vi.mocked(getTaxiMissionPaymentSession).mockResolvedValue(null);
+    vi.mocked(createTaxiMissionPayment).mockResolvedValue(SESSION);
+
+    const res = await request(app)
+      .post(`/api/taxi-bookings/missions/${MISSION_ID}/payment-session`)
+      .set('Authorization', clerkBearer(CLERK_USER_ID));
+
+    expect(res.status).toBe(200);
+    expect(expireStaleTaxiPayments).toHaveBeenCalledWith(MISSION_ID);
+    expect(createTaxiMissionPayment).toHaveBeenCalledTimes(1);
   });
 });

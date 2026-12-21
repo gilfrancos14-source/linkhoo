@@ -11,6 +11,7 @@
 
 import { MARKET_CODES, type MarketCode } from '../../config/markets';
 import type { PawapayConfig, PawapayCurrency, PawapayEnvironment } from './types';
+import { getProviderConfig } from '../../config/paymentProviders';
 
 export type { MarketCode, PawapayCurrency, PawapayEnvironment };
 
@@ -159,4 +160,34 @@ export function getPawapayConfig(env: NodeJS.ProcessEnv = process.env): PawapayC
     // explicitement. Voir la doc ci-dessus.
     applyEvents: env.PAYMENTS_APPLY_EVENTS === 'true',
   };
+}
+export async function resolvePawapayConfig(env: NodeJS.ProcessEnv = process.env): Promise<PawapayConfig> {
+  try {
+    const db = await getProviderConfig<Record<string, any>>('pawapay', true);
+    if (db && db.apiKey && db.merchantId) {
+      const environment = readEnvironment(String(db.env || 'sandbox'));
+      const isProduction = env.NODE_ENV === 'production';
+      if (isProduction && environment === 'sandbox') {
+        throw new PawapayConfigError(
+          'PAWAPAY_SANDBOX_IN_PRODUCTION',
+          'PAWAPAY_ENV=sandbox est interdit en production : utilisez PAWAPAY_ENV=live.',
+        );
+      }
+      const defaultBaseUrl = environment === 'production' ? 'https://api.pawapay.io' : 'https://api.sandbox.pawapay.io';
+      const baseUrl = (String(db.baseUrl || defaultBaseUrl)).replace(/\/+$/, '');
+      return {
+        baseUrl,
+        apiKey: String(db.apiKey),
+        merchantId: String(db.merchantId),
+        environment,
+        verifyCallbacks: isProduction ? true : (db.verifyCallbacks !== false),
+        timeoutMs: parseInteger(String(db.timeoutMs ?? ''), 15_000, 1_000, 60_000),
+        checkoutTtlMinutes: parseInteger(String((db as any).checkoutTtlMinutes ?? ''), 30, 3, 60),
+        applyEvents: db.applyEvents !== false,
+      };
+    }
+  } catch (error) {
+    if (error instanceof PawapayConfigError) throw error;
+  }
+  return getPawapayConfig(env);
 }

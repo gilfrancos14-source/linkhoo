@@ -475,7 +475,7 @@ describe('GET /api/rooms/available', () => {
     );
     expect(res.status).toBe(200);
     expect(res.body.map((r: { id: string }) => r.id)).toEqual(['r2']);
-    expect(reservations.neq).toHaveBeenCalledWith('statut', 'annulee');
+    expect(reservations.eq).toHaveBeenCalledWith('statut', 'confirmee');
   });
 
   it('200 : pousse quartier/catégorie/budget dans la requête rooms', async () => {

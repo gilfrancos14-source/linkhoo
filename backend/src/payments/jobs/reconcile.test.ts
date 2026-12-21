@@ -42,13 +42,15 @@ afterEach(() => {
 });
 
 describe('reconcilePendingPayments', () => {
-  it('ne fait rien quand pawaPay n’est pas configuré', async () => {
-    setEnv({ PAWAPAY_API_KEY: undefined });
+  it('ne fait rien quand aucun paiement n’est en attente', async () => {
+    useDbTables(dbAdmin.from, {
+      payments: fakeChain({ data: [], error: null }),
+    });
 
     const result = await reconcilePendingPayments();
 
-    expect(result.skipped).toBe(true);
-    expect(dbAdmin.from).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ checked: 0, skipped: false });
+    expect(dbAdmin.rpc).not.toHaveBeenCalled();
   });
 
   it('active un paiement confirmé par pawaPay via la RPC de réservation', async () => {

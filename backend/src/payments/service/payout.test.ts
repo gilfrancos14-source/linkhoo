@@ -347,7 +347,7 @@ describe('processScheduledPayoutsPawapay', () => {
     const paidUpdate = fakeChain({ data: { id: 'payout-1' }, error: null });
     useDbTables(dbAdmin.from, {
       payment_payouts: [
-        fakeChain({ data: [payoutRow({ status: 'scheduled' })], error: null }),
+        fakeChain({ data: [payoutRow({ status: 'scheduled', market: 'CG' })], error: null }),
         claim,
         paidUpdate,
       ],
@@ -384,7 +384,7 @@ describe('processScheduledPayoutsPawapay', () => {
     const failedUpdate = fakeChain({ data: { id: 'payout-1' }, error: null });
     useDbTables(dbAdmin.from, {
       payment_payouts: [
-        fakeChain({ data: [payoutRow({ status: 'scheduled' })], error: null }),
+        fakeChain({ data: [payoutRow({ status: 'scheduled', market: 'CG' })], error: null }),
         claim,
         failedUpdate,
       ],
@@ -407,7 +407,7 @@ describe('processScheduledPayoutsPawapay', () => {
     const deferredUpdate = fakeChain({ data: null, error: null });
     useDbTables(dbAdmin.from, {
       payment_payouts: [
-        fakeChain({ data: [payoutRow({ status: 'scheduled' })], error: null }),
+        fakeChain({ data: [payoutRow({ status: 'scheduled', market: 'CG' })], error: null }),
         deferredUpdate,
       ],
       gerants: fakeChain({ data: [{ ...SETTINGS, payout_phone: null }], error: null }),

@@ -15,7 +15,7 @@
  */
 
 import { createHash, createPublicKey, verify as cryptoVerify } from 'node:crypto';
-import { PawapayConfigError, getPawapayConfig } from './config';
+import { PawapayConfigError, resolvePawapayConfig } from './config';
 import { PawapayClient } from './client';
 import { logger } from '../../lib/logger';
 import type { PawapayPublicKey } from './types';
@@ -315,7 +315,7 @@ function verifyEcdsa(signatureBase: string, signatureBase64: string, publicKeyPe
 }
 
 async function defaultLoadPublicKeys(): Promise<PawapayPublicKey[]> {
-  const config = getPawapayConfig();
+  const config = await resolvePawapayConfig();
   const client = new PawapayClient(config);
   return client.getPublicKeys();
 }

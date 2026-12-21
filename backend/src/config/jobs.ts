@@ -20,6 +20,15 @@ export const JOBS: JobConfig[] = [
     enabled: process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'development',
   },
   {
+    name: 'reservationReminders',
+    interval: 60 * 60 * 1000, // Toutes les heures
+    handler: async () => {
+      const { sendReservationReminders } = await import('../jobs/reservationReminders');
+      await sendReservationReminders();
+    },
+    enabled: process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'development',
+  },
+  {
     name: 'expireStalePending',
     interval: 6 * 60 * 60 * 1000, // Toutes les 6 heures
     handler: async () => {
@@ -27,6 +36,26 @@ export const JOBS: JobConfig[] = [
       await expireStalePending();
     },
     enabled: process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'development',
+  },
+  {
+    name: 'expireStalePendingMissions',
+    interval: 5 * 60 * 1000, // Toutes les 5 minutes
+    handler: async () => {
+      const { expireStalePendingMissions } = await import('../services/taxiMissionExpiry');
+      await expireStalePendingMissions();
+    },
+    enabled: process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'development',
+  },
+  {
+    name: 'expireUnpaidAcceptedMissions',
+    interval: 2 * 60 * 1000, // Toutes les 2 minutes
+    handler: async () => {
+      const { expireUnpaidAcceptedMissions } = await import('../services/taxiMissionPaymentTimeout');
+      await expireUnpaidAcceptedMissions();
+    },
+    enabled:
+      (process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'development') &&
+      process.env.TAXI_PAYMENT_TIMEOUT_ENABLED !== 'false',
   },
 ];
 

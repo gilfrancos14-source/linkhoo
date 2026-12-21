@@ -36,6 +36,10 @@ function handleError(error: unknown, res: Response, next: NextFunction) {
     res.status(503).json({ error: anyErr.message || 'PawaPay not configured', code: anyErr.code || 'PAWAPAY_NOT_CONFIGURED' });
     return;
   }
+  if (anyErr?.name === 'CinetpayConfigError') {
+    res.status(503).json({ error: anyErr.message || 'CinetPay not configured', code: anyErr.code || 'CINETPAY_NOT_CONFIGURED' });
+    return;
+  }
   next(error);
 }
 

@@ -6,7 +6,9 @@
  *
  *   1. reconcile : un succès confirmé est activé avant toute expiration ;
  *   2. expire-unpaid : liens ouverts et dépassés → annulés ;
+ *   2 bis. expire-unpaid-taxi : liens taxi ouverts et dépassés → expirés ;
  *   3. expire-paid : réservations payées sans réponse → refund à 48 h ;
+ *   3 bis. retry-failed-refunds : remboursements failed/manual_required → repris ;
  *   4. cleanup-orphans : paiements sans `expires_at` (crash) → annulés ;
  *   5. payout-due : dû gérant comptabilisé, envoyé, réconcilié.
  *
@@ -22,8 +24,10 @@
 import { cleanupOrphanPayments } from './cleanupOrphanPayments';
 import { expirePaidPendingBookings } from './expirePaidPending';
 import { expireUnpaidBookings } from './expireUnpaid';
+import { expireUnpaidTaxiPayments } from './expireUnpaidTaxi';
 import { runPayoutDue } from './payoutDue';
 import { reconcilePendingPayments } from './reconcile';
+import { retryFailedRefunds } from './retryFailedRefunds';
 import { reconcileDriverPayoutsPawapay } from '../../services/driverPayouts';
 
 /** Assez court pour libérer les dates, assez long pour ne pas marteler le provider. */
@@ -47,7 +51,9 @@ async function runSafely(name: string, task: () => Promise<unknown>): Promise<vo
 export async function runPaymentJobs(now: Date = new Date()): Promise<void> {
   await runSafely('reconcile', () => reconcilePendingPayments(now));
   await runSafely('expire-unpaid', () => expireUnpaidBookings(now));
+  await runSafely('expire-unpaid-taxi', () => expireUnpaidTaxiPayments(now));
   await runSafely('expire-paid', () => expirePaidPendingBookings(now));
+  await runSafely('retry-failed-refunds', () => retryFailedRefunds(now));
   await runSafely('cleanup-orphans', () => cleanupOrphanPayments(now));
   await runSafely('payout-due', () => runPayoutDue(now));
   await runSafely('driver-payout-reconcile', () => reconcileDriverPayoutsPawapay(now));

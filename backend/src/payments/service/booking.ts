@@ -9,7 +9,7 @@
 
 import { dbAdmin } from '../../config/db';
 import type { MarketCode } from '../../config/markets';
-import { isMarketSupported } from '../pawapay/config';
+import { isOnlinePaymentSupported } from '../provider';
 import { PaymentServiceError } from '../errors';
 import type { PawapayCurrency } from '../types';
 import { createCheckout } from './checkout';
@@ -161,7 +161,7 @@ export async function startBookingPayment(reservationId: string): Promise<Bookin
     throw new PaymentServiceError('PAYMENT_NOT_FOUND', 'Chambre introuvable.', 404);
   }
 
-  if (!isMarketSupported(room.market)) {
+  if (!isOnlinePaymentSupported(room.market)) {
     return { state: 'unavailable', reason: 'online_payment_disabled' };
   }
 
@@ -313,7 +313,7 @@ export async function confirmBookingPayment(
   if (!providerPayment) {
     throw new PaymentServiceError(
       'PAYMENT_NOT_SUCCEEDED',
-      "Le paiement n'a pas encore été confirmé par pawaPay.",
+      "Le paiement n'a pas encore été confirmé par le prestataire de paiement.",
       400,
       { status: latestStatus },
     );

@@ -6,6 +6,7 @@ import { useHomePath } from '../hooks/useHomePath';
 import '../styles/17-search-results.css';
 import {
   fetchAvailableRooms,
+  fetchRoomsByMarket,
   fetchVilles,
   fetchQuartiers,
   type Room,
@@ -240,7 +241,6 @@ export default function SearchResultsPage() {
   const homePath = useHomePath();
   const [searchParams, setSearchParams] = useSearchParams();
   const [rooms, setRooms] = useState<Room[]>([]);
-  const [total, setTotal] = useState(0);
   const [categories, setCategories] = useState<Category[]>([]);
   const [villes, setVilles] = useState<string[]>([]);
   const [quartiers, setQuartiers] = useState<string[]>([]);
@@ -289,9 +289,11 @@ export default function SearchResultsPage() {
     };
   }, [market]);
 
-  // Dates manquantes → on affiche le panneau de sélection
-  const needsDates = !dateArrivee || !dateDepart;
-  const hasDates = !needsDates;
+  // Les dates sont facultatives : sans elles, on affiche le catalogue du
+  // marché (les résultats restent visibles), avec elles on vérifie les
+  // disponibilités réelles sur le séjour choisi.
+  const hasDates = Boolean(dateArrivee && dateDepart);
+  const needsDates = !hasDates;
 
   // Changement de dates (ou bascule dates ↔ pas-de-dates) : revient à la
   // première page pour éviter une page vide si le nouveau séjour a moins
@@ -307,32 +309,27 @@ export default function SearchResultsPage() {
 
   // Clé de fetch : on ne re-télécharge que si le marché ou les dates changent.
   // Les filtres (ville, quartier, catégorie, prix) et la pagination sont
-  // appliqués en mémoire sur le sous-ensemble disponible.
-  const fetchKey = `d|${market}|${dateArrivee}|${dateDepart}`;
+  // appliqués en mémoire sur le sous-ensemble récupéré.
+  const fetchKey = hasDates
+    ? `d|${market}|${dateArrivee}|${dateDepart}`
+    : `c|${market}`;
 
   useEffect(() => {
-    // Sans dates, la page n'affiche que le panneau de sélection : télécharger
-    // le catalogue ne servirait à rien, aucun résultat ne peut être rendu.
-    if (!hasDates) {
-      setRooms([]);
-      setTotal(0);
-      setLoading(false);
-      return;
-    }
-
     let alive = true;
     setLoading(true);
 
-    fetchAvailableRooms(market, dateArrivee, dateDepart)
+    const request = hasDates
+      ? fetchAvailableRooms(market, dateArrivee, dateDepart)
+      : fetchRoomsByMarket(market);
+
+    request
       .then((data) => {
         if (!alive) return;
         setRooms(data);
-        setTotal(data.length);
       })
       .catch(() => {
         if (!alive) return;
         setRooms([]);
-        setTotal(0);
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -345,8 +342,8 @@ export default function SearchResultsPage() {
   }, [fetchKey]);
 
   // Panneau de dates
-  const [panelArrivee, setPanelArrivee] = useState('');
-  const [panelDepart, setPanelDepart] = useState('');
+  const [panelArrivee, setPanelArrivee] = useState(dateArrivee);
+  const [panelDepart, setPanelDepart] = useState(dateDepart);
   const [panelError, setPanelError] = useState('');
 
   const handleDatesSubmit = (e: FormEvent) => {
@@ -376,27 +373,18 @@ export default function SearchResultsPage() {
     return Math.max(PRICE_CEILING, Math.ceil(highest / 1000) * 1000);
   }, [rooms]);
 
-  // Mode dates : filtre client sur la liste disponible (sous-ensemble).
+  // Filtre client sur la liste récupérée (disponibilités datées ou catalogue).
   const filteredRooms = useMemo(() => {
     const withinBudget = (room: Room) => priceMax === null || room.priceNum <= priceMax;
-    if (!hasDates) {
-      return rooms.filter(
-        (room) =>
-          matchesQuery(room, query) &&
-          (!selectedVille || room.ville === selectedVille) &&
-          (!selectedQuartier || room.quartier === selectedQuartier) &&
-          (!selectedCategory || room.category === selectedCategory) &&
-          withinBudget(room),
-      );
-    }
-    return rooms.filter((room) => {
-      if (!matchesQuery(room, query)) return false;
-      if (selectedVille && room.ville !== selectedVille) return false;
-      if (selectedQuartier && room.quartier !== selectedQuartier) return false;
-      if (selectedCategory && room.category !== selectedCategory) return false;
-      return withinBudget(room);
-    });
-  }, [hasDates, rooms, query, selectedVille, selectedQuartier, selectedCategory, priceMax]);
+    return rooms.filter(
+      (room) =>
+        matchesQuery(room, query) &&
+        (!selectedVille || room.ville === selectedVille) &&
+        (!selectedQuartier || room.quartier === selectedQuartier) &&
+        (!selectedCategory || room.category === selectedCategory) &&
+        withinBudget(room),
+    );
+  }, [rooms, query, selectedVille, selectedQuartier, selectedCategory, priceMax]);
 
   // Classement de la recherche : gérants premium, puis vérifiés, puis non
   // vérifiés. L'ordre organique du serveur est conservé dans chaque palier.
@@ -428,18 +416,14 @@ export default function SearchResultsPage() {
     );
   }, [rankedRooms, sortBy]);
 
-  // Sans dates : total vient du serveur ; avec dates : découpage local.
-  const totalPages = hasDates
-    ? Math.ceil(sortedRooms.length / ITEMS_PER_PAGE)
-    : Math.ceil(total / ITEMS_PER_PAGE);
-  const paginatedRooms = hasDates
-    ? sortedRooms.slice(
-        (currentPage - 1) * ITEMS_PER_PAGE,
-        currentPage * ITEMS_PER_PAGE,
-      )
-    : sortedRooms;
+  // Les résultats sont toujours paginés localement, avec ou sans dates.
+  const totalPages = Math.ceil(sortedRooms.length / ITEMS_PER_PAGE);
+  const paginatedRooms = sortedRooms.slice(
+    (currentPage - 1) * ITEMS_PER_PAGE,
+    currentPage * ITEMS_PER_PAGE,
+  );
 
-  const resultCount = hasDates ? filteredRooms.length : total;
+  const resultCount = filteredRooms.length;
   const displayQuery = query.trim() || 'Tous les biens';
   const destinationLabel = selectedVille || query.trim() || villes[0] || 'votre séjour';
   const activeFilterCount = [
@@ -462,10 +446,13 @@ export default function SearchResultsPage() {
     setCurrentPage(1);
   };
 
-  const roomHref = (room: Room) =>
-    `/${market.toLowerCase()}/chambre/${room.id}?arrivee=${encodeURIComponent(
-      dateArrivee,
-    )}&depart=${encodeURIComponent(dateDepart)}`;
+  const roomHref = (room: Room) => {
+    const params = new URLSearchParams();
+    if (dateArrivee) params.set('arrivee', dateArrivee);
+    if (dateDepart) params.set('depart', dateDepart);
+    const qs = params.toString();
+    return `/${market.toLowerCase()}/chambre/${room.id}${qs ? `?${qs}` : ''}`;
+  };
 
   if (loading) {
     return (
@@ -524,46 +511,24 @@ export default function SearchResultsPage() {
               Votre prochain séjour
             </p>
 
-            {needsDates ? (
-              <>
-                <h1 className="search-page__title">
-                  {query ? (
-                    <>
-                      Recherche pour{' '}
-                      <span className="search-page__title-accent">
-                        {query}
-                        <Underline />
-                      </span>
-                    </>
-                  ) : (
-                    'Sélectionnez vos dates'
-                  )}
-                </h1>
-                <p className="search-page__lead">
-                  Renseignez vos dates d&apos;arrivée et de départ pour voir les biens
-                  disponibles. Les disponibilités sont vérifiées en temps réel.
-                </p>
-                <p className="search-page__count-line">
-                  Choisissez vos dates · Tarifs en Francs CFA (XOF)
-                </p>
-              </>
-            ) : (
-              <>
-                <h1 className="search-page__title">
-                  Résultats pour{' '}
-                  <span className="search-page__title-accent">
-                    {displayQuery}
-                    <Underline />
-                  </span>
-                </h1>
-                <p className="search-page__count-line">
-                  <span className="search-page__count">
-                    {resultCount} bien{resultCount !== 1 ? 's' : ''} trouvé
-                    {resultCount !== 1 ? 's' : ''}
-                  </span>{' '}
-                  · Tarifs en Francs CFA (XOF)
-                </p>
-              </>
+            <h1 className="search-page__title">
+              Résultats pour{' '}
+              <span className="search-page__title-accent">
+                {displayQuery}
+                <Underline />
+              </span>
+            </h1>
+            <p className="search-page__count-line">
+              <span className="search-page__count">
+                {resultCount} bien{resultCount !== 1 ? 's' : ''} trouvé
+                {resultCount !== 1 ? 's' : ''}
+              </span>{' '}
+              · Tarifs en Francs CFA (XOF)
+            </p>
+            {needsDates && (
+              <p className="search-page__lead">
+                Ajoutez vos dates de séjour pour vérifier les disponibilités en temps réel.
+              </p>
             )}
 
             <div className="search-page__benefits">
@@ -684,8 +649,6 @@ export default function SearchResultsPage() {
         </div>
       </section>
 
-      {!needsDates && (
-        <>
           {premiumRooms.length > 0 && (
             <div className="search-page__shell search-page__featured-shell">
               <PremiumRoomsCarousel
@@ -1007,8 +970,6 @@ export default function SearchResultsPage() {
 
             </section>
           </div>
-        </>
-      )}
     </main>
     <SearchFooter />
     </>

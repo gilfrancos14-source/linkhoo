@@ -4,6 +4,7 @@ import { fakeChain, useDbTables } from '../../testHelpers/supertestApp';
 import { getRefund } from '../pawapay/refunds';
 import { applyRefundProviderStatus, requestReservationRefund } from './refund';
 import { listAdminRefunds, retryAdminRefund, syncAdminRefund } from './refundAdmin';
+import { requestTaxiMissionRefund } from '../../services/taxiRefund';
 
 vi.mock('../../config/db', async () => {
   const helper = await import('../../testHelpers/supertestApp');
@@ -18,6 +19,10 @@ vi.mock('./refund', async (importOriginal) => {
     applyRefundProviderStatus: vi.fn(),
   };
 });
+
+vi.mock('../../services/taxiRefund', () => ({
+  requestTaxiMissionRefund: vi.fn(),
+}));
 
 vi.mock('../pawapay/refunds', () => ({ getRefund: vi.fn() }));
 
@@ -120,6 +125,76 @@ describe('listAdminRefunds', () => {
     expect(result.counts).toEqual({ failed: 0, manual_required: 0, processing: 1, total: 1 });
   });
 
+  it('inclut les remboursements de missions taxi avec mission et client', async () => {
+    const missionRefund = refundRow({
+      id: 'refund-taxi-1',
+      reservation_id: null,
+      mission_id: 'm-1',
+      reason: 'platform_cancellation',
+      status: 'manual_required',
+    });
+    useDbTables(dbAdmin.from, {
+      payment_refunds: [
+        fakeChain({ data: [{ status: 'manual_required' }], error: null }),
+        fakeChain({ data: [missionRefund], error: null }),
+      ],
+      payments: fakeChain({
+        data: [
+          {
+            ...PAYMENT_ROW,
+            reservation_id: null,
+            mission_id: 'm-1',
+          },
+        ],
+        error: null,
+      }),
+      missions: fakeChain({
+        data: [
+          {
+            id: 'm-1',
+            client_id: 'c-1',
+            status: 'cancelled',
+            pickup_address: 'Plateau',
+            destination_address: 'Cocody',
+            price: 5000,
+          },
+        ],
+        error: null,
+      }),
+      clients: fakeChain({
+        data: [
+          {
+            id: 'c-1',
+            nom: 'Koffi',
+            prenom: 'Aya',
+            telephone: '+2250700000000',
+            email: 'aya@example.ci',
+          },
+        ],
+        error: null,
+      }),
+    });
+
+    const result = await listAdminRefunds({ scope: 'attention', limit: 50 });
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({
+      id: 'refund-taxi-1',
+      missionId: 'm-1',
+      reservationId: null,
+      mission: {
+        clientName: 'Aya Koffi',
+        clientPhone: '+2250700000000',
+        clientEmail: 'aya@example.ci',
+        status: 'cancelled',
+        pickupAddress: 'Plateau',
+        destinationAddress: 'Cocody',
+        price: 5000,
+      },
+      reservation: null,
+    });
+  });
+
   it('tolère une réservation absente du join', async () => {
     useDbTables(dbAdmin.from, {
       payment_refunds: [
@@ -161,6 +236,46 @@ describe('retryAdminRefund', () => {
     });
     expect(dbAdmin.rpc).not.toHaveBeenCalled();
     // L'ancienne tentative remplacée sort du panneau « à traiter ».
+    expect(superseded.update).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'canceled', provider_status: 'superseded_by_retry' }),
+    );
+  });
+
+  it('relance un remboursement de mission taxi par le chemin mission', async () => {
+    const oldRefund = fakeChain({
+      data: refundRow({
+        reservation_id: null,
+        mission_id: 'm-1',
+        reason: 'platform_cancellation',
+      }),
+      error: null,
+    });
+    const superseded = fakeChain({ data: null, error: null });
+    useDbTables(dbAdmin.from, {
+      payment_refunds: [oldRefund, superseded],
+      payments: fakeChain({
+        data: { ...PAYMENT_ROW, reservation_id: null, mission_id: 'm-1' },
+        error: null,
+      }),
+    });
+    vi.mocked(requestTaxiMissionRefund).mockResolvedValue({
+      requested: true,
+      status: 'processing',
+      refundId: 'refund-new',
+    });
+
+    const outcome = await retryAdminRefund(REFUND_ID, 'admin-1');
+
+    expect(outcome).toMatchObject({ requested: true, status: 'processing' });
+    expect(requestTaxiMissionRefund).toHaveBeenCalledWith(
+      'm-1',
+      expect.objectContaining({
+        reason: 'platform_cancellation',
+        reasonDetails: 'Annulation par le client',
+        requestedBy: 'admin:admin-1',
+      }),
+    );
+    expect(requestReservationRefund).not.toHaveBeenCalled();
     expect(superseded.update).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'canceled', provider_status: 'superseded_by_retry' }),
     );

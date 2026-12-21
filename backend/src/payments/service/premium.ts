@@ -30,7 +30,6 @@ interface PaymentRow {
   amount_xof: number;
   gerant_clerk_user_id: string | null;
   provider_payment_link_id: string | null;
-  pawapay_checkout_id: string | null;
   fulfilled_at: string | null;
   metadata: Record<string, unknown> | null;
 }
@@ -79,7 +78,7 @@ async function fetchPayment(reference: string): Promise<PaymentRow | null> {
   const { data, error } = await dbAdmin
     .from('payments')
     .select(
-      'id, reference, purpose, status, amount, currency, amount_xof, gerant_clerk_user_id, provider_payment_link_id, pawapay_checkout_id, fulfilled_at, metadata',
+      'id, reference, purpose, status, amount, currency, amount_xof, gerant_clerk_user_id, provider_payment_link_id, fulfilled_at, metadata',
     )
     .eq('reference', reference)
     .maybeSingle();
@@ -184,21 +183,12 @@ export async function confirmPremiumPayment(
     };
   }
 
-  const checkoutCode = payment.pawapay_checkout_id;
-  if (!checkoutCode) {
-    throw new PaymentServiceError(
-      'PAYMENT_NOT_SUCCEEDED',
-      "Le paiement n'a pas encore été confirmé par pawaPay.",
-      400,
-    );
-  }
-
   const { payment: providerPayment, latestStatus } = await lookupProviderPayment(reference);
 
   if (!providerPayment) {
     throw new PaymentServiceError(
       'PAYMENT_NOT_SUCCEEDED',
-      "Le paiement n'a pas encore été confirmé par pawaPay.",
+      "Le paiement n'a pas encore été confirmé par le prestataire de paiement.",
       400,
       { status: latestStatus },
     );

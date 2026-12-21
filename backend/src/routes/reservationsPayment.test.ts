@@ -405,10 +405,10 @@ describe('remboursement sur annulation', () => {
     expect(requestReservationRefund).toHaveBeenCalledWith(
       expect.objectContaining({ reservationId: 'r1', reason: 'client_cancellation' }),
     );
-    expect(res.body.refund).toMatchObject({ requested: true });
+    expect(res.body.refund).toMatchObject({ requested: true, state: 'processing' });
   });
 
-  it('POST cancel : l’annulation reste valable si le remboursement échoue', async () => {
+  it('POST cancel : l’annulation reste valable si le remboursement échoue mais expose l’échec', async () => {
     stubTables({
       clients: fakeChain({ data: { email: 'jean@example.ci' }, error: null }),
       reservations: [
@@ -428,6 +428,10 @@ describe('remboursement sur annulation', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.statut).toBe('annulee');
-    expect(res.body.refund).toBeUndefined();
+    expect(res.body.refund).toMatchObject({
+      state: 'failed',
+      reason: 'refund_request_failed',
+      requested: false,
+    });
   });
 });

@@ -7,9 +7,17 @@ import { getTrackingService } from '../services/locationTracking';
 import { requireClerkAuth } from '../middleware/clerkAuth';
 import { driverRatingCreateSchema } from '../validations/taxi';
 import { requireDriverAuth, getDriverIdentity } from '../middleware/driverAuth';
-import { createTaxiMissionPayment, getTaxiMissionPaymentSession } from '../services/taxiPayment';
+import {
+  createTaxiMissionPayment,
+  expireStaleTaxiPayments,
+  getTaxiMissionPaymentSession,
+} from '../services/taxiPayment';
+import { expireStalePendingMissions as expireStalePendingMissionsService } from '../services/taxiMissionExpiry';
+import { requestTaxiMissionRefund, summarizeTaxiRefund } from '../services/taxiRefund';
 import { PaymentServiceError } from '../payments/errors';
+import { computeTaxiEarning } from '../payments/taxiCommission';
 import type { MarketCode } from '../config/markets';
+import { isMarketCode } from '../config/markets';
 import {
   calculateTaxiFare,
   computeTaxiFare,
@@ -174,6 +182,7 @@ interface ClientMissionRow {
   /** Téléphone saisi à la réservation (repli : profil client). */
   client_phone_number: string | null;
   profile_phone: string | null;
+  refund_status?: string | null;
   brand: string | null;
   model: string | null;
   license_plate: string | null;
@@ -192,7 +201,7 @@ async function loadClientMissionForClerk(
             m.payment_reference, m.market, m.pickup_address, m.destination_address,
             m.approach_distance_m, m.trip_distance_m, m.total_distance_m,
             m.pricing_source, m.fare_breakdown, m.created_at, m.client_id, m.driver_id,
-            m.client_phone_number, c.telephone AS profile_phone,
+            m.client_phone_number, m.refund_status, c.telephone AS profile_phone,
             d.first_name AS driver_first_name, d.last_name AS driver_last_name,
             v.brand, v.model, v.license_plate
      FROM missions m
@@ -480,9 +489,18 @@ const createMissionValidators = () => [
   validateRequest,
 ];
 
+async function expireStalePendingMissions() {
+  try {
+    await expireStalePendingMissionsService();
+  } catch (e) {
+    console.warn('expireStalePendingMissions error:', e);
+  }
+}
+
 // Create taxi mission
 const createMission = async (req: Request, res: Response) => {
   try {
+    await expireStalePendingMissions();
     const currentClient = await resolveCurrentClient(req);
     if (!currentClient) {
       return res.status(403).json({ error: 'Profil client introuvable' });
@@ -551,7 +569,43 @@ const createMission = async (req: Request, res: Response) => {
       });
     }
 
-    const missionMarket = (market || vehicle.driver_market || 'CI').toString().toUpperCase();
+    const missionMarketRaw = (market || vehicle.driver_market || 'CI').toString().toUpperCase();
+    if (!isMarketCode(missionMarketRaw)) {
+      return res.status(400).json({ error: 'Marché invalide', code: 'INVALID_MARKET' });
+    }
+    const missionMarket = missionMarketRaw;
+    const driverMarket = String(vehicle.driver_market || 'CI').toUpperCase();
+    if (driverMarket !== missionMarket) {
+      return res.status(400).json({
+        error: 'Le véhicule sélectionné ne correspond pas au marché demandé.',
+        code: 'MARKET_MISMATCH',
+      });
+    }
+
+    const pickupDate = new Date(pickupTime);
+    if (Number.isNaN(pickupDate.getTime())) {
+      return res.status(400).json({ error: 'Heure de prise en charge invalide', code: 'INVALID_PICKUP_TIME' });
+    }
+    const nowMs = Date.now();
+    const pickupMs = pickupDate.getTime();
+    const minLeadMs = 5 * 60 * 1000;
+    if (pickupMs < nowMs + minLeadMs) {
+      return res.status(400).json({
+        error: 'L’heure de prise en charge doit être au moins dans 5 minutes.',
+        code: 'PICKUP_TIME_TOO_SOON',
+      });
+    }
+    const scheduledEnabled = ['1', 'true', 'yes', 'on'].includes(
+      String(process.env.TAXI_SCHEDULED_RIDES_ENABLED || '').trim().toLowerCase(),
+    );
+    const maxLeadMs = 2 * 60 * 60 * 1000;
+    if (!scheduledEnabled && pickupMs > nowMs + maxLeadMs) {
+      return res.status(409).json({
+        error: 'Les courses planifiées à l’avance ne sont pas encore disponibles. Choisissez une heure dans les 2 prochaines heures.',
+        code: 'SCHEDULED_RIDES_NOT_SUPPORTED',
+      });
+    }
+
     const fare = await calculateTaxiFare({
       driverLocation: parseDriverLocation(vehicle.last_location),
       pickup: pickupCoords,
@@ -569,51 +623,112 @@ const createMission = async (req: Request, res: Response) => {
     const destinationLocation = { address: destinationAddress, lat: destinationLatNum, lng: destinationLngNum };
 
     // Create mission (prix calculé côté serveur, jamais fourni par le client)
-    const missionResult = await pool.query(
-      `INSERT INTO missions (
-        client_id, driver_id, pickup_address, destination_address, 
-        pickup_location, destination_location, price, pickup_time,
-        client_phone_number, airport, flight_number, arrival_time, status,
-        pickup_lat, pickup_lng, destination_lat, destination_lng, market,
-        approach_distance_m, trip_distance_m, total_distance_m, pricing_source, fare_breakdown,
-        reservation_id, vehicle_id
-      ) VALUES (
-        $1, $2, $3, $4,
-        $5, $6, $7, $8,
-        $9, $10, $11, $12, 'pending',
-        $13, $14, $15, $16, $17,
-        $18, $19, $20, $21, $22::jsonb,
-        $23, $24
-      ) RETURNING id`,
-      [
-        clientId,
-        vehicle.driver_id,
-        pickupAddress,
-        destinationAddress,
-        JSON.stringify(pickupLocation), // pickup_location
-        JSON.stringify(destinationLocation), // destination_location
-        estimatedPrice,
-        new Date(pickupTime),
-        clientPhoneNumber,
-        airport,
-        flightNumber,
-        arrivalTime ? new Date(arrivalTime) : null,
-        pickupLatNum,
-        pickupLngNum,
-        destinationLatNum,
-        destinationLngNum,
-        missionMarket,
-        fare.approachDistanceMeters,
-        fare.tripDistanceMeters,
-        fare.totalDistanceMeters,
-        fare.pricingSource,
-        JSON.stringify(fare),
-        reservationRef,
-        vehicle.id,
-      ]
-    );
+    // P1.1 : anti double-booking — on verrouille le chauffeur le temps de
+    // vérifier qu'il est dispo et sans mission active, puis on insère.
+    const client = await pool.connect();
+    let missionId: string;
+    try {
+      await client.query('BEGIN');
+      const driverLock = await client.query(
+        `SELECT id, status, is_available
+           FROM drivers
+          WHERE id = $1
+          FOR UPDATE`,
+        [vehicle.driver_id],
+      );
+      const lockedDriver = driverLock.rows[0] as
+        | { id: string; status: string; is_available: boolean | null }
+        | undefined;
+      if (!lockedDriver || lockedDriver.status !== 'active') {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Vehicle not found' });
+      }
+      if (lockedDriver.is_available !== true) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({
+          error: 'Ce chauffeur n’est pas disponible pour le moment.',
+          code: 'DRIVER_BUSY',
+        });
+      }
+      const activeMission = await client.query(
+        `SELECT 1
+           FROM missions
+          WHERE driver_id = $1
+            AND status IN ('pending', 'accepted', 'in_progress')
+          LIMIT 1`,
+        [vehicle.driver_id],
+      );
+      if ((activeMission.rowCount ?? 0) > 0) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({
+          error: 'Ce chauffeur a déjà une course en cours.',
+          code: 'DRIVER_BUSY',
+        });
+      }
 
-    const missionId = missionResult.rows[0].id;
+      const missionResult = await client.query(
+        `INSERT INTO missions (
+          client_id, driver_id, pickup_address, destination_address, 
+          pickup_location, destination_location, price, pickup_time,
+          client_phone_number, airport, flight_number, arrival_time, status,
+          pickup_lat, pickup_lng, destination_lat, destination_lng, market,
+          approach_distance_m, trip_distance_m, total_distance_m, pricing_source, fare_breakdown,
+          reservation_id, vehicle_id
+        ) VALUES (
+          $1, $2, $3, $4,
+          $5, $6, $7, $8,
+          $9, $10, $11, $12, 'pending',
+          $13, $14, $15, $16, $17,
+          $18, $19, $20, $21, $22::jsonb,
+          $23, $24
+        ) RETURNING id`,
+        [
+          clientId,
+          vehicle.driver_id,
+          pickupAddress,
+          destinationAddress,
+          JSON.stringify(pickupLocation), // pickup_location
+          JSON.stringify(destinationLocation), // destination_location
+          estimatedPrice,
+          new Date(pickupTime),
+          clientPhoneNumber,
+          airport,
+          flightNumber,
+          arrivalTime ? new Date(arrivalTime) : null,
+          pickupLatNum,
+          pickupLngNum,
+          destinationLatNum,
+          destinationLngNum,
+          missionMarket,
+          fare.approachDistanceMeters,
+          fare.tripDistanceMeters,
+          fare.totalDistanceMeters,
+          fare.pricingSource,
+          JSON.stringify(fare),
+          reservationRef,
+          vehicle.id,
+        ]
+      );
+      missionId = String(missionResult.rows[0].id);
+      await client.query('COMMIT');
+    } catch (txError) {
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        // ignore rollback errors
+      }
+      // Conflit d'unicité/index (course active) : mappe en DRIVER_BUSY.
+      const code = (txError as { code?: string } | null)?.code;
+      if (code === '23505') {
+        return res.status(409).json({
+          error: 'Ce chauffeur a déjà une course en cours.',
+          code: 'DRIVER_BUSY',
+        });
+      }
+      throw txError;
+    } finally {
+      client.release();
+    }
 
     // Notification au chauffeur : la course n'est pas encore réglée. Le prix
     // définitif sera calculé à l'acceptation, avec sa position réelle, puis
@@ -622,7 +737,8 @@ const createMission = async (req: Request, res: Response) => {
       await sendNotification(
         vehicle.device_token,
         'Nouvelle demande de course',
-        `Course de ${pickupAddress} à ${destinationAddress}. Prix indicatif : ${estimatedPrice} XOF. Ouvrez l'application pour accepter.`
+        `Course de ${pickupAddress} à ${destinationAddress}. Prix indicatif : ${estimatedPrice} XOF. Ouvrez l'application pour accepter.`,
+        { type: 'mission_request', missionId }
       );
     }
 
@@ -748,6 +864,10 @@ const getMissionSummary = async (req: Request, res: Response) => {
         ? { brand: mission.brand, model: mission.model, licensePlate: mission.license_plate }
         : null,
       payment: payment ? { state: 'checkout' as const, session: payment } : null,
+      refund:
+        mission.is_paid || mission.refund_status
+          ? { state: mission.refund_status || (mission.is_paid ? 'none' : 'none') }
+          : { state: 'none' },
       createdAt: mission.created_at,
     });
   } catch (error) {
@@ -780,6 +900,10 @@ const createMissionPaymentSession = async (req: Request, res: Response) => {
         code: 'PRICE_NOT_FINALIZED',
       });
     }
+
+    // Nettoyage opportuniste : un lien expiré ne doit ni être réutilisé ni
+    // bloquer la création d'un nouveau checkout (index unique partiel).
+    await expireStaleTaxiPayments(missionId);
 
     const existing = await getTaxiMissionPaymentSession(missionId);
     if (existing) {
@@ -816,6 +940,199 @@ const createMissionPaymentSession = async (req: Request, res: Response) => {
 router.post('/missions/:missionId/payment-session', requireClerkAuth, createMissionPaymentSession);
 clientRouter.post('/missions/:missionId/payment-session', createMissionPaymentSession);
 
+// Annulation d'une course par le client (P0.2). Autorisée tant que la course
+// n'a pas démarré ; rembourse automatiquement si elle était déjà payée.
+const clientCancelMissionHandler = async (req: Request, res: Response) => {
+  try {
+    const missionId = String(req.params.missionId);
+    const authUserId = req.actor?.clerkUserId ?? req.auth?.userId;
+    if (!authUserId) return res.status(401).json({ error: 'Non autorisé' });
+
+    // Contrôle d'appartenance : un client ne peut pas annuler la course d'un autre.
+    const mission = await loadClientMissionForClerk(missionId, authUserId);
+    if (!mission) return res.status(404).json({ error: 'Mission introuvable' });
+
+    if (mission.status === 'cancelled') {
+      return res.json({
+        success: true,
+        status: 'cancelled',
+        idempotent: true,
+        message: 'Course déjà annulée.',
+        refund: { state: mission.refund_status || (mission.is_paid ? 'requested' : 'none') },
+      });
+    }
+    if (mission.status === 'in_progress') {
+      // Décision métier : pas de remboursement self-service une fois la course
+      // engagée. On trace la demande pour le support (best-effort, dédupliquée)
+      // afin qu'un litige puisse être traité manuellement.
+      try {
+        await pool.query(
+          `INSERT INTO mission_dispatch_events (mission_id, driver_id, event_type, reason, meta)
+           SELECT $1, $2, 'support_escalation', 'client_cancel_in_progress', $3::jsonb
+            WHERE NOT EXISTS (
+              SELECT 1 FROM mission_dispatch_events
+               WHERE mission_id = $1
+                 AND event_type = 'support_escalation'
+                 AND reason = 'client_cancel_in_progress'
+            )`,
+          [
+            missionId,
+            mission.driver_id ?? null,
+            JSON.stringify({ by: 'client', status: 'in_progress', paid: Boolean(mission.is_paid) }),
+          ],
+        );
+      } catch (eventErr) {
+        console.warn('[taxi] client in_progress escalation event insert failed:', eventErr);
+      }
+      return res.status(409).json({
+        error: 'La course est déjà en cours : contactez le support pour toute demande.',
+        code: 'MISSION_IN_PROGRESS',
+      });
+    }
+    if (!['pending', 'accepted'].includes(mission.status)) {
+      return res.status(409).json({
+        error: 'Cette course ne peut plus être annulée',
+        code: 'MISSION_NOT_CANCELLABLE',
+      });
+    }
+
+    const updated = await pool.query(
+      `UPDATE missions
+         SET status = 'cancelled',
+             cancelled_reason = 'client_cancelled',
+             cancelled_at = now(),
+             updated_at = now()
+       WHERE id = $1 AND client_id = $2 AND status IN ('pending','accepted')
+       RETURNING id, is_paid`,
+      [missionId, mission.client_id],
+    );
+    if ((updated.rowCount ?? 0) === 0) {
+      return res.status(409).json({
+        error: 'Cette course ne peut plus être annulée',
+        code: 'MISSION_NOT_CANCELLABLE',
+      });
+    }
+    const cancelledRow = updated.rows[0] as { id: string; is_paid?: boolean | null } | undefined;
+    const wasPaid =
+      cancelledRow?.is_paid === undefined ? Boolean(mission.is_paid) : Boolean(cancelledRow.is_paid);
+
+    // Libère le chauffeur uniquement s'il n'a pas d'autre course active.
+    if (mission.driver_id) {
+      await pool.query(
+        `UPDATE drivers d
+            SET is_available = true, updated_at = now()
+          WHERE d.id = $1
+            AND NOT EXISTS (
+              SELECT 1 FROM missions m
+               WHERE m.driver_id = d.id AND m.id <> $2
+                 AND m.status IN ('pending','accepted','in_progress')
+            )`,
+        [mission.driver_id, missionId],
+      );
+    }
+
+    try {
+      await pool.query(
+        `INSERT INTO mission_dispatch_events (mission_id, driver_id, event_type, reason, meta)
+         VALUES ($1,$2,'cancelled','client_cancelled',$3::jsonb)`,
+        [
+          missionId,
+          mission.driver_id ?? null,
+          JSON.stringify({ by: 'client', previousStatus: mission.status }),
+        ],
+      );
+    } catch (eventErr) {
+      console.warn('[taxi] client cancel event insert failed:', eventErr);
+    }
+
+    let refund: ReturnType<typeof summarizeTaxiRefund> = { state: 'none' };
+    if (wasPaid) {
+      try {
+        const outcome = await requestTaxiMissionRefund(missionId, {
+          reason: 'client_cancellation',
+          reasonDetails: 'Annulation par le client',
+          requestedBy: `client:${mission.client_id}`,
+        });
+        refund = summarizeTaxiRefund(outcome);
+      } catch (refundErr) {
+        console.error('[taxi] client cancel refund failed:', refundErr);
+        refund = { state: 'failed', reason: 'refund_request_failed' };
+      }
+    }
+
+    try {
+      const clientResult = await pool.query('SELECT device_token FROM clients WHERE id = $1', [
+        mission.client_id,
+      ]);
+      const clientToken = clientResult.rows[0]?.device_token;
+      if (clientToken) {
+        const body =
+          refund.state === 'failed'
+            ? `La course de ${mission.pickup_address} à ${mission.destination_address} a été annulée. Le remboursement sera traité par le support.`
+            : `La course de ${mission.pickup_address} à ${mission.destination_address} a été annulée.`;
+        await sendNotification(String(clientToken), 'Course annulée', body, {
+          type: 'mission_cancelled',
+          missionId,
+        });
+      }
+    } catch (notifyErr) {
+      console.warn('[taxi] client cancel notify client error:', notifyErr);
+    }
+
+    if (mission.driver_id) {
+      try {
+        const driverResult = await pool.query('SELECT device_token FROM drivers WHERE id = $1', [
+          mission.driver_id,
+        ]);
+        const driverToken = driverResult.rows[0]?.device_token;
+        if (driverToken) {
+          await sendNotification(
+            String(driverToken),
+            'Course annulée par le client',
+            `La course de ${mission.pickup_address} à ${mission.destination_address} a été annulée par le client.`,
+            { type: 'mission_cancelled', missionId },
+          );
+        }
+      } catch (notifyErr) {
+        console.warn('[taxi] client cancel notify driver error:', notifyErr);
+      }
+    }
+
+    try {
+      const tracking = getTrackingService();
+      const event = {
+        type: 'mission_cancelled',
+        missionId,
+        by: 'client' as const,
+        timestamp: new Date().toISOString(),
+      };
+      tracking.broadcastToClient(String(mission.client_id), event);
+      if (mission.driver_id) tracking.broadcastToDriver(String(mission.driver_id), event);
+      tracking.removeSubscriptionForMission(String(mission.client_id), missionId);
+    } catch {
+      // service temps réel non initialisé : les notifications push suffisent
+    }
+
+    console.info('[taxi] mission cancelled by client', {
+      missionId,
+      clientId: mission.client_id,
+      refund: refund.state,
+    });
+    return res.json({
+      success: true,
+      message: 'Course annulée.',
+      status: 'cancelled',
+      refund,
+    });
+  } catch (error) {
+    console.error('Client cancel mission error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+router.patch('/missions/:missionId/cancel', requireClerkAuth, clientCancelMissionHandler);
+clientRouter.patch('/missions/:missionId/cancel', clientCancelMissionHandler);
+
 // Update mission action (arrived / pickup client / go to destination)
 const missionActionArgs: any[] = [
   requireDriverAuth,
@@ -831,7 +1148,7 @@ const missionActionArgs: any[] = [
       
       // Check if mission exists and belongs to the driver
       const missionResult = await pool.query(
-        'SELECT id, client_id, status, price, is_paid FROM missions WHERE id = $1 AND driver_id = $2',
+        'SELECT id, client_id, status, price, is_paid, actions FROM missions WHERE id = $1 AND driver_id = $2',
         [missionId, driverId]
       );
       
@@ -840,13 +1157,65 @@ const missionActionArgs: any[] = [
       }
       
       const mission = missionResult.rows[0];
+      const currentStatus = String(mission.status);
+      const actionsList: Array<{ action?: string }> = Array.isArray(mission.actions) ? mission.actions : [];
+      const hasAction = (name: string) => actionsList.some((a) => a?.action === name);
 
-      // Le client paie après l'acceptation (prix définitif). Le chauffeur ne
-      // peut pas démarrer la course tant que le règlement n'est pas confirmé.
-      if (action === 'pickup_client' && !mission.is_paid) {
+      if (currentStatus === 'cancelled') {
+        return res.status(409).json({ error: 'Cette mission a été annulée', code: 'MISSION_CANCELLED' });
+      }
+      if (currentStatus === 'completed') {
+        if (action === 'go_to_destination') {
+          // Complétion idempotente : on s'assure simplement que le chauffeur est libéré.
+          await pool.query(
+            'UPDATE drivers SET is_available = true, updated_at = now() WHERE id = $1',
+            [driverId]
+          );
+          return res.json({
+            message: 'Mission déjà terminée',
+            newStatus: 'completed',
+            idempotent: true,
+          });
+        }
+        return res.status(409).json({ error: 'Cette mission est déjà terminée', code: 'MISSION_ALREADY_COMPLETED' });
+      }
+
+      // Machine à états stricte : arrivée -> démarrage (payé) -> fin.
+      if (action === 'arrived_at_pickup' && currentStatus !== 'accepted') {
         return res.status(409).json({
-          error: 'La course doit être payée avant de démarrer',
-          code: 'MISSION_NOT_PAID',
+          error: 'La course doit être acceptée avant de confirmer votre arrivée',
+          code: currentStatus === 'pending' ? 'MISSION_NOT_ACCEPTED' : 'MISSION_INVALID_STATE',
+        });
+      }
+      if (action === 'pickup_client') {
+        if (currentStatus === 'pending') {
+          return res.status(409).json({ error: 'La course doit être acceptée avant de démarrer', code: 'MISSION_NOT_ACCEPTED' });
+        }
+        if (currentStatus === 'in_progress') {
+          return res.status(409).json({ error: 'Cette course a déjà démarré', code: 'MISSION_ALREADY_STARTED' });
+        }
+        if (currentStatus !== 'accepted') {
+          return res.status(409).json({ error: 'État de mission incompatible avec le démarrage', code: 'MISSION_INVALID_STATE' });
+        }
+        if (!mission.is_paid) {
+          // Le client paie après l'acceptation (prix définitif). Le chauffeur ne
+          // peut pas démarrer la course tant que le règlement n'est pas confirmé.
+          return res.status(409).json({
+            error: 'La course doit être payée avant de démarrer',
+            code: 'MISSION_NOT_PAID',
+          });
+        }
+        if (!hasAction('arrived_at_pickup')) {
+          return res.status(409).json({
+            error: "Confirmez d'abord votre arrivée au point de départ",
+            code: 'ARRIVAL_REQUIRED',
+          });
+        }
+      }
+      if (action === 'go_to_destination' && currentStatus !== 'in_progress') {
+        return res.status(409).json({
+          error: 'La course doit être démarrée avant de pouvoir être terminée',
+          code: currentStatus === 'accepted' || currentStatus === 'pending' ? 'MISSION_NOT_STARTED' : 'MISSION_INVALID_STATE',
         });
       }
 
@@ -861,6 +1230,8 @@ const missionActionArgs: any[] = [
         newStatus = mission.status;
       }
 
+      let recordedCompletion = false;
+      let completionEarning: ReturnType<typeof computeTaxiEarning> | null = null;
       if (action === 'go_to_destination') {
         // Completion is idempotent: only the first transition to completed
         // credits the driver, and only for a trip that was actually paid
@@ -869,21 +1240,45 @@ const missionActionArgs: any[] = [
           `UPDATE missions
            SET status = 'completed',
                completed_at = COALESCE(completed_at, now()),
+               driver_credited_at = CASE
+                 WHEN is_paid IS TRUE THEN COALESCE(driver_credited_at, now())
+                 ELSE driver_credited_at
+               END,
                actions = COALESCE(actions, '[]'::jsonb) || $2::jsonb,
                updated_at = now()
            WHERE id = $1 AND status <> 'completed'
-           RETURNING price, driver_id`,
+           RETURNING is_paid, price, driver_id`,
           [missionId, JSON.stringify({ action, timestamp: new Date().toISOString() })]
         );
 
         if (completion.rows.length > 0) {
-          const wasPaid = Boolean(mission.is_paid);
+          recordedCompletion = true;
+          // On se base sur le `is_paid` relu dans l'UPDATE : un webhook arrivé
+          // entre le SELECT et la clôture peut avoir marqué la course payée.
+          const completedRow = completion.rows[0] as {
+            is_paid?: boolean | null;
+            price?: number | string | null;
+            driver_id?: string | null;
+          };
+          const wasPaid =
+            completedRow.is_paid === undefined
+              ? Boolean(mission.is_paid)
+              : Boolean(completedRow.is_paid);
           if (wasPaid) {
-            const earned = Math.max(0, Math.trunc(Number(completion.rows[0].price ?? mission.price ?? 0)));
+            // Commission plateforme (15 %) retenue sur le tarif brut ; le
+            // chauffeur est crédité du net.
+            completionEarning = computeTaxiEarning(completedRow.price ?? mission.price);
             await pool.query(
               'UPDATE drivers SET balance = COALESCE(balance, 0) + $1, is_available = true, updated_at = now() WHERE id = $2',
-              [earned, driverId]
+              [completionEarning.driverEarning, driverId]
             );
+          } else {
+            // Mission terminée mais non payée : pas de crédit, mais libérer le chauffeur.
+            await pool.query(
+              'UPDATE drivers SET is_available = true, updated_at = now() WHERE id = $1',
+              [driverId]
+            );
+            console.warn('[taxi] mission completed but not paid, driver released without credit', { missionId, driverId });
           }
         } else {
           // Already completed: still ensure driver is available.
@@ -904,6 +1299,37 @@ const missionActionArgs: any[] = [
         );
       }
       
+      const lifecycleEvent =
+        action === 'arrived_at_pickup'
+          ? 'arrived_at_pickup'
+          : action === 'pickup_client'
+            ? 'started'
+            : action === 'go_to_destination' && recordedCompletion
+              ? 'completed'
+              : null;
+      if (lifecycleEvent) {
+        try {
+          await pool.query(
+            `INSERT INTO mission_dispatch_events (mission_id, driver_id, event_type, reason, meta) VALUES ($1,$2,$3,NULL,$4::jsonb)`,
+            [missionId, driverId, lifecycleEvent, JSON.stringify({
+              from: currentStatus,
+              to: newStatus,
+              paid: Boolean(mission.is_paid),
+              ...(completionEarning
+                ? {
+                    gross: completionEarning.gross,
+                    commissionPercent: completionEarning.commissionPercent,
+                    commission: completionEarning.commission,
+                    driverEarning: completionEarning.driverEarning,
+                  }
+                : {}),
+            })],
+          );
+        } catch (eventErr) {
+          console.warn('[taxi] mission lifecycle event insert failed:', eventErr);
+        }
+      }
+
       // Send notification to client
       const clientResult = await pool.query(
         'SELECT id, device_token FROM clients WHERE id = (SELECT client_id FROM missions WHERE id = $1)',
@@ -926,10 +1352,17 @@ const missionActionArgs: any[] = [
         }
         
         if (notificationTitle) {
+          const notificationData =
+            action === 'arrived_at_pickup'
+              ? { type: 'driver_arrived', missionId }
+              : action === 'pickup_client'
+                ? { type: 'mission_started', missionId }
+                : { type: 'mission_completed', missionId };
           await sendNotification(
             clientResult.rows[0].device_token,
             notificationTitle,
-            notificationBody
+            notificationBody,
+            notificationData
           );
         }
       }
@@ -937,7 +1370,14 @@ const missionActionArgs: any[] = [
       // Cycle de vie temps réel : événements mission_started / mission_completed
       const trackingService = getTrackingService();
       const clientIdFromMission = missionResult.rows[0].client_id as string;
-      if (action === 'pickup_client') {
+      if (action === 'arrived_at_pickup') {
+        trackingService.broadcastToClient(clientIdFromMission, {
+          type: 'driver_arrived',
+          missionId,
+          driverId,
+          timestamp: new Date().toISOString(),
+        });
+      } else if (action === 'pickup_client') {
         // Le chauffeur est en route (mission en cours) : notifie le client.
         trackingService.broadcastToClient(clientIdFromMission, {
           type: 'mission_started',
@@ -956,6 +1396,7 @@ const missionActionArgs: any[] = [
         });
       }
       
+      console.info('[taxi] mission action updated', { missionId, driverId, action, newStatus });
       res.json({
         message: `Mission action updated: ${action}`,
         newStatus

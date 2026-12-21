@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useMarket } from '../contexts/MarketContext';
 import { apiClients, type ClientProfileData } from '../lib/api';
-import { createTaxiMission, createTaxiMissionPaymentSession, getAvailableVehicles, getTaxiMissionSummary, resolveMapLink, searchGeocode } from '../services/taxi';
+import { createTaxiMission, cancelTaxiMission, createTaxiMissionPaymentSession, getAvailableVehicles, getTaxiMissionSummary, resolveMapLink, searchGeocode } from '../services/taxi';
 import type { GeocodeResult, TaxiMissionPaymentState, TaxiMissionSummary, TaxiVehicle } from '../services/taxi';
 import { Button } from '../components/ui/button';
 
@@ -153,6 +153,7 @@ export default function TaxiBookingPage() {
   const [missionSummary, setMissionSummary] = useState<TaxiMissionSummary | null>(null);
   const sessionAttemptRef = useRef(0);
   const [loading, setLoading] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -378,6 +379,40 @@ export default function TaxiBookingPage() {
     window.location.href = payment.session.checkoutUrl;
   };
 
+  const refundLabel = (state?: string | null) => {
+    switch (state) {
+      case 'requested':
+      case 'processing':
+        return 'Remboursement en cours';
+      case 'succeeded':
+        return 'Remboursé';
+      case 'failed':
+        return 'Remboursement en échec (support contacté)';
+      case 'manual_required':
+        return 'Remboursement manuel requis';
+      default:
+        return null;
+    }
+  };
+
+  const handleCancelMission = async () => {
+    if (!missionId || cancelling) return;
+    const ok = window.confirm('Annuler cette course ? Si elle a déjà été payée, le remboursement sera lancé automatiquement.');
+    if (!ok) return;
+    setCancelling(true);
+    setError(null);
+    try {
+      const res = await cancelTaxiMission(missionId);
+      setMissionSummary((prev) => prev ? { ...prev, status: 'cancelled', canPay: false, refund: res.refund ?? prev.refund } : prev);
+      setPayment(undefined);
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : 'Annulation impossible.';
+      setError(detail);
+    } finally {
+      setCancelling(false);
+    }
+  };
+
   const priceFinalized = missionSummary?.priceFinalized ?? false;
   const driverLabel = missionSummary?.driver?.name || vehicle?.driverName || 'Votre chauffeur';
   const vehicleLabel = missionSummary?.vehicle
@@ -385,6 +420,9 @@ export default function TaxiBookingPage() {
     : vehicle
       ? `${vehicle.brand} ${vehicle.model} • ${vehicle.licensePlate}`
       : 'Véhicule confirmé';
+
+  const canCancelMission = !!missionSummary && ['pending', 'accepted'].includes(missionSummary.status);
+  const refundText = refundLabel(missionSummary?.refund?.state);
 
   const detailLink = (v: TaxiVehicle) => {
     const params = new URLSearchParams({
@@ -695,7 +733,20 @@ export default function TaxiBookingPage() {
                   </div>
                 )}
 
-                {payment?.state === 'checkout' ? (
+                {missionSummary?.status === 'cancelled' ? (
+                  <div className="mt-6 space-y-3">
+                    <div className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>Cette course a été annulée.</span>
+                    </div>
+                    {refundText && (
+                      <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+                        <CreditCard className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
+                        <span>{refundText}</span>
+                      </div>
+                    )}
+                  </div>
+                ) : payment?.state === 'checkout' ? (
                   <div className="mt-6 space-y-4">
                     <div className="flex items-start gap-3 rounded-2xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-slate-700">
                       <CreditCard className="mt-0.5 h-4 w-4 shrink-0 text-[#FF6A13]" />
@@ -736,6 +787,21 @@ export default function TaxiBookingPage() {
                         Prix indicatif : {estimatedPrice !== null ? `${formatPrice(estimatedPrice)} XOF` : '—'} — il peut évoluer selon la position réelle du chauffeur.
                       </p>
                     )}
+                  </div>
+                )}
+
+                {canCancelMission && (
+                  <div className="mt-6">
+                    <button
+                      type="button"
+                      onClick={() => void handleCancelMission()}
+                      disabled={cancelling}
+                      className="inline-flex h-11 w-full items-center justify-center rounded-2xl border border-red-200 bg-white px-5 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {cancelling ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                      {cancelling ? 'Annulation…' : 'Annuler la course'}
+                    </button>
+                    <p className="mt-2 text-center text-xs text-slate-500">Si la course a déjà été payée, le remboursement sera lancé automatiquement.</p>
                   </div>
                 )}
 

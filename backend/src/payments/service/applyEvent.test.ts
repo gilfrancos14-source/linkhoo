@@ -9,6 +9,7 @@ import {
   OPEN_PAYMENT_STATUSES,
   setPaymentStatusIfOpen,
 } from './applyEvent';
+import { requestTaxiMissionRefund } from '../../services/taxiRefund';
 
 const { mockPoolQuery } = vi.hoisted(() => ({
   mockPoolQuery: vi.fn(),
@@ -23,6 +24,10 @@ vi.mock('../../config/db', async () => {
   const helper = await import('../../testHelpers/supertestApp');
   return helper.createDbMock();
 });
+
+vi.mock('../../services/taxiRefund', () => ({
+  requestTaxiMissionRefund: vi.fn(),
+}));
 
 const PAYMENT = {
   reference: 'PAY-2026-ABC123',
@@ -105,7 +110,30 @@ describe('claimSucceededPayment', () => {
       payments: fakeChain({ data: { metadata: { mission_id: 'm-1' } }, error: null }),
     });
     vi.mocked(dbAdmin.rpc).mockResolvedValue({ data: [], error: null } as never);
-    mockPoolQuery.mockResolvedValue({ rows: [{ id: 'm-1' }], error: null, rowCount: 1 } as never);
+    mockPoolQuery.mockImplementation(async (text: string) => {
+      if (text.includes('FROM missions') && text.includes('WHERE id = $1')) {
+        return {
+          rows: [
+            {
+              id: 'm-1',
+              status: 'accepted',
+              is_paid: false,
+              price: 5000,
+              driver_id: null,
+              client_id: null,
+            },
+          ],
+          rowCount: 1,
+        } as never;
+      }
+      if (text.includes('SET is_paid = true')) {
+        return {
+          rows: [{ id: 'm-1', driver_id: null, client_id: null, price: 5000 }],
+          rowCount: 1,
+        } as never;
+      }
+      return { rows: [], rowCount: 0 } as never;
+    });
 
     await claimSucceededPayment({
       reference: 'PAY-2026-TAXITX1',
@@ -122,8 +150,256 @@ describe('claimSucceededPayment', () => {
       p_currency: 'XOF',
     });
     expect(mockPoolQuery).toHaveBeenCalledWith(
-      `UPDATE missions SET is_paid = true, payment_reference = $1 WHERE id = $2`,
+      expect.stringContaining('SET is_paid = true'),
       ['PAY-2026-TAXITX1', 'm-1'],
+    );
+    expect(requestTaxiMissionRefund).not.toHaveBeenCalled();
+  });
+
+  it('ne marque pas payée une mission annulée et déclenche son remboursement', async () => {
+    useDbTables(dbAdmin.from, {
+      payments: fakeChain({
+        data: { metadata: { mission_id: 'm-1' }, mission_id: 'm-1' },
+        error: null,
+      }),
+    });
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({ data: [], error: null } as never);
+    vi.mocked(requestTaxiMissionRefund).mockResolvedValue({
+      requested: true,
+      status: 'processing',
+      refundId: 'refund-1',
+    });
+    mockPoolQuery.mockImplementation(async (text: string) => {
+      if (text.includes('FROM missions') && text.includes('WHERE id = $1')) {
+        return {
+          rows: [
+            {
+              id: 'm-1',
+              status: 'cancelled',
+              is_paid: false,
+              price: 5000,
+              driver_id: 'd-1',
+              client_id: null,
+            },
+          ],
+          rowCount: 1,
+        } as never;
+      }
+      return { rows: [], rowCount: 0 } as never;
+    });
+
+    await claimSucceededPayment({
+      reference: 'PAY-2026-TAXITX2',
+      purpose: 'taxi',
+      providerPaymentId: 'dep_taxi',
+      amount: 5_000,
+      currency: 'XOF',
+    });
+
+    expect(requestTaxiMissionRefund).toHaveBeenCalledWith(
+      'm-1',
+      expect.objectContaining({
+        reason: 'platform_cancellation',
+        requestedBy: 'system:payment_webhook',
+      }),
+    );
+    expect(
+      mockPoolQuery.mock.calls.some(
+        ([sql]) => typeof sql === 'string' && sql.includes('SET is_paid = true'),
+      ),
+    ).toBe(false);
+    expect(
+      mockPoolQuery.mock.calls.some(
+        ([sql]) => typeof sql === 'string' && sql.includes('driver_credited_at'),
+      ),
+    ).toBe(false);
+  });
+
+  it('classe un paiement tardif sur mission expirée en auto_expiry', async () => {
+    useDbTables(dbAdmin.from, {
+      payments: fakeChain({
+        data: { metadata: { mission_id: 'm-1' }, mission_id: 'm-1' },
+        error: null,
+      }),
+    });
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({ data: [], error: null } as never);
+    vi.mocked(requestTaxiMissionRefund).mockResolvedValue({
+      requested: true,
+      status: 'processing',
+      refundId: 'refund-1',
+    });
+    mockPoolQuery.mockImplementation(async (text: string) => {
+      if (text.includes('FROM missions')) {
+        return {
+          rows: [
+            {
+              id: 'm-1',
+              status: 'cancelled',
+              cancelled_reason: 'expired',
+              is_paid: false,
+              price: 5000,
+              driver_id: null,
+              client_id: null,
+            },
+          ],
+          rowCount: 1,
+        } as never;
+      }
+      return { rows: [], rowCount: 0 } as never;
+    });
+
+    await claimSucceededPayment({
+      reference: 'PAY-2026-TAXITX3',
+      purpose: 'taxi',
+      providerPaymentId: 'dep_taxi',
+      amount: 5_000,
+      currency: 'XOF',
+    });
+
+    expect(requestTaxiMissionRefund).toHaveBeenCalledWith(
+      'm-1',
+      expect.objectContaining({
+        reason: 'auto_expiry',
+        requestedBy: 'system:payment_webhook',
+      }),
+    );
+  });
+
+  it('rembourse si la mission est annulée entre la lecture et le paiement', async () => {
+    useDbTables(dbAdmin.from, {
+      payments: fakeChain({
+        data: { metadata: { mission_id: 'm-1' }, mission_id: 'm-1' },
+        error: null,
+      }),
+    });
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({ data: [], error: null } as never);
+    vi.mocked(requestTaxiMissionRefund).mockResolvedValue({
+      requested: true,
+      status: 'processing',
+      refundId: 'refund-1',
+    });
+    let missionSelects = 0;
+    mockPoolQuery.mockImplementation(async (text: string) => {
+      if (text.includes('FROM missions') && text.includes('LIMIT 1')) {
+        missionSelects += 1;
+        if (missionSelects === 1) {
+          return {
+            rows: [
+              {
+                id: 'm-1',
+                status: 'accepted',
+                is_paid: false,
+                price: 5000,
+                driver_id: null,
+                client_id: null,
+              },
+            ],
+            rowCount: 1,
+          } as never;
+        }
+        return {
+          rows: [
+            {
+              id: 'm-1',
+              status: 'cancelled',
+              cancelled_reason: 'client_cancelled',
+              is_paid: false,
+              price: 5000,
+              driver_id: null,
+              client_id: null,
+            },
+          ],
+          rowCount: 1,
+        } as never;
+      }
+      if (text.includes('SET is_paid = true')) {
+        return { rows: [], rowCount: 0 } as never;
+      }
+      return { rows: [], rowCount: 0 } as never;
+    });
+
+    await claimSucceededPayment({
+      reference: 'PAY-2026-TAXITX4',
+      purpose: 'taxi',
+      providerPaymentId: 'dep_taxi',
+      amount: 5_000,
+      currency: 'XOF',
+    });
+
+    expect(requestTaxiMissionRefund).toHaveBeenCalledWith(
+      'm-1',
+      expect.objectContaining({ reason: 'platform_cancellation' }),
+    );
+  });
+
+  it('crédite une seule fois le chauffeur pour un paiement tardif après complétion', async () => {
+    useDbTables(dbAdmin.from, {
+      payments: fakeChain({
+        data: { metadata: { mission_id: 'm-1' }, mission_id: 'm-1' },
+        error: null,
+      }),
+    });
+    vi.mocked(dbAdmin.rpc).mockResolvedValue({ data: [], error: null } as never);
+    mockPoolQuery.mockImplementation(async (text: string) => {
+      if (text.includes('FROM missions') && text.includes('LIMIT 1')) {
+        return {
+          rows: [
+            {
+              id: 'm-1',
+              status: 'completed',
+              is_paid: false,
+              price: 5000,
+              driver_id: 'd-1',
+              client_id: null,
+            },
+          ],
+          rowCount: 1,
+        } as never;
+      }
+      if (text.includes('SET is_paid = true')) {
+        return {
+          rows: [
+            {
+              id: 'm-1',
+              status: 'completed',
+              driver_id: 'd-1',
+              client_id: null,
+              price: 5000,
+              pickup_address: 'Plateau',
+              destination_address: 'Cocody',
+            },
+          ],
+          rowCount: 1,
+        } as never;
+      }
+      if (text.includes('SET driver_credited_at = now()')) {
+        return {
+          rows: [{ driver_id: 'd-1', price: 5000 }],
+          rowCount: 1,
+        } as never;
+      }
+      if (text.includes('UPDATE drivers') && text.includes('balance')) {
+        return { rows: [], rowCount: 1 } as never;
+      }
+      return { rows: [], rowCount: 0 } as never;
+    });
+
+    await claimSucceededPayment({
+      reference: 'PAY-2026-TAXITX5',
+      purpose: 'taxi',
+      providerPaymentId: 'dep_taxi',
+      amount: 5_000,
+      currency: 'XOF',
+    });
+
+    expect(requestTaxiMissionRefund).not.toHaveBeenCalled();
+    expect(mockPoolQuery).toHaveBeenCalledWith(
+      expect.stringContaining('SET driver_credited_at = now()'),
+      ['m-1'],
+    );
+    expect(mockPoolQuery).toHaveBeenCalledWith(
+      expect.stringContaining('UPDATE drivers'),
+      [4250, 'd-1'],
     );
   });
 

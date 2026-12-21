@@ -107,6 +107,12 @@ export type TaxiMissionPaymentState =
 
 export type TaxiMissionStatus = 'pending' | 'accepted' | 'in_progress' | 'completed' | 'cancelled';
 
+export interface TaxiRefundSummary {
+  state: 'none' | 'requested' | 'processing' | 'succeeded' | 'failed' | 'manual_required';
+  reason?: string;
+  refundId?: string | null;
+}
+
 export interface TaxiMissionSummary {
   missionId: string;
   status: TaxiMissionStatus;
@@ -126,6 +132,7 @@ export interface TaxiMissionSummary {
   driver: { id: string; name: string } | null;
   vehicle: { brand: string; model: string | null; licensePlate: string | null } | null;
   payment: { state: 'checkout'; session: TaxiPaymentSession } | null;
+  refund?: TaxiRefundSummary | null;
   createdAt: string;
 }
 
@@ -275,4 +282,16 @@ export async function createTaxiMissionPaymentSession(
     `/client/taxi/missions/${encodeURIComponent(missionId)}/payment-session`,
     { method: 'POST' },
   );
+}
+
+/** Annule une course côté client (remboursement auto si déjà payée). */
+export async function cancelTaxiMission(missionId: string): Promise<{
+  success: boolean;
+  status: string;
+  message?: string;
+  refund?: TaxiRefundSummary;
+}> {
+  return request(`/client/taxi/missions/${encodeURIComponent(missionId)}/cancel`, {
+    method: 'PATCH',
+  });
 }

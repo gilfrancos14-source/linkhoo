@@ -19,6 +19,10 @@ export interface DriverLocationPayload {
   timestamp: string;
   accuracy?: number | null;
   speed?: number | null;
+  /** Mission active du chauffeur (si applicable) : ETA pour le suivi client. */
+  missionId?: string;
+  etaSeconds?: number;
+  remainingDistanceMeters?: number;
 }
 
 /**
@@ -54,8 +58,9 @@ export class LocationTrackingApiService {
    * Update driver location with validation and additional processing
    */
   async updateDriverLocation(
-    driverId: string, 
-    location: { latitude: number; longitude: number; accuracy?: number; speed?: number }
+    driverId: string,
+    location: { latitude: number; longitude: number; accuracy?: number; speed?: number },
+    options: { skipMissionIngest?: boolean } = {},
   ): Promise<{
     success: boolean;
     message: string;
@@ -94,12 +99,45 @@ export class LocationTrackingApiService {
         [driverId, JSON.stringify(formattedLocation)]
       );
 
+      // Si le chauffeur a une mission active, alimenter le suivi de mission
+      // (points GPS + ETA) : ainsi tous les canaux (WS, REST générique) sont
+      // couverts, pas seulement l'endpoint mission-tracking dédié.
+      let missionTracking: { missionId: string; etaSeconds?: number; remainingDistanceMeters?: number } | null = null;
+      if (!options.skipMissionIngest) {
+        try {
+          const { ingestActiveMissionLocation } = await import('./missionTrackingService');
+          const snapshot = await ingestActiveMissionLocation(driverId, {
+            lat: location.latitude,
+            lng: location.longitude,
+            accuracy: location.accuracy,
+            speed: location.speed,
+            timestamp: formattedLocation.timestamp,
+          });
+          if (snapshot) {
+            missionTracking = {
+              missionId: snapshot.missionId,
+              etaSeconds: snapshot.eta.seconds ?? undefined,
+              remainingDistanceMeters: snapshot.eta.remainingDistanceMeters ?? undefined,
+            };
+          }
+        } catch (missionErr) {
+          console.warn('[location] mission tracking ingest failed:', missionErr instanceof Error ? missionErr.message : missionErr);
+        }
+      }
+
+      const broadcastPayload: DriverLocationPayload = {
+        ...formattedLocation,
+        driverId,
+      };
+      if (missionTracking) {
+        broadcastPayload.missionId = missionTracking.missionId;
+        if (missionTracking.etaSeconds != null) broadcastPayload.etaSeconds = missionTracking.etaSeconds;
+        if (missionTracking.remainingDistanceMeters != null) broadcastPayload.remainingDistanceMeters = missionTracking.remainingDistanceMeters;
+      }
+
       // Diffusion temps réel vers les clients qui suivent ce chauffeur.
       // Le broadcaster est injecté au démarrage du serveur (index.ts).
-      this.broadcaster?.broadcastDriverLocation(driverId, {
-        ...formattedLocation,
-        driverId
-      });
+      this.broadcaster?.broadcastDriverLocation(driverId, broadcastPayload);
 
       // Check if driver is moving
       let movementStatus = 'unknown';

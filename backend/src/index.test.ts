@@ -5,7 +5,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { fakeChain } from './testHelpers/supertestApp';
 import { collectRoutes, readRouteSnapshot, writeRouteSnapshot } from './testHelpers/routeInventory';
-import { LEGACY_SUNSET_HTTP_DATE } from './http/legacy';
 vi.mock('ws', () => {
   class FakeWebSocketServer {
     on = vi.fn();

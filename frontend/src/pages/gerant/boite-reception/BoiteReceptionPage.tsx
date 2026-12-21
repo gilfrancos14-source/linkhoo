@@ -234,12 +234,6 @@ export default function BoiteReceptionPage() {
       displayName={chrome.displayName}
       initials={chrome.initials}
       isVerified={chrome.gerant?.is_verified}
-      topbarSearch={{
-        placeholder: 'Rechercher un message, un voyageur...',
-        ariaLabel: 'Rechercher un message ou un voyageur',
-        value: search,
-        onChange: setSearch,
-      }}
     >
       <div className="flex flex-col gap-gutter-sm">
         <nav aria-label="Fil d'Ariane" className="flex items-center gap-1.5 text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">

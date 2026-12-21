@@ -109,12 +109,6 @@ export default function PartenairesPage() {
       displayName={chrome.displayName}
       initials={chrome.initials}
       isVerified={chrome.gerant?.is_verified}
-      topbarSearch={{
-        placeholder: 'Rechercher un partenaire, un numéro...',
-        ariaLabel: 'Rechercher un partenaire, un numéro',
-        value: search,
-        onChange: setSearch,
-      }}
     >
       <section className="flex flex-col justify-between gap-gutter-md sm:flex-row sm:items-center">
         <div className="flex flex-col gap-1">

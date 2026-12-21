@@ -11,6 +11,7 @@ import SearchResultsPage from './SearchResultsPage';
 
 const mocks = vi.hoisted(() => ({
   fetchRoomsPage: vi.fn<(filters: unknown) => Promise<{ items: unknown[]; total: number; page: number; limit: number }>>(),
+  fetchRoomsByMarket: vi.fn<(market: MarketCode) => Promise<unknown[]>>(),
   fetchAvailableRooms: vi.fn<(...args: unknown[]) => Promise<unknown[]>>(),
   fetchCategoriesByMarket: vi.fn<(market: MarketCode) => Promise<unknown[]>>(),
   fetchVilles: vi.fn<(market?: MarketCode) => Promise<string[]>>(),
@@ -31,6 +32,7 @@ vi.mock('../data/rooms', async (importOriginal) => {
   return {
     ...actual,
     fetchRoomsPage: mocks.fetchRoomsPage,
+    fetchRoomsByMarket: mocks.fetchRoomsByMarket,
     fetchAvailableRooms: mocks.fetchAvailableRooms,
     fetchVilles: mocks.fetchVilles,
     fetchQuartiers: mocks.fetchQuartiers,
@@ -107,6 +109,7 @@ beforeEach(() => {
   mocks.request.mockRejectedValue(new Error('réseau interdit dans les tests'));
   mocks.cachedGet.mockRejectedValue(new Error('réseau interdit dans les tests'));
   mocks.fetchRoomsPage.mockResolvedValue({ items: [], total: 0, page: 1, limit: 6 });
+  mocks.fetchRoomsByMarket.mockResolvedValue([]);
   mocks.fetchAvailableRooms.mockResolvedValue([]);
   mocks.fetchCategoriesByMarket.mockResolvedValue(CATEGORIES);
   mocks.fetchVilles.mockResolvedValue([]);
@@ -129,17 +132,22 @@ describe('SearchResultsPage — états', () => {
     expect(document.querySelector('.search-page__layout')).toBeNull();
   });
 
-  it("affiche le panneau de dates quand les dates manquent", async () => {
+  it("affiche les résultats du catalogue quand les dates manquent", async () => {
+    mocks.fetchRoomsByMarket.mockResolvedValue([makeRoom()]);
+
     renderPage('/ci/recherche');
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Sélectionnez vos dates' })).toBeInTheDocument();
-    expect(screen.getByText(/Renseignez vos dates d'arrivée et de départ/)).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /Résultats pour Tous les biens/ }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('1 bien trouvé')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Arrivée/)).toBeInTheDocument();
   });
 
-  it('affiche la requête dans le titre du panneau de dates', async () => {
+  it('affiche la requête dans le titre des résultats sans dates', async () => {
     renderPage('/ci/recherche?q=bord%20de%20mer');
 
-    expect(await screen.findByRole('heading', { level: 1, name: /Recherche pour/ })).toHaveTextContent(
+    expect(await screen.findByRole('heading', { level: 1, name: /Résultats pour/ })).toHaveTextContent(
       'bord de mer',
     );
   });
@@ -197,7 +205,7 @@ describe('SearchResultsPage — panneau de dates', () => {
   it('refuse la soumission sans dates', async () => {
     renderPage('/ci/recherche');
 
-    await screen.findByRole('heading', { level: 1, name: 'Sélectionnez vos dates' });
+    await screen.findByLabelText(/Arrivée/);
     await userEvent.click(screen.getByRole('button', { name: 'Voir les disponibilités' }));
 
     expect(screen.getByRole('alert')).toHaveTextContent('Veuillez renseigner les deux dates.');
@@ -207,7 +215,7 @@ describe('SearchResultsPage — panneau de dates', () => {
   it('refuse un départ antérieur ou égal à l’arrivée', async () => {
     renderPage('/ci/recherche');
 
-    await screen.findByRole('heading', { level: 1, name: 'Sélectionnez vos dates' });
+    await screen.findByLabelText(/Arrivée/);
     fireEvent.change(screen.getByLabelText(/Arrivée/), { target: { value: '2026-03-04' } });
     fireEvent.change(screen.getByLabelText(/Départ/), { target: { value: '2026-03-01' } });
     await userEvent.click(screen.getByRole('button', { name: 'Voir les disponibilités' }));
@@ -220,7 +228,7 @@ describe('SearchResultsPage — panneau de dates', () => {
   it('efface l’erreur dès qu’une date est saisie', async () => {
     renderPage('/ci/recherche');
 
-    await screen.findByRole('heading', { level: 1, name: 'Sélectionnez vos dates' });
+    await screen.findByLabelText(/Arrivée/);
     await userEvent.click(screen.getByRole('button', { name: 'Voir les disponibilités' }));
     expect(screen.getByRole('alert')).toBeInTheDocument();
 
@@ -234,19 +242,20 @@ describe('SearchResultsPage — panneau de dates', () => {
 
     renderPage('/ci/recherche?q=mer');
 
-    await screen.findByRole('heading', { level: 1, name: /Recherche pour/ });
+    await screen.findByLabelText(/Arrivée/);
     fireEvent.change(screen.getByLabelText(/Arrivée/), { target: { value: '2026-03-01' } });
     fireEvent.change(screen.getByLabelText(/Départ/), { target: { value: '2026-03-04' } });
     await userEvent.click(screen.getByRole('button', { name: 'Voir les disponibilités' }));
 
     expect(await screen.findByRole('heading', { level: 1, name: /Résultats pour/ })).toBeInTheDocument();
+    expect(await screen.findByText('1 bien trouvé')).toBeInTheDocument();
     expect(screen.getByTestId('url-params')).toHaveTextContent('arrivee=2026-03-01');
     expect(screen.getByTestId('url-params')).toHaveTextContent('depart=2026-03-04');
     expect(screen.getByTestId('url-params')).toHaveTextContent('q=mer');
     expect(mocks.fetchAvailableRooms).toHaveBeenCalledWith('CI', '2026-03-01', '2026-03-04');
   });
 
-  it('revient au panneau de dates avec le bouton Modifier', async () => {
+  it('revient à la saisie des dates avec le bouton Modifier', async () => {
     mocks.fetchAvailableRooms.mockResolvedValue([makeRoom()]);
 
     renderPage(DATED);
@@ -254,8 +263,9 @@ describe('SearchResultsPage — panneau de dates', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Modifier' }));
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Sélectionnez vos dates' })).toBeInTheDocument();
+    expect(await screen.findByLabelText(/Arrivée/)).toBeInTheDocument();
     expect(screen.getByTestId('url-params')).not.toHaveTextContent('arrivee=');
+    expect(screen.getByRole('heading', { level: 1, name: /Résultats pour/ })).toBeInTheDocument();
   });
 });
 
@@ -271,13 +281,32 @@ describe('SearchResultsPage — requêtes', () => {
     expect(mocks.fetchCategoriesByMarket).toHaveBeenCalledWith('CI');
   });
 
-  it('ne télécharge pas le catalogue quand les dates manquent', async () => {
+  it('télécharge le catalogue quand les dates manquent', async () => {
+    mocks.fetchRoomsByMarket.mockResolvedValue([makeRoom()]);
+
     renderPage('/ci/recherche');
 
-    await screen.findByRole('heading', { level: 1, name: 'Sélectionnez vos dates' });
+    await screen.findByRole('heading', { level: 1, name: /Résultats pour/ });
 
+    expect(mocks.fetchRoomsByMarket).toHaveBeenCalledWith('CI');
     expect(mocks.fetchRoomsPage).not.toHaveBeenCalled();
     expect(mocks.fetchAvailableRooms).not.toHaveBeenCalled();
+  });
+
+  it('affiche les biens du marché filtrés sur q sans dates', async () => {
+    mocks.fetchRoomsByMarket.mockResolvedValue([
+      makeRoom({ id: 'r1', title: 'Suite vue mer' }),
+      makeRoom({ id: 'r2', title: 'Chambre centre-ville', ville: 'Abidjan' }),
+    ]);
+
+    renderPage('/ci/recherche?q=mer');
+
+    expect(await screen.findByText('1 bien trouvé')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Suite vue mer, dès 25 000 FCFA / nuit' })).toHaveAttribute(
+      'href',
+      '/ci/chambre/r1',
+    );
+    expect(screen.queryByRole('heading', { level: 3, name: 'Chambre centre-ville' })).not.toBeInTheDocument();
   });
 
   it('interroge le marché indiqué dans l’URL (BJ)', async () => {

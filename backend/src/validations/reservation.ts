@@ -11,6 +11,13 @@ const phoneSchema = z
   .optional()
   .default('');
 
+/** Date du jour (UTC) au format YYYY-MM-DD : plancher des séjours réservables. */
+export function todayUtcDateString(now: Date = new Date()): string {
+  return now.toISOString().slice(0, 10);
+}
+
+export const RESERVATION_DATE_IN_PAST_MESSAGE = 'La date de début ne peut pas être dans le passé';
+
 export const reservationCreateSchema = z
   .object({
     // Affiché dans les avis publics et aux gérants : pas de coordonnées.
@@ -36,9 +43,17 @@ export const reservationCreateSchema = z
   })
   .strict()
   .superRefine((data, context) => {
-    const addIssue = (path: ('duree_nombre' | 'date_fin')[], message: string) => {
+    const addIssue = (path: ('duree_nombre' | 'date_debut' | 'date_fin')[], message: string) => {
       context.addIssue({ code: z.ZodIssueCode.custom, path, message });
     };
+
+    // 0. Aucun séjour dans le passé (plancher : date du jour UTC).
+    if (
+      dateStringSchema.safeParse(data.date_debut).success &&
+      data.date_debut < todayUtcDateString()
+    ) {
+      addIssue(['date_debut'], RESERVATION_DATE_IN_PAST_MESSAGE);
+    }
 
     // 1. Plafond de durée selon l'unité (366 nuits / 24 mois).
     if (typeof data.duree_nombre === 'number' && Number.isInteger(data.duree_nombre)) {
@@ -79,6 +94,21 @@ export const reservationStatusSchema = z
   .strict();
 
 /**
+ * Motif obligatoire d'une décision gérant (annulation d'une confirmée, no-show).
+ * Le motif est journalisé et communiqué au client : borné pour éviter les
+ * messages abusifs ou illisibles.
+ */
+export const reservationReasonSchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .min(3, 'Le motif est obligatoire (3 caractères minimum)')
+      .max(500, 'Le motif est trop long'),
+  })
+  .strict();
+
+/**
  * Confirmation du retour de checkout d'une réservation.
  *
  * La `reference` (`PAY-…`) est la clé de corrélation de bout en bout : elle
@@ -102,6 +132,16 @@ export const reservationCheckQuerySchema = z
   })
   .strict()
   .superRefine((data, context) => {
+    if (
+      dateStringSchema.safeParse(data.date_debut).success &&
+      data.date_debut < todayUtcDateString()
+    ) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['date_debut'],
+        message: RESERVATION_DATE_IN_PAST_MESSAGE,
+      });
+    }
     if (new Date(data.date_fin) <= new Date(data.date_debut)) {
       context.addIssue({
         code: z.ZodIssueCode.custom,

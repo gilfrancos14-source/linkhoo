@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { computeDateFin } from '../utils/duration';
 import {
+  RESERVATION_DATE_IN_PAST_MESSAGE,
   reservationCreateSchema,
   reservationStatusSchema,
   reservationCheckQuerySchema,
   clientReservationQuerySchema,
+  todayUtcDateString,
 } from './reservation';
 
 const validReservation = {
@@ -12,8 +15,8 @@ const validReservation = {
   client_phone: '+2250700000000',
   room_id: 'room-1',
   room_title: 'Studio Cocody',
-  date_debut: '2026-05-01',
-  date_fin: '2026-05-04',
+  date_debut: '2030-05-01',
+  date_fin: '2030-05-04',
   duree_nombre: 3,
   duree_unite: 'nuit',
   montant: 750000,
@@ -61,12 +64,12 @@ describe('reservationCreateSchema', () => {
   });
 
   it('refuse une fin antérieure ou égale au début', () => {
-    const equal = reservationCreateSchema.safeParse({ ...validReservation, date_fin: '2026-05-01' });
+    const equal = reservationCreateSchema.safeParse({ ...validReservation, date_fin: '2030-05-01' });
     expect(equal.success).toBe(false);
     if (equal.success) return;
     expect(equal.error.issues[0]?.path).toEqual(['date_fin']);
 
-    const before = reservationCreateSchema.safeParse({ ...validReservation, date_fin: '2026-04-28' });
+    const before = reservationCreateSchema.safeParse({ ...validReservation, date_fin: '2030-04-28' });
     expect(before.success).toBe(false);
   });
 
@@ -81,7 +84,7 @@ describe('reservationCreateSchema', () => {
   });
 
   it('refuse une date de fin qui ne correspond pas à la durée', () => {
-    const parsed = reservationCreateSchema.safeParse({ ...validReservation, date_fin: '2026-05-06' });
+    const parsed = reservationCreateSchema.safeParse({ ...validReservation, date_fin: '2030-05-06' });
     expect(parsed.success).toBe(false);
     if (parsed.success) return;
     expect(parsed.error.issues[0]?.path).toEqual(['date_fin']);
@@ -90,8 +93,8 @@ describe('reservationCreateSchema', () => {
   it('accepte une durée en mois (date de fin = début + N mois)', () => {
     const parsed = reservationCreateSchema.safeParse({
       ...validReservation,
-      date_debut: '2026-01-31',
-      date_fin: '2026-02-28',
+      date_debut: '2030-01-31',
+      date_fin: '2030-02-28',
       duree_nombre: 1,
       duree_unite: 'mois',
     });
@@ -101,8 +104,8 @@ describe('reservationCreateSchema', () => {
   it('clamp le jour au dernier jour du mois cible', () => {
     const parsed = reservationCreateSchema.safeParse({
       ...validReservation,
-      date_debut: '2026-05-31',
-      date_fin: '2026-06-30',
+      date_debut: '2030-05-31',
+      date_fin: '2030-06-30',
       duree_nombre: 1,
       duree_unite: 'mois',
     });
@@ -116,8 +119,8 @@ describe('reservationCreateSchema', () => {
 
     const moisTropLong = reservationCreateSchema.safeParse({
       ...validReservation,
-      date_debut: '2026-05-01',
-      date_fin: '2028-05-01',
+      date_debut: '2030-05-01',
+      date_fin: '2032-05-01',
       duree_nombre: 25,
       duree_unite: 'mois',
     });
@@ -135,6 +138,28 @@ describe('reservationCreateSchema', () => {
   it('refuse une unité inconnue', () => {
     const parsed = reservationCreateSchema.safeParse({ ...validReservation, duree_unite: 'semaine' });
     expect(parsed.success).toBe(false);
+  });
+
+  it('refuse une date de début passée', () => {
+    const parsed = reservationCreateSchema.safeParse({
+      ...validReservation,
+      date_debut: '2020-05-01',
+      date_fin: '2020-05-04',
+    });
+    expect(parsed.success).toBe(false);
+    if (parsed.success) return;
+    const issue = parsed.error.issues.find((i) => i.path[0] === 'date_debut');
+    expect(issue?.message).toBe(RESERVATION_DATE_IN_PAST_MESSAGE);
+  });
+
+  it('accepte une réservation qui commence aujourd’hui (UTC)', () => {
+    const today = todayUtcDateString();
+    const parsed = reservationCreateSchema.safeParse({
+      ...validReservation,
+      date_debut: today,
+      date_fin: computeDateFin(today, 3, 'nuit'),
+    });
+    expect(parsed.success).toBe(true);
   });
 
   it('refuse une date au format invalide', () => {
@@ -185,7 +210,7 @@ describe('reservationStatusSchema', () => {
 });
 
 describe('reservationCheckQuerySchema', () => {
-  const validQuery = { room_id: 'room-1', date_debut: '2026-05-01', date_fin: '2026-05-04' };
+  const validQuery = { room_id: 'room-1', date_debut: '2030-05-01', date_fin: '2030-05-04' };
 
   it('accepte une vérification avec exclusion', () => {
     const parsed = reservationCheckQuerySchema.safeParse({ ...validQuery, exclude_id: 'res-1' });
@@ -199,8 +224,8 @@ describe('reservationCheckQuerySchema', () => {
 
   it('exige room_id', () => {
     const parsed = reservationCheckQuerySchema.safeParse({
-      date_debut: '2026-05-01',
-      date_fin: '2026-05-04',
+      date_debut: '2030-05-01',
+      date_fin: '2030-05-04',
     });
     expect(parsed.success).toBe(false);
   });
@@ -208,12 +233,24 @@ describe('reservationCheckQuerySchema', () => {
   it('refuse un départ antérieur à l’arrivée', () => {
     const parsed = reservationCheckQuerySchema.safeParse({
       ...validQuery,
-      date_debut: '2026-05-04',
-      date_fin: '2026-05-01',
+      date_debut: '2030-05-04',
+      date_fin: '2030-05-01',
     });
     expect(parsed.success).toBe(false);
     if (parsed.success) return;
     expect(parsed.error.issues[0]?.path).toEqual(['date_fin']);
+  });
+
+  it('refuse une date de début passée', () => {
+    const parsed = reservationCheckQuerySchema.safeParse({
+      ...validQuery,
+      date_debut: '2020-05-01',
+      date_fin: '2020-05-04',
+    });
+    expect(parsed.success).toBe(false);
+    if (parsed.success) return;
+    const issue = parsed.error.issues.find((i) => i.path[0] === 'date_debut');
+    expect(issue?.message).toBe(RESERVATION_DATE_IN_PAST_MESSAGE);
   });
 
   it('refuse un champ inconnu (strict)', () => {

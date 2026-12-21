@@ -6,7 +6,7 @@
  */
 
 import { dbAdmin } from '../../config/db';
-import { getPawapayConfig } from './config';
+import { resolvePawapayConfig } from './config';
 import { PawapayClient } from './client';
 import { logger } from '../../lib/logger';
 import { PaymentServiceError } from '../errors';
@@ -38,7 +38,7 @@ export interface CreateRefundResult {
 }
 
 export async function createRefund(input: CreateRefundInput): Promise<CreateRefundResult> {
-  const config = getPawapayConfig();
+  const config = await resolvePawapayConfig();
   const client = new PawapayClient(config);
 
   const refundId = createRefundId();
@@ -101,7 +101,7 @@ export async function createRefund(input: CreateRefundInput): Promise<CreateRefu
 }
 
 export async function getRefund(refundId: string): Promise<RefundResource> {
-  const config = getPawapayConfig();
+  const config = await resolvePawapayConfig();
   const client = new PawapayClient(config);
 
   const lookup: RefundLookupResult = await client.getRefundStatus(refundId);

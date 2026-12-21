@@ -9,13 +9,17 @@
  */
 import { randomBytes } from 'node:crypto';
 import { pool, getPool } from '../db/pool';
-import { getPawapayConfig, PawapayConfigError, PAWAPAY_MARKETS } from '../payments/pawapay/config';
+import { PawapayConfigError, PAWAPAY_MARKETS, resolvePawapayConfig } from '../payments/pawapay/config';
+import { CinetpayConfigError, resolveCinetpayConfig } from '../payments/cinetpay/config';
+import { CinetpayTransferClient } from '../payments/cinetpay/transferClient';
+import { CinetpayTransferApiError } from '../payments/cinetpay/transferClient';
 import { PawapayApiError, PawapayClient } from '../payments/pawapay/client';
 import { formatPhoneNumberForPawapay } from '../payments/pawapay/markets';
 import { createPayoutId } from '../payments/pawapay/utils';
 import type { PawapayCurrency } from '../payments/pawapay/types';
 import { PaymentServiceError } from '../payments/errors';
 import { isPawapayProvider, resolvePaymentProvider } from '../payments/provider';
+import { validateTransferAmount, formatPhoneNumberForTransfer, generateClientTransactionId, handleTokenRefresh } from '../payments/cinetpay/transfers';
 
 export type DriverPayoutStatus = 'scheduled' | 'processing' | 'paid' | 'failed' | 'canceled';
 
@@ -229,6 +233,105 @@ function isDefinitivePawapayError(error: unknown): boolean {
   );
 }
 
+async function processCinetpayDriverPayout(payout: DriverPayoutRow, settings: DriverPayoutSettings): Promise<void> {
+  let transferClient: any = null;
+  try {
+    // Valide le montant pour le marché
+    const { valid, error: amountError } = validateTransferAmount(
+      payout.market as any,
+      Number(payout.net_amount),
+    );
+
+    if (!valid) {
+      throw new PaymentServiceError('PAYOUT_AMOUNT_INVALID', `Montant invalide pour ce march?: ${amountError || 'invalide'}`, 400);
+    }
+
+    // Formate le numéro de téléphone
+    const { prefix, phone, error: phoneError } = formatPhoneNumberForTransfer(
+      settings.payout_phone!,
+      payout.market as any,
+    );
+
+    if (phoneError) {
+      throw new PaymentServiceError('PAYOUT_DETAILS_INCOMPLETE', `Formatage du numéro de téléphone échoué : ${phoneError}`, 400);
+    }
+
+    // Récupère la configuration CinetPay
+    await resolveCinetpayConfig();
+    const dbCfg = await (await import('../config/paymentProviders')).getProviderConfig<Record<string, any>>('cinetpay', true);
+    const tr = (dbCfg?.transfer as any) || {};
+    transferClient = new (CinetpayTransferClient as any)({
+      apiKey: tr.apiKey || process.env.CINETPAY_TRANSFER_API_KEY || '',
+      password: tr.password || process.env.CINETPAY_TRANSFER_PASSWORD || '',
+      baseUrl: tr.baseUrl || process.env.CINETPAY_TRANSFER_BASE_URL || 'https://client.cinetpay.com',
+      timeoutMs: Number(tr.timeoutMs || process.env.CINETPAY_TRANSFER_TIMEOUT_MS || 15000),
+    });
+
+    // Ajoute le contact si nécessaire
+    await transferClient.addContact([{
+      prefix,
+      phone,
+      name: settings.payout_holder_name || 'Chauffeur',
+      surname: '',
+      email: '',
+    }]);
+
+    // Envoie le retrait
+    const sendResponse = await transferClient.sendMoney({
+      contacts: [{
+        prefix,
+        phone,
+        amount: Number(payout.net_amount),
+        client_transaction_id: generateClientTransactionId('DOUT'),
+      }],
+    });
+
+    // Extrait l'ID de transaction provider
+    const providerTransferId = sendResponse.data[0]?.transaction_id || '';
+
+    // Met à jour le retrait dans la base de données
+    await pool.query(
+      `UPDATE driver_payouts 
+       SET status='processing', provider_transfer_id=$2, failure_code=NULL, failure_message=NULL, updated_at=now() 
+       WHERE id=$1 AND status <> 'paid'`,
+      [payout.id, providerTransferId]
+    );
+  } catch (error) {
+    // Si c'est une erreur CinetPay, on gère le rafraîchissement du token
+    if (error instanceof CinetpayTransferApiError) {
+      const shouldRetry = await handleTokenRefresh(transferClient, error);
+      if (shouldRetry) {
+        // On retente une fois
+        return processCinetpayDriverPayout(payout, settings);
+      }
+    }
+
+    const definitive =
+      error instanceof CinetpayConfigError ||
+      (error instanceof CinetpayTransferApiError &&
+        error.statusCode !== null &&
+        error.statusCode >= 400 &&
+        error.statusCode < 500);
+
+    if (!definitive) {
+      await pool.query(
+        `UPDATE driver_payouts 
+         SET status='processing', failure_code='unconfirmed', failure_message=$2, updated_at=now() 
+         WHERE id=$1 AND status <> 'paid'`,
+        [payout.id, (error instanceof Error ? error.message : 'Issue incertaine').slice(0, 500)]
+      );
+      return;
+    }
+
+    await pool.query(
+      `UPDATE driver_payouts 
+       SET status='failed', failure_code=$2, failure_message=$3, updated_at=now() 
+       WHERE id=$1 AND status <> 'paid'`,
+      [payout.id, 'cinetpay_refused', (error instanceof Error ? error.message : 'Retrait refusé par CinetPay').slice(0, 500)]
+    );
+  }
+}
+
 export async function requestDriverWithdrawal(driverId: string, amount?: number): Promise<{ payout: DriverPayoutRow; balance: DriverBalance; }> {
   const settings = await getDriverPayoutSettings(driverId);
   if (!settings) {
@@ -243,12 +346,6 @@ export async function requestDriverWithdrawal(driverId: string, amount?: number)
     );
   }
 
-  const driverMarket = ((settings as any).market || 'CI').toUpperCase();
-  if (resolvePaymentProvider(driverMarket as any) === 'cinetpay') {
-    throw new PaymentServiceError('PAYMENT_PROVIDER_NOT_SUPPORTED', "Le retrait automatique n'est pas encore disponible pour ce marché (CinetPay). Contactez le support.", 422, { market: driverMarket });
-  }
-  // Ensure PawaPay is configured before creating the withdrawal record.
-  getPawapayConfig();
 
   // Solde + retrait actif + insertion dans UNE transaction : deux retraits
   // concurrents ne peuvent pas passer le même solde disponible.
@@ -312,61 +409,70 @@ export async function requestDriverWithdrawal(driverId: string, amount?: number)
     dbClient.release();
   }
   const { currency } = balance;
+  const driverMarket = ((settings as any).market || 'CI').toUpperCase();
 
-  // Attempt immediate PawaPay send (best-effort). If config/network is uncertain,
+  // Attempt immediate send (best-effort). If config/network is uncertain,
   // the row remains scheduled/processing with failure_code for later reconciliation.
   try {
-    const config = getPawapayConfig();
-    const client = new PawapayClient(config);
-    const payoutId = createPayoutId();
-    // mark processing before network call
-    await pool.query(
-      `UPDATE driver_payouts SET status='processing', provider_transfer_id=$2, failure_code=NULL, failure_message=NULL, updated_at=now() WHERE id=$1 AND status='scheduled'`,
-      [payout.id, payoutId]
-    );
-
-    const response = await client.createPayout({
-      payoutId,
-      amount: requested.toFixed(0),
-      currency: currency as PawapayCurrency,
-      recipient: {
-        type: 'MMO',
-        accountDetails: {
-          phoneNumber: formatPhoneNumberForPawapay(settings.payout_phone!, (settings.market || 'CI') as any),
-          provider: settings.payout_provider!.trim().toUpperCase(),
-        },
-      },
-      metadata: [{ driverId: String(driverId).slice(0, 200) }, { payoutRef: payout.reference.slice(0, 200) }],
-    });
-
-    if (response.status === 'ACCEPTED' || response.status === 'DUPLICATE_IGNORED') {
-      // PawaPay accepted/duplicate: keep processing; final state will come from status checks/reconcile.
+    if (resolvePaymentProvider(driverMarket as any) === 'cinetpay') {
+      // Traite les retraits CinetPay
+      await processCinetpayDriverPayout(payout, settings);
+    } else {
+      // Traite les retraits PawaPay
+      const config = await resolvePawapayConfig();
+      const client = new PawapayClient(config);
+      const payoutId = createPayoutId();
+      // mark processing before network call
       await pool.query(
-        `UPDATE driver_payouts SET provider_transfer_id=$2, status='processing', updated_at=now() WHERE id=$1`,
+        `UPDATE driver_payouts SET status='processing', provider_transfer_id=$2, failure_code=NULL, failure_message=NULL, updated_at=now() WHERE id=$1 AND status='scheduled'`,
         [payout.id, payoutId]
       );
-      // opportunistic status check
-      try {
-        const lookup = await client.getPayoutStatus(payoutId);
-        if (lookup.status === 'FOUND') {
-          if (lookup.data.status === 'COMPLETED') {
-            await pool.query(`UPDATE driver_payouts SET status='paid', paid_at=now(), failure_code=NULL, failure_message=NULL, updated_at=now() WHERE id=$1 AND status <> 'paid'`, [payout.id]);
-          } else if (lookup.data.status === 'FAILED' || lookup.data.status === 'REJECTED') {
-            await pool.query(`UPDATE driver_payouts SET status='failed', failure_code=$2, failure_message=$3, updated_at=now() WHERE id=$1 AND status <> 'paid'`, [payout.id, String(lookup.data.status).toLowerCase(), (lookup.data.failureReason?.failureMessage || 'Reversement refusé par pawaPay.').slice(0, 500)]);
+
+      const response = await client.createPayout({
+        payoutId,
+        amount: requested.toFixed(0),
+        currency: currency as PawapayCurrency,
+        recipient: {
+          type: 'MMO',
+          accountDetails: {
+            phoneNumber: formatPhoneNumberForPawapay(settings.payout_phone!, (settings.market || 'CI') as any),
+            provider: settings.payout_provider!.trim().toUpperCase(),
+          },
+        },
+        metadata: [{ driverId: String(driverId).slice(0, 200) }, { payoutRef: payout.reference.slice(0, 200) }],
+      });
+
+      if (response.status === 'ACCEPTED' || response.status === 'DUPLICATE_IGNORED') {
+        // PawaPay accepted/duplicate: keep processing; final state will come from status checks/reconcile.
+        await pool.query(
+          `UPDATE driver_payouts SET provider_transfer_id=$2, status='processing', updated_at=now() WHERE id=$1`,
+          [payout.id, payoutId]
+        );
+        // opportunistic status check
+        try {
+          const lookup = await client.getPayoutStatus(payoutId);
+          if (lookup.status === 'FOUND') {
+            if (lookup.data.status === 'COMPLETED') {
+              await pool.query(`UPDATE driver_payouts SET status='paid', paid_at=now(), failure_code=NULL, failure_message=NULL, updated_at=now() WHERE id=$1 AND status <> 'paid'`, [payout.id]);
+            } else if (lookup.data.status === 'FAILED' || lookup.data.status === 'REJECTED') {
+              await pool.query(`UPDATE driver_payouts SET status='failed', failure_code=$2, failure_message=$3, updated_at=now() WHERE id=$1 AND status <> 'paid'`, [payout.id, String(lookup.data.status).toLowerCase(), (lookup.data.failureReason?.failureMessage || 'Reversement refusé par pawaPay.').slice(0, 500)]);
+            }
           }
+        } catch {
+          // ignore - reconcile later
         }
-      } catch {
-        // ignore - reconcile later
+      } else {
+        // REJECTED
+        await pool.query(
+          `UPDATE driver_payouts SET status='failed', failure_code='rejected', failure_message=$2, updated_at=now() WHERE id=$1 AND status <> 'paid'`,
+          [payout.id, (response.failureReason?.failureMessage || 'Reversement rejeté par pawaPay.').slice(0, 500)]
+        );
       }
-    } else {
-      // REJECTED
-      await pool.query(
-        `UPDATE driver_payouts SET status='failed', failure_code='rejected', failure_message=$2, updated_at=now() WHERE id=$1 AND status <> 'paid'`,
-        [payout.id, (response.failureReason?.failureMessage || 'Reversement rejeté par pawaPay.').slice(0, 500)]
-      );
     }
   } catch (err) {
-    if (isDefinitivePawapayError(err)) {
+    if (resolvePaymentProvider(driverMarket as any) === 'cinetpay') {
+      // Erreur CinetPay déjà gérée dans processCinetpayDriverPayout
+    } else if (isDefinitivePawapayError(err)) {
       await pool.query(
         `UPDATE driver_payouts SET status='failed', failure_code=$2, failure_message=$3, updated_at=now() WHERE id=$1 AND status <> 'paid'`,
         [payout.id, err instanceof PawapayApiError ? 'pawapay_refused' : 'pawapay_config', ((err as Error).message || 'Reversement refusé.').slice(0, 500)]
@@ -399,7 +505,7 @@ export interface DriverPayoutReconcileResult {
 export async function reconcileDriverPayoutsPawapay(now: Date = new Date()): Promise<DriverPayoutReconcileResult> {
   if (!isPawapayProvider()) return { skipped: true, checked: 0, updated: 0, requeued: 0 };
   try {
-    getPawapayConfig();
+    await resolvePawapayConfig();
   } catch (err) {
     if (err instanceof PawapayConfigError) return { skipped: true, checked: 0, updated: 0, requeued: 0 };
     throw err;
@@ -415,7 +521,7 @@ export async function reconcileDriverPayoutsPawapay(now: Date = new Date()): Pro
   const rows = r.rows as DriverPayoutRow[];
   let updated = 0;
   let requeued = 0;
-  const client = new PawapayClient(getPawapayConfig());
+  const client = new PawapayClient(await resolvePawapayConfig());
 
   for (const payout of rows) {
     if (!payout.provider_transfer_id) {

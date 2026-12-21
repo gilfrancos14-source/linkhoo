@@ -8,6 +8,8 @@ const TEST_EMAIL = 'test-security@example.com';
 const TEST_ROOM_ID = 'test-room-security';
 const TEST_ROOM_TITLE = 'Test Room Security';
 const TEST_GERANT_ID = '11111111-1111-4111-8111-111111111111';
+// Année future pour les séjours : les dates passées sont refusées (P0.4).
+const FUTURE_YEAR = new Date().getUTCFullYear() + 2;
 
 /**
  * Tests d'intégration des mesures anti-spam (migrations 0040-0042).
@@ -70,22 +72,22 @@ describe('Sécurité des réservations', () => {
   }
 
   test('Devrait autoriser une réservation en attente sans bloquer les dates', async () => {
-    const { data: first, error } = await createReservation(TEST_EMAIL, '2025-01-15', '2025-01-20');
+    const { data: first, error } = await createReservation(TEST_EMAIL, `${FUTURE_YEAR}-01-15`, `${FUTURE_YEAR}-01-20`);
     expect(error).toBeNull();
     expect((first as any[])[0].statut).toBe('en_attente');
 
     // Une seconde réservation d'un autre client sur les mêmes dates est acceptée
     // (les demandes en attente ne bloquent pas le calendrier).
-    const { data: second, error: secondError } = await createReservation('test2@example.com', '2025-01-15', '2025-01-20');
+    const { data: second, error: secondError } = await createReservation('test2@example.com', `${FUTURE_YEAR}-01-15`, `${FUTURE_YEAR}-01-20`);
     expect(secondError).toBeNull();
     expect((second as any[])[0].statut).toBe('en_attente');
   });
 
   test('Devrait bloquer plus de 2 réservations en attente par client et par chambre', async () => {
-    await createReservation(TEST_EMAIL, '2025-02-15', '2025-02-20');
-    await createReservation(TEST_EMAIL, '2025-03-15', '2025-03-20');
+    await createReservation(TEST_EMAIL, `${FUTURE_YEAR}-02-15`, `${FUTURE_YEAR}-02-20`);
+    await createReservation(TEST_EMAIL, `${FUTURE_YEAR}-03-15`, `${FUTURE_YEAR}-03-20`);
 
-    const { error } = await createReservation(TEST_EMAIL, '2025-04-15', '2025-04-20');
+    const { error } = await createReservation(TEST_EMAIL, `${FUTURE_YEAR}-04-15`, `${FUTURE_YEAR}-04-20`);
     expect(error).toBeDefined();
     expect(error!.message).toContain('TOO_MANY_PENDING_PER_CLIENT_PER_ROOM');
   });
@@ -93,17 +95,17 @@ describe('Sécurité des réservations', () => {
   test('Devrait bloquer plus de 5 réservations en attente par chambre', async () => {
     for (let i = 0; i < 5; i++) {
       const month = String(i + 1).padStart(2, '0');
-      const { error } = await createReservation(`client${i}@example.com`, `2025-${month}-15`, `2025-${month}-20`);
+      const { error } = await createReservation(`client${i}@example.com`, `${FUTURE_YEAR}-${month}-15`, `${FUTURE_YEAR}-${month}-20`);
       expect(error).toBeNull();
     }
 
-    const { error } = await createReservation('client6@example.com', '2025-06-15', '2025-06-20');
+    const { error } = await createReservation('client6@example.com', `${FUTURE_YEAR}-06-15`, `${FUTURE_YEAR}-06-20`);
     expect(error).toBeDefined();
     expect(error!.message).toContain('TOO_MANY_PENDING_PER_ROOM');
   });
 
   test('Devrait bloquer les dates pour les réservations confirmées', async () => {
-    const { data: created } = await createReservation(TEST_EMAIL, '2025-05-15', '2025-05-20');
+    const { data: created } = await createReservation(TEST_EMAIL, `${FUTURE_YEAR}-05-15`, `${FUTURE_YEAR}-05-20`);
     const id = (created as any[])[0].id;
 
     const { data: confirmed } = await dbAdmin.rpc('confirm_reservation_checked', {
@@ -111,13 +113,13 @@ describe('Sécurité des réservations', () => {
     });
     expect((confirmed as any[])[0].statut).toBe('confirmee');
 
-    const { error } = await createReservation('test2@example.com', '2025-05-15', '2025-05-20');
+    const { error } = await createReservation('test2@example.com', `${FUTURE_YEAR}-05-15`, `${FUTURE_YEAR}-05-20`);
     expect(error).toBeDefined();
     expect(error!.message).toContain('DATE_CONFLICT');
   });
 
   test('Devrait annuler automatiquement les réservations confirmées non payées après 24h', async () => {
-    const { data: created } = await createReservation(TEST_EMAIL, '2025-07-15', '2025-07-20');
+    const { data: created } = await createReservation(TEST_EMAIL, `${FUTURE_YEAR}-07-15`, `${FUTURE_YEAR}-07-20`);
     const id = (created as any[])[0].id;
     await dbAdmin.rpc('confirm_reservation_checked', { p_reservation_id: id });
 
@@ -152,5 +154,55 @@ describe('Sécurité des réservations', () => {
     expect(cancelled).not.toBeNull();
     expect(cancelled!.statut).toBe('annulee');
     expect(cancelled!.annulee_reason).toBe('payment_timeout');
+  });
+
+  test('Devrait refuser la création puis la confirmation de dates passées', async () => {
+    const { error: createError } = await createReservation(TEST_EMAIL, '2020-01-15', '2020-01-20');
+    expect(createError).toBeDefined();
+    expect(createError!.message).toContain('DATE_IN_PAST');
+
+    const { data: created } = await createReservation(TEST_EMAIL, `${FUTURE_YEAR}-08-15`, `${FUTURE_YEAR}-08-20`);
+    const id = (created as any[])[0].id;
+    const { error: backdateError } = await dbAdmin
+      .from('reservations')
+      .update({ date_debut: '2020-01-15', date_fin: '2020-01-20' })
+      .eq('id', id);
+    expect(backdateError).toBeNull();
+
+    const { error: confirmError } = await dbAdmin.rpc('confirm_reservation_checked', {
+      p_reservation_id: id,
+    });
+    expect(confirmError).toBeDefined();
+    expect(confirmError!.message).toContain('DATE_IN_PAST');
+  });
+
+  test('Devrait refuser la confirmation d’une réservation annulée ou déjà confirmée', async () => {
+    const { data: created } = await createReservation(TEST_EMAIL, `${FUTURE_YEAR}-09-15`, `${FUTURE_YEAR}-09-20`);
+    const id = (created as any[])[0].id;
+    const { error: confirmError } = await dbAdmin.rpc('confirm_reservation_checked', {
+      p_reservation_id: id,
+    });
+    expect(confirmError).toBeNull();
+
+    // Rejeu sur une réservation déjà confirmée : transition refusée.
+    const { error: replayError } = await dbAdmin.rpc('confirm_reservation_checked', {
+      p_reservation_id: id,
+    });
+    expect(replayError).toBeDefined();
+    expect(replayError!.message).toContain('RESERVATION_NOT_PENDING');
+
+    const { data: other } = await createReservation('test2@example.com', `${FUTURE_YEAR}-10-15`, `${FUTURE_YEAR}-10-20`);
+    const otherId = (other as any[])[0].id;
+    const { error: cancelError } = await dbAdmin
+      .from('reservations')
+      .update({ statut: 'annulee' })
+      .eq('id', otherId);
+    expect(cancelError).toBeNull();
+
+    const { error: cancelledConfirmError } = await dbAdmin.rpc('confirm_reservation_checked', {
+      p_reservation_id: otherId,
+    });
+    expect(cancelledConfirmError).toBeDefined();
+    expect(cancelledConfirmError!.message).toContain('RESERVATION_NOT_PENDING');
   });
 });

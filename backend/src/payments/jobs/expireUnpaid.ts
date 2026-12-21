@@ -5,8 +5,6 @@
  */
 
 import { dbAdmin } from '../../config/db';
-import { getPawapayConfig, PawapayConfigError } from '../pawapay/config';
-import type { PawapayCurrency } from '../pawapay/types';
 import {
   claimSucceededPayment,
   OPEN_PAYMENT_STATUSES,
@@ -21,7 +19,7 @@ interface StalePaymentRow {
   reference: string;
   purpose: string;
   amount: number;
-  currency: PawapayCurrency;
+  currency: string;
   reservation_id: string | null;
 }
 
@@ -42,16 +40,6 @@ export interface ExpireUnpaidResult {
 export async function expireUnpaidBookings(
   now: Date = new Date(),
 ): Promise<ExpireUnpaidResult> {
-  try {
-    getPawapayConfig();
-  } catch (error) {
-    if (error instanceof PawapayConfigError) {
-      console.warn(`[payments:expire] pawaPay non configuré : ${error.code}`);
-      return { checked: 0, expired: 0, claimed: 0, cancelledReservations: 0, skipped: true };
-    }
-    throw error;
-  }
-
   const nowIso = now.toISOString();
   const expiryCutoff = new Date(now.getTime() - EXPIRE_GRACE_MS).toISOString();
 

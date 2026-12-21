@@ -264,6 +264,26 @@ export async function ingestMissionDriverLocation(params: {
   return getMissionTracking(params.missionId, now);
 }
 
+/**
+ * Alimente le suivi de la mission active du chauffeur (s'il y en a une).
+ * Retourne null si le chauffeur n'a ni mission `accepted` ni `in_progress`.
+ */
+export async function ingestActiveMissionLocation(
+  driverId: string,
+  location: DriverLocationInput,
+): Promise<MissionTrackingSnapshot | null> {
+  const active = await pool.query(
+    `SELECT id FROM missions
+     WHERE driver_id = $1 AND status IN ('accepted', 'in_progress')
+     ORDER BY updated_at DESC NULLS LAST
+     LIMIT 1`,
+    [driverId],
+  );
+  const missionId = active.rows[0]?.id;
+  if (!missionId) return null;
+  return ingestMissionDriverLocation({ missionId: String(missionId), driverId, location });
+}
+
 export async function getMissionTracking(missionId: string, now = new Date()): Promise<MissionTrackingSnapshot> {
   const mission = await getMissionRow(missionId);
   if (!mission) throw new Error('Mission not found');

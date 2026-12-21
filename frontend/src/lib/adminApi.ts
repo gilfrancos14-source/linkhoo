@@ -866,4 +866,33 @@ export const apiAdmin = {
       method: 'PATCH',
       body: JSON.stringify(data),
     }),
+
+  // --- Payment providers (CinetPay / PawaPay) ---
+  getPaymentProviders: () =>
+    adminRequest<{ success: boolean; data: Array<{ provider: 'cinetpay' | 'pawapay'; hasConfig: boolean; lastUpdated: string | null; status: 'active' | 'inactive' | 'error' }> }>('/admin/payment-providers/providers'),
+
+  getPaymentProviderConfig: (provider: 'cinetpay' | 'pawapay') =>
+    adminRequest<{ success: boolean; data: Record<string, unknown> }>(`/admin/payment-providers/providers/${provider}`),
+
+  savePaymentProviderConfig: (provider: 'cinetpay' | 'pawapay', config: Record<string, unknown>) =>
+    adminRequest<{ success: boolean; message: string }>(`/admin/payment-providers/providers/${provider}`, {
+      method: 'POST',
+      body: JSON.stringify({ config }),
+    }),
+
+  testPaymentProviderConnection: (provider: 'cinetpay' | 'pawapay', config: Record<string, unknown>) =>
+    adminRequest<{ success: boolean; data: { success: boolean; message?: string; details?: unknown } }>(`/admin/payment-providers/providers/${provider}/test`, {
+      method: 'POST',
+      body: JSON.stringify({ config }),
+    }),
+
+  deletePaymentProviderConfig: (provider: 'cinetpay' | 'pawapay') =>
+    adminRequest<{ success: boolean; message: string }>(`/admin/payment-providers/providers/${provider}`, {
+      method: 'DELETE',
+    }),
+
+  getPaymentProviderAudits: (provider?: 'cinetpay' | 'pawapay') =>
+    adminRequest<{ success: boolean; data: Array<{ id: string; provider: string; action: string; actor_admin_id: string | null; details: any; created_at: string }> }>(
+      `/admin/payment-providers/providers-audits${provider ? `?provider=${provider}` : ''}`
+    ),
 };

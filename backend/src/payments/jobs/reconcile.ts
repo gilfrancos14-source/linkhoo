@@ -11,8 +11,6 @@
  */
 
 import { dbAdmin } from '../../config/db';
-import { getPawapayConfig, PawapayConfigError } from '../pawapay/config';
-import type { PawapayCurrency } from '../pawapay/types';
 import {
   claimSucceededPayment,
   OPEN_PAYMENT_STATUSES,
@@ -28,7 +26,7 @@ interface PendingPaymentRow {
   reference: string;
   purpose: string;
   amount: number;
-  currency: PawapayCurrency;
+  currency: string;
 }
 
 export interface ReconcileResult {
@@ -53,16 +51,6 @@ function normalizeTerminalStatus(status: string): NonTerminalStatus | null {
 export async function reconcilePendingPayments(
   now: Date = new Date(),
 ): Promise<ReconcileResult> {
-  try {
-    getPawapayConfig();
-  } catch (error) {
-    if (error instanceof PawapayConfigError) {
-      console.warn(`[payments:reconcile] pawaPay non configuré : ${error.code}`);
-      return { checked: 0, claimed: 0, closed: 0, skipped: true };
-    }
-    throw error;
-  }
-
   const cutoff = new Date(now.getTime() - RECONCILE_MIN_AGE_MS).toISOString();
   const { data, error } = await dbAdmin
     .from('payments')

@@ -30,23 +30,20 @@ import { startLeaderElection } from './utils/leaderElection';
 import { initializeLocationTrackingTables } from './db/initLocationTracking';
 import pawapayWebhookRouter from './routes/pawapayWebhook';
 import cinetpayWebhookRouter from './routes/cinetpayWebhook';
+import cinetpayTransferWebhookRouter from './routes/cinetpayTransferWebhook';
 import { ChatWebSocketService } from './services/chatWebSocket';
 import { initializeTrackingService } from './services/locationTracking';
 import { locationTrackingApiService } from './services/locationTrackingApi';
 
 const isProduction = process.env.NODE_ENV === 'production';
 
-// pawaPay est l'unique prestataire de paiement. Ses clés sont exigées au
-// démarrage : un serveur sans token pawaPay exposerait un checkout non
-// configuré et échouerait silencieusement au moment du paiement.
-//
-// pawaPay n'a pas de secret partagé : les callbacks sont signés en
-// RFC 9421 / ECDSA P-256 avec une clé publique récupérée à la volée.
+// Les prestataires de paiement (pawaPay pour CG/GA, CinetPay pour les autres
+// marchés) sont validés à l'usage : un serveur ne doit pas refuser de démarrer
+// parce que les clés d'un prestataire non utilisé sur ses marchés manquent.
+// En production, chaque appel réel échoue explicitement si ses clés manquent.
 const requiredEnvVars = [
   'CLERK_SECRET_KEY',
   'ADMIN_JWT_SECRET',
-  'PAWAPAY_API_KEY',
-  'PAWAPAY_MERCHANT_ID',
 ];
 for (const envVar of requiredEnvVars) {
   if (!process.env[envVar]) {
@@ -293,6 +290,16 @@ app.use('/api/webhooks/pawapay', webhookLimiter, express.json({
   },
 }));
 
+// CinetPay — notifications POST `application/x-www-form-urlencoded`.
+// Le parseur urlencoded est monté ici (avant le parser global) pour que le
+// corps soit décodé en champs `cpm_*` exploitables par la vérification HMAC.
+app.use(
+  '/api/payments/cinetpay',
+  webhookLimiter,
+  express.urlencoded({ extended: false, limit: '1mb' }),
+  express.json({ limit: '1mb' }),
+);
+
 // Parser global — pour toutes les autres routes.
 app.use(express.json({ limit: '1mb' }));
 
@@ -326,6 +333,7 @@ app.use('/api/auth', requireClerkAuth, authLimiter, authRouter);
 // Ici on ne monte que le router : `req.rawBody` est déjà peuplé.
 app.use('/api/webhooks/pawapay', pawapayWebhookRouter);
 app.use('/api/payments/cinetpay', cinetpayWebhookRouter);
+app.use('/api/webhooks/cinetpay/transfer', cinetpayTransferWebhookRouter);
 
 // Surface admin canonique (les alias legacy ont �t� retir�s).
 app.use('/api/admin/login', adminLoginLimiter);
@@ -349,6 +357,8 @@ app.use(errorHandler);
 
 const server = app.listen(port, () => {
   console.log(`Server running on http://localhost:${port}`);
+
+  // Plan B : expiration périodique des missions pending (P1.2 déplacée en job leader-elected)
   
   // Initialize location tracking tables
   void initializeLocationTrackingTables().catch(error => {
@@ -363,7 +373,7 @@ const server = app.listen(port, () => {
   // confirmation : on le signale explicitement au démarrage.
   if (process.env.NODE_ENV === 'production' && process.env.PAYMENTS_APPLY_EVENTS !== 'true') {
     console.warn(
-      '[paiements] PAYMENTS_APPLY_EVENTS n\'est pas activé : les webhooks pawaPay sont ignorés.',
+      '[paiements] PAYMENTS_APPLY_EVENTS n\'est pas activé : les webhooks de paiement sont ignorés.',
     );
   }
 

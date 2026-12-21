@@ -11,13 +11,13 @@ import { attachTranslations, enqueueTranslations, resolveLocale } from '../i18n/
 const router = Router();
 /** Surface publique : lectures uniquement. */
 export const publicRouter = Router();
-/** Surface admin : �critures s�curis�es. */
+/** Surface admin : écritures sécurisées. */
 export const adminRouter = Router();
 
 const listCategories = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedQuery = marketQuerySchema.safeParse(req.query);
-    if (!parsedQuery.success) return res.status(400).json({ error: 'Param�tres invalides' });
+    if (!parsedQuery.success) return res.status(400).json({ error: 'Paramètres invalides' });
     let query = dbPublic.from('categories').select(CATEGORY_COLUMNS);
     if (parsedQuery.data.market) query = query.eq('market', parsedQuery.data.market);
     const { data, error } = await query;
@@ -29,7 +29,7 @@ const listCategories = async (req: Request, res: Response, next: NextFunction) =
 const createCategory = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsedBody = categoryCreateSchema.safeParse(req.body);
-    if (!parsedBody.success) return res.status(400).json({ error: 'Donn�es de cat�gorie invalides' });
+    if (!parsedBody.success) return res.status(400).json({ error: 'Données de catégorie invalides' });
     const { data, error } = await dbAdmin
       .from('categories')
       .insert({ id: randomUUID(), ...parsedBody.data })
@@ -46,7 +46,7 @@ const updateCategory = async (req: Request, res: Response, next: NextFunction) =
     const parsedParams = idParamsSchema.safeParse(req.params);
     const parsedBody = categoryUpdateSchema.safeParse(req.body);
     if (!parsedParams.success || !parsedBody.success || Object.keys(parsedBody.data).length === 0) {
-      return res.status(400).json({ error: 'Donn�es de cat�gorie invalides' });
+      return res.status(400).json({ error: 'Données de catégorie invalides' });
     }
     const { data, error } = await dbAdmin
       .from('categories')
@@ -55,7 +55,7 @@ const updateCategory = async (req: Request, res: Response, next: NextFunction) =
       .select(CATEGORY_COLUMNS)
       .maybeSingle();
     if (error) throw error;
-    if (!data) return res.status(404).json({ error: 'Cat�gorie introuvable' });
+    if (!data) return res.status(404).json({ error: 'Catégorie introuvable' });
     void enqueueTranslations('category', data.id, data as Record<string, unknown>);
     res.json(data);
   } catch (err) { next(err); }
@@ -72,7 +72,7 @@ const deleteCategory = async (req: Request, res: Response, next: NextFunction) =
       .select('id')
       .maybeSingle();
     if (error) throw error;
-    if (!data) return res.status(404).json({ error: 'Cat�gorie introuvable' });
+    if (!data) return res.status(404).json({ error: 'Catégorie introuvable' });
     res.status(204).send();
   } catch (err) { next(err); }
 };
@@ -80,7 +80,7 @@ const deleteCategory = async (req: Request, res: Response, next: NextFunction) =
 router.get('/', listCategories);
 publicRouter.get('/', listCategories);
 
-// Legacy writes (s�curis�es admin) - alias conserv�s
+// Legacy writes (sécurisées admin) - alias conservés
 router.post('/', requireAdminAuth, requirePermission('categories'), createCategory);
 router.put('/:id', requireAdminAuth, requirePermission('categories'), updateCategory);
 router.delete('/:id', requireAdminAuth, requirePermission('categories'), deleteCategory);

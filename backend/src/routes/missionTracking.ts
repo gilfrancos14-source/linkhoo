@@ -105,7 +105,7 @@ router.post('/:missionId/location', requireDriverAuth,
           longitude: payload.lng,
           accuracy: payload.accuracy,
           speed: payload.speed,
-        });
+        }, { skipMissionIngest: true });
       } catch (e) {
         console.warn('[mission-tracking] legacy location update failed:', (e as Error).message);
       }
