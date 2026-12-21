@@ -2,6 +2,9 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { body, query } from 'express-validator';
 import { validateRequest } from '../utils/validateRequest';
 import { pool } from '../db/pool';
+import { withTransaction } from '../db/transaction';
+import { AppError } from '../utils/errors';
+import { sendHttpError } from '../utils/httpError';
 import { sendNotification } from '../services/notifications';
 import { getTrackingService } from '../services/locationTracking';
 import { requireClerkAuth } from '../middleware/clerkAuth';
@@ -381,11 +384,8 @@ const listAvailableVehicles = async (req: Request, res: Response) => {
     });
 
   } catch (error) {
-    if (error instanceof DistanceUnavailableError) {
-      return res.status(error.status).json({ error: error.message, code: error.code });
-    }
     console.error('Get available vehicles error:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    return sendHttpError(res, error, 'Internal server error');
   }
 };
 
@@ -466,11 +466,8 @@ const getVehicleDetail = async (req: Request, res: Response) => {
     });
 
   } catch (error) {
-    if (error instanceof DistanceUnavailableError) {
-      return res.status(error.status).json({ error: error.message, code: error.code });
-    }
     console.error('Get vehicle details error:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    return sendHttpError(res, error, 'Internal server error');
   }
 };
 
@@ -629,112 +626,54 @@ const createMission = async (req: Request, res: Response) => {
     const pickupLocation = { address: pickupAddress, lat: pickupLatNum, lng: pickupLngNum };
     const destinationLocation = { address: destinationAddress, lat: destinationLatNum, lng: destinationLngNum };
 
-    // Create mission (prix calculé côté serveur, jamais fourni par le client)
-    // P1.1 : anti double-booking — on verrouille le chauffeur le temps de
-    // vérifier qu'il est dispo et sans mission active, puis on insère.
-    const client = await pool.connect();
+    // Create mission (prix calcul? c?t? serveur, jamais fourni par le client)
+    // Anti double-booking : verrouille le chauffeur, v?rifie dispo + absence de mission active.
     let missionId: string;
     try {
-      await client.query('BEGIN');
-      const driverLock = await client.query(
-        `SELECT id, status, is_available
-           FROM drivers
-          WHERE id = $1
-          FOR UPDATE`,
-        [vehicle.driver_id],
-      );
-      const lockedDriver = driverLock.rows[0] as
-        | { id: string; status: string; is_available: boolean | null }
-        | undefined;
-      if (!lockedDriver || lockedDriver.status !== 'active') {
-        await client.query('ROLLBACK');
-        return res.status(404).json({ error: 'Vehicle not found' });
-      }
-      if (lockedDriver.is_available !== true) {
-        await client.query('ROLLBACK');
-        return res.status(409).json({
-          error: 'Ce chauffeur n’est pas disponible pour le moment.',
-          code: 'DRIVER_BUSY',
-        });
-      }
-      const activeMission = await client.query(
-        `SELECT 1
-           FROM missions
-          WHERE driver_id = $1
-            AND status IN ('pending', 'accepted', 'in_progress')
-          LIMIT 1`,
-        [vehicle.driver_id],
-      );
-      if ((activeMission.rowCount ?? 0) > 0) {
-        await client.query('ROLLBACK');
-        return res.status(409).json({
-          error: 'Ce chauffeur a déjà une course en cours.',
-          code: 'DRIVER_BUSY',
-        });
-      }
+      missionId = await withTransaction(pool, async (client) => {
+        const driverLock = await client.query(
+          `SELECT id, status, is_available FROM drivers WHERE id = $1 FOR UPDATE`,
+          [vehicle.driver_id]
+        );
+        const lockedDriver = driverLock.rows[0] as { id: string; status: string; is_available: boolean | null } | undefined;
+        if (!lockedDriver || lockedDriver.status !== 'active') throw new AppError(404, 'VEHICLE_NOT_FOUND', 'Vehicle not found');
+        if (lockedDriver.is_available !== true) throw new AppError(409, 'DRIVER_BUSY', "Ce chauffeur n'est pas disponible pour le moment.");
+        const activeMission = await client.query(
+          `SELECT 1 FROM missions WHERE driver_id = $1 AND status IN ('pending', 'accepted', 'in_progress') LIMIT 1`,
+          [vehicle.driver_id]
+        );
+        if ((activeMission.rowCount ?? 0) > 0) throw new AppError(409, 'DRIVER_BUSY', 'Ce chauffeur a d?j? une course en cours.');
 
-      const missionResult = await client.query(
-        `INSERT INTO missions (
-          client_id, driver_id, pickup_address, destination_address, 
-          pickup_location, destination_location, price, pickup_time,
-          client_phone_number, airport, flight_number, arrival_time, status,
-          pickup_lat, pickup_lng, destination_lat, destination_lng, market,
-          approach_distance_m, trip_distance_m, total_distance_m, pricing_source, fare_breakdown,
-          reservation_id, vehicle_id
-        ) VALUES (
-          $1, $2, $3, $4,
-          $5, $6, $7, $8,
-          $9, $10, $11, $12, 'pending',
-          $13, $14, $15, $16, $17,
-          $18, $19, $20, $21, $22::jsonb,
-          $23, $24
-        ) RETURNING id`,
-        [
-          clientId,
-          vehicle.driver_id,
-          pickupAddress,
-          destinationAddress,
-          JSON.stringify(pickupLocation), // pickup_location
-          JSON.stringify(destinationLocation), // destination_location
-          estimatedPrice,
-          new Date(pickupTime),
-          clientPhoneNumber,
-          airport,
-          flightNumber,
-          arrivalTime ? new Date(arrivalTime) : null,
-          pickupLatNum,
-          pickupLngNum,
-          destinationLatNum,
-          destinationLngNum,
-          missionMarket,
-          fare.approachDistanceMeters,
-          fare.tripDistanceMeters,
-          fare.totalDistanceMeters,
-          fare.pricingSource,
-          JSON.stringify(fare),
-          reservationRef,
-          vehicle.id,
-        ]
-      );
-      missionId = String(missionResult.rows[0].id);
-      await client.query('COMMIT');
-    } catch (txError) {
-      try {
-        await client.query('ROLLBACK');
-      } catch {
-        // ignore rollback errors
-      }
-      // Conflit d'unicité/index (course active) : mappe en DRIVER_BUSY.
-      const code = (txError as { code?: string } | null)?.code;
-      if (code === '23505') {
-        return res.status(409).json({
-          error: 'Ce chauffeur a déjà une course en cours.',
-          code: 'DRIVER_BUSY',
-        });
-      }
+        const missionResult = await client.query(
+          `INSERT INTO missions (
+            client_id, driver_id, pickup_address, destination_address,
+            pickup_location, destination_location, price, pickup_time,
+            client_phone_number, airport, flight_number, arrival_time, status,
+            pickup_lat, pickup_lng, destination_lat, destination_lng, market,
+            approach_distance_m, trip_distance_m, total_distance_m, pricing_source, fare_breakdown,
+            reservation_id, vehicle_id
+          ) VALUES (
+            $1, $2, $3, $4,
+            $5, $6, $7, $8,
+            $9, $10, $11, $12, 'pending',
+            $13, $14, $15, $16, $17,
+            $18, $19, $20, $21, $22::jsonb,
+            $23, $24
+          ) RETURNING id`,
+          [
+            clientId, vehicle.driver_id, pickupAddress, destinationAddress,
+            JSON.stringify(pickupLocation), JSON.stringify(destinationLocation), estimatedPrice, new Date(pickupTime),
+            clientPhoneNumber, airport, flightNumber, arrivalTime ? new Date(arrivalTime) : null,
+            pickupLatNum, pickupLngNum, destinationLatNum, destinationLngNum, missionMarket,
+            fare.approachDistanceMeters, fare.tripDistanceMeters, fare.totalDistanceMeters, fare.pricingSource, JSON.stringify(fare),
+            reservationRef, vehicle.id,
+          ]
+        );
+        return String(missionResult.rows[0].id);
+      });
+    } catch (txError: any) {
+      if (txError?.code === '23505') throw new AppError(409, 'DRIVER_BUSY', 'Ce chauffeur a d?j? une course en cours.');
       throw txError;
-    } finally {
-      client.release();
     }
 
     // Notification au chauffeur : la course n'est pas encore réglée. Le prix
@@ -767,11 +706,8 @@ const createMission = async (req: Request, res: Response) => {
     });
 
   } catch (error) {
-    if (error instanceof DistanceUnavailableError) {
-      return res.status(error.status).json({ error: error.message, code: error.code });
-    }
     console.error('Create mission error:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    return sendHttpError(res, error, 'Internal server error');
   }
 };
 
@@ -818,7 +754,7 @@ const listClientMissions = async (req: Request, res: Response) => {
 
   } catch (error) {
     console.error('Get client missions error:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    return sendHttpError(res, error, 'Internal server error');
   }
 };
 
@@ -882,7 +818,7 @@ const getMissionSummary = async (req: Request, res: Response) => {
     });
   } catch (error) {
     console.error('Get taxi mission summary error:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    return sendHttpError(res, error, 'Internal server error');
   }
 };
 
@@ -1542,7 +1478,7 @@ router.get('/drivers/:driverId/ratings', async (req: Request, res: Response) => 
 
   } catch (error) {
     console.error('Get driver ratings error:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    return sendHttpError(res, error, 'Internal server error');
   }
 });
 

@@ -9,6 +9,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { pool, getPool } from '../db/pool';
+import { withTransaction } from '../db/transaction';
 import { PawapayConfigError, PAWAPAY_MARKETS, resolvePawapayConfig } from '../payments/pawapay/config';
 import { CinetpayConfigError, resolveCinetpayConfig } from '../payments/cinetpay/config';
 import { CinetpayTransferClient } from '../payments/cinetpay/transferClient';
@@ -348,65 +349,42 @@ export async function requestDriverWithdrawal(driverId: string, amount?: number)
 
 
   // Solde + retrait actif + insertion dans UNE transaction : deux retraits
-  // concurrents ne peuvent pas passer le même solde disponible.
-  const dbClient = await getPool().connect();
+  // concurrents ne peuvent pas passer le m?me solde disponible.
   let payout!: DriverPayoutRow;
   let balance!: DriverBalance;
   let requested!: number;
   try {
-    await dbClient.query('BEGIN');
-    balance = await computeDriverBalance(driverId, dbClient);
-    if (balance.available <= 0) {
-      throw new PaymentServiceError('PAYOUT_NOTHING_TO_WITHDRAW', 'Aucun montant disponible pour le moment.', 400);
-    }
-    requested = amount === undefined ? balance.available : Math.trunc(amount);
-    if (!Number.isFinite(requested) || requested <= 0 || requested > balance.available) {
-      throw new PaymentServiceError(
-        'PAYOUT_AMOUNT_INVALID',
-        `Le montant doit être compris entre 1 et ${balance.available} ${balance.currency}.`,
-        400,
-        { available: balance.available, currency: balance.currency }
+    ({ payout, balance, requested } = await withTransaction(getPool(), async (dbClient) => {
+      const bal = await computeDriverBalance(driverId, dbClient);
+      if (bal.available <= 0) {
+        throw new PaymentServiceError('PAYOUT_NOTHING_TO_WITHDRAW', 'Aucun montant disponible pour le moment.', 400);
+      }
+      const reqAmount = amount === undefined ? bal.available : Math.trunc(amount);
+      if (!Number.isFinite(reqAmount) || reqAmount <= 0 || reqAmount > bal.available) {
+        throw new PaymentServiceError('PAYOUT_AMOUNT_INVALID', `Le montant doit ?tre compris entre 1 et ${bal.available} ${bal.currency}.`, 400, { available: bal.available, currency: bal.currency });
+      }
+      const active = await dbClient.query(`SELECT id FROM driver_payouts WHERE driver_id = $1 AND status IN ('scheduled','processing') LIMIT 1`, [driverId]);
+      if (active.rows.length > 0) {
+        throw new PaymentServiceError('PAYOUT_WITHDRAWAL_PENDING', 'Un retrait est d?j? en cours de traitement.', 409);
+      }
+      const now = new Date();
+      const insert = await dbClient.query(
+        `INSERT INTO driver_payouts (
+          reference, driver_id, market, gross_amount, net_amount, currency,
+          destination_type, destination_phone, destination_provider, destination_holder_name,
+          status, requested_at, scheduled_for
+        ) VALUES ($1,$2,$3,$4,$5,$6,'mobile_money',$7,$8,$9,'scheduled',$10,$10)
+        RETURNING *`,
+        [newReference(now), driverId, settings.market || 'CI', reqAmount, reqAmount, bal.currency, settings.payout_phone, settings.payout_provider, settings.payout_holder_name, now.toISOString()]
       );
-    }
-    const active = await dbClient.query(
-      `SELECT id FROM driver_payouts WHERE driver_id = $1 AND status IN ('scheduled','processing') LIMIT 1`,
-      [driverId]
-    );
-    if (active.rows.length > 0) {
-      throw new PaymentServiceError('PAYOUT_WITHDRAWAL_PENDING', 'Un retrait est déjà en cours de traitement.', 409);
-    }
-    const now = new Date();
-    const insert = await dbClient.query(
-      `INSERT INTO driver_payouts (
-        reference, driver_id, market, gross_amount, net_amount, currency,
-        destination_type, destination_phone, destination_provider, destination_holder_name,
-        status, requested_at, scheduled_for
-      ) VALUES ($1,$2,$3,$4,$5,$6,'mobile_money',$7,$8,$9,'scheduled',$10,$10)
-      RETURNING *`,
-      [
-        newReference(now),
-        driverId,
-        settings.market || 'CI',
-        requested,
-        requested,
-        balance.currency,
-        settings.payout_phone,
-        settings.payout_provider,
-        settings.payout_holder_name,
-        now.toISOString(),
-      ]
-    );
-    payout = insert.rows[0] as DriverPayoutRow;
-    await dbClient.query('COMMIT');
+      return { payout: insert.rows[0] as DriverPayoutRow, balance: bal, requested: reqAmount };
+    }));
   } catch (err: any) {
-    await dbClient.query('ROLLBACK').catch(() => undefined);
-    // Index partiel uq_driver_payouts_active : un doublon concurrent = retrait déjà en cours.
+    // Index partiel uq_driver_payouts_active : un doublon concurrent = retrait d?j? en cours.
     if (err?.code === '23505') {
-      throw new PaymentServiceError('PAYOUT_WITHDRAWAL_PENDING', 'Un retrait est déjà en cours de traitement.', 409);
+      throw new PaymentServiceError('PAYOUT_WITHDRAWAL_PENDING', 'Un retrait est d?j? en cours de traitement.', 409);
     }
     throw err;
-  } finally {
-    dbClient.release();
   }
   const { currency } = balance;
   const driverMarket = ((settings as any).market || 'CI').toUpperCase();

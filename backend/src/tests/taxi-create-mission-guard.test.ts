@@ -28,23 +28,31 @@ vi.mock('@clerk/backend', () => ({
   createClerkClient: vi.fn(),
 }));
 
-vi.mock('../services/taxiPricing', () => ({
-  calculateTaxiFare: vi.fn(async () => ({
-    price: 2500,
-    currency: 'XOF',
-    approachDistanceMeters: 1000,
-    tripDistanceMeters: 5000,
-    totalDistanceMeters: 6000,
-    estimatedDurationMinutes: 15,
-    pricingSource: 'osrm',
-    breakdown: { source: 'osrm' },
-  })),
-  estimateRouteLeg: vi.fn(),
-  getTaxiFareConfigAsync: vi.fn(),
-  isValidLatLng: (p: { lat: number; lng: number }) =>
-    Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180,
-  parseDriverLocation: vi.fn(() => null),
-}));
+vi.mock('../services/taxiPricing', () => {
+  class DistanceUnavailableError extends Error {
+    status = 503;
+    code = 'DISTANCE_PROVIDER_UNAVAILABLE';
+    constructor(message: string) { super(message); this.name = 'DistanceUnavailableError'; }
+  }
+  return {
+    DistanceUnavailableError,
+    calculateTaxiFare: vi.fn(async () => ({
+      price: 2500,
+      currency: 'XOF',
+      approachDistanceMeters: 1000,
+      tripDistanceMeters: 5000,
+      totalDistanceMeters: 6000,
+      estimatedDurationMinutes: 15,
+      pricingSource: 'osrm',
+      breakdown: { source: 'osrm' },
+    })),
+    estimateRouteLeg: vi.fn(),
+    getTaxiFareConfigAsync: vi.fn(),
+    isValidLatLng: (p: { lat: number; lng: number }) =>
+      Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180,
+    parseDriverLocation: vi.fn(() => null),
+  };
+});
 
 vi.mock('../services/geocoding', () => ({
   geocodeAddress: vi.fn(async () => null),

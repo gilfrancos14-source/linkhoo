@@ -12,6 +12,7 @@ import { getTrackingService } from '../services/locationTracking';
 import { expireStalePendingMissions } from '../services/taxiMissionExpiry';
 import { locationTrackingApiService } from '../services/locationTrackingApi';
 import { requireDriverAuth, requireDriverRegistrationAuth, requireDriverOrClerkAuth, getDriverIdentity } from '../middleware/driverAuth';
+import { sendHttpError } from '../utils/httpError';
 import {
   calculateTaxiFare,
   computeTaxiFare,
@@ -465,7 +466,7 @@ const getProfileHandler = async (req: Request, res: Response) => {
     
   } catch (error) {
     console.error('Get driver profile error:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    return sendHttpError(res, error, 'Internal server error');
   }
 };
 router.get('/profile', requireDriverAuth, getProfileHandler);
@@ -525,7 +526,7 @@ const patchAvailabilityHandler = async (req: Request, res: Response) => {
     
   } catch (error) {
     console.error('Update driver availability error:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    return sendHttpError(res, error, 'Internal server error');
   }
 };
 router.patch('/availability', requireDriverAuth, patchAvailabilityHandler);
@@ -634,7 +635,7 @@ const getMissionsHandler = async (req: Request, res: Response) => {
     
   } catch (error) {
     console.error('Get driver missions error:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    return sendHttpError(res, error, 'Internal server error');
   }
 };
 router.get('/missions', requireDriverAuth, getMissionsHandler);
@@ -937,11 +938,8 @@ const acceptMissionArgs: any[] = [requireDriverAuth,
     });
     
   } catch (error) {
-    if (error instanceof DistanceUnavailableError) {
-      return res.status(error.status).json({ error: error.message, code: error.code });
-    }
     console.error('Accept mission error:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    return sendHttpError(res, error, 'Internal server error');
   }
 }
 ];
