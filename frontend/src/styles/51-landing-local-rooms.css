@@ -281,3 +281,9 @@
     width: 76%;
   }
 }
+
+@media (max-width: 900px) {
+  .acc-local__nav {
+    display: none;
+  }
+}

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import Icon from './icons';
 import { SLIDES } from './data';
 
 export default function LandingSlider() {
@@ -28,29 +27,9 @@ export default function LandingSlider() {
           <p className="acc-slider__desc">
             {t('landing.slider.desc')}
           </p>
-          <button type="button" className="acc-slider__cta">
-            {t('landing.slider.cta')}
-            <Icon name="arrowRight" size={16} />
-          </button>
         </div>
       </div>
 
-      <button
-        type="button"
-        className="acc-slider__nav acc-slider__nav--prev"
-        aria-label={t('landing.slider.prev')}
-        onClick={() => go(index - 1)}
-      >
-        <Icon name="chevronLeft" size={20} />
-      </button>
-      <button
-        type="button"
-        className="acc-slider__nav acc-slider__nav--next"
-        aria-label={t('landing.slider.next')}
-        onClick={() => go(index + 1)}
-      >
-        <Icon name="chevronRight" size={20} />
-      </button>
 
       <div className="acc-slider__dots">
         {SLIDES.map((_, slide) => (

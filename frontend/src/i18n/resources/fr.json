@@ -138,7 +138,7 @@
     },
     "cityRooms": {
       "eyebrow": "À découvrir · {{city}}",
-      "title": "Logements disponibles · {{city}}, {{country}}",
+      "title": "Logements disponibles · {{city}}",
       "subtitle": "Découvrez les logements disponibles à {{city}}, l'une des villes les plus recherchées.",
       "viewAll": "Voir tous les logements à {{city}}",
       "from": "À partir de",

@@ -138,7 +138,7 @@
     },
     "cityRooms": {
       "eyebrow": "Explore · {{city}}",
-      "title": "Places to stay · {{city}}, {{country}}",
+      "title": "Places to stay · {{city}}",
       "subtitle": "Browse available rentals in {{city}}, one of the most searched cities.",
       "viewAll": "See all rentals in {{city}}",
       "from": "From",

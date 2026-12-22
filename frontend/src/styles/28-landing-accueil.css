@@ -1059,10 +1059,11 @@ html[data-market] .landing {
 
 .acc-review {
   overflow: hidden;
-  min-height: 150px;
-  padding: 12px 12px 10px;
+  min-height: 132px;
+  max-width: 320px;
+  padding: 10px 10px 8px;
   border: 1px solid var(--acc-line);
-  border-radius: 16px;
+  border-radius: 14px;
   background: #fff;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
   transition: transform 0.18s ease, box-shadow 0.18s ease;
@@ -1076,19 +1077,19 @@ html[data-market] .landing {
 .acc-review__head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .acc-review__avatar {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   flex-shrink: 0;
   border-radius: 9999px;
   background: var(--acc-brand-2);
   color: #fff;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
 }
 
@@ -1118,7 +1119,7 @@ html[data-market] .landing {
   display: flex;
   align-items: center;
   gap: 4px;
-  margin: 12px 0 0;
+  margin: 9px 0 0;
   color: #4b5563;
   font-size: 9px;
 }
@@ -1126,10 +1127,10 @@ html[data-market] .landing {
 .acc-review__text {
   display: -webkit-box;
   overflow: hidden;
-  margin: 8px 0 0;
+  margin: 6px 0 0;
   color: #4b5563;
   font-size: 9.5px;
-  line-height: 1.55;
+  line-height: 1.5;
   overflow-wrap: break-word;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
@@ -1658,9 +1659,10 @@ html[data-market] .landing {
 }
 
 .acc-review {
-  min-height: 160px;
-  padding: 14px;
-  border-radius: 16px;
+  min-height: 140px;
+  max-width: 320px;
+  padding: 11px;
+  border-radius: 14px;
 }
 
 .acc-review__avatar {
