@@ -104,14 +104,6 @@ export default function LandingLocalRooms({
           <div className="acc-local__heading">
             <h2 id={sectionId} className="acc-local__title">
               {t(`${keys}.title`, { country: countryName, city })}
-              <Link
-                to={viewAllHref}
-                className="acc-local__all"
-                aria-label={showAllLabel}
-                title={showAllLabel}
-              >
-                <Icon name="arrowRight" size={16} />
-              </Link>
             </h2>
           </div>
 
@@ -132,6 +124,14 @@ export default function LandingLocalRooms({
             >
               <Icon name="chevronRight" size={15} />
             </button>
+            <Link
+              to={viewAllHref}
+              className="acc-local__all"
+              aria-label={showAllLabel}
+              title={showAllLabel}
+            >
+              <Icon name="arrowRight" size={16} />
+            </Link>
           </div>
         </div>
 

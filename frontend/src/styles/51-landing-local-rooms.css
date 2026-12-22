@@ -41,7 +41,7 @@
 }
 
 .acc-local__all {
-  display: inline-flex;
+  display: none;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
@@ -283,7 +283,11 @@
 }
 
 @media (max-width: 900px) {
-  .acc-local__nav {
+  .acc-local__nav-btn {
     display: none;
+  }
+
+  .acc-local__all {
+    display: inline-flex;
   }
 }
