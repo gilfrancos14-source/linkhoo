@@ -30,7 +30,9 @@ export type ClientNotificationType =
   | 'payment_failed'
   | 'payment_refunded'
   | 'new_message'
-  | 'taxi_accepted';
+  | 'taxi_accepted'
+  | 'taxi_reassigned'
+  | 'taxi_no_driver';
 
 const EMAIL_SUBJECTS: Partial<Record<ClientNotificationType, string>> = {
   reservation_confirmed: 'Votre réservation est confirmée',
@@ -283,6 +285,63 @@ export function notifyClientTaxiAccepted(input: {
     roomId: input.roomId,
     roomTitle: input.roomTitle,
     message: `Votre chauffeur a accepté votre course taxi : prix définitif ${price} FCFA. Réglez la course depuis votre espace client.`,
+    actionPath: `/${market}/compte?view=stays`,
+  });
+}
+
+/**
+ * Un nouveau chauffeur a été assigné à la course (refus/annulation de
+ * l'ancien chauffeur ou relance de la boucle de réassignation).
+ * Identifiant déterministe par mission + nouveau chauffeur.
+ */
+export function notifyClientTaxiReassigned(input: {
+  readonly missionId: string;
+  readonly driverId: string;
+  readonly clientEmail: string | null | undefined;
+  readonly driverLabel: string;
+  readonly cancelled?: boolean;
+  readonly redispatch?: boolean;
+  readonly market?: string | null;
+  readonly roomId?: string | null;
+  readonly roomTitle?: string | null;
+}): Promise<boolean> {
+  const market = String(input.market ?? 'CI').toLowerCase();
+  const message = input.redispatch
+    ? `Un nouveau chauffeur a été assigné à votre course : ${input.driverLabel}.`
+    : `Votre chauffeur a ${input.cancelled ? 'annulé' : 'décliné'}. Nouveau chauffeur : ${input.driverLabel}.`;
+  return notifyClient({
+    id: `taxi-reassigned-${input.missionId}-${input.driverId}`,
+    clientEmail: input.clientEmail,
+    type: 'taxi_reassigned',
+    roomId: input.roomId,
+    roomTitle: input.roomTitle,
+    message,
+    actionPath: `/${market}/compte?view=stays`,
+  });
+}
+
+/**
+ * Aucun chauffeur de remplacement immédiat : le client est informé que la
+ * recherche continue (la boucle de réassignation prend le relais).
+ */
+export function notifyClientTaxiNoDriver(input: {
+  readonly missionId: string;
+  readonly fromDriverId: string | null | undefined;
+  readonly clientEmail: string | null | undefined;
+  readonly cancelled?: boolean;
+  readonly market?: string | null;
+  readonly roomId?: string | null;
+  readonly roomTitle?: string | null;
+}): Promise<boolean> {
+  const market = String(input.market ?? 'CI').toLowerCase();
+  const message = `Votre chauffeur a ${input.cancelled ? 'annulé' : 'décliné'}. Nous recherchons un autre chauffeur disponible.`;
+  return notifyClient({
+    id: `taxi-no-driver-${input.missionId}-${input.fromDriverId ?? 'initial'}`,
+    clientEmail: input.clientEmail,
+    type: 'taxi_no_driver',
+    roomId: input.roomId,
+    roomTitle: input.roomTitle,
+    message,
     actionPath: `/${market}/compte?view=stays`,
   });
 }

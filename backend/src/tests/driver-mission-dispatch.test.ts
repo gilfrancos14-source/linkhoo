@@ -10,6 +10,10 @@ import request from 'supertest';
 import { chauffeurMissionsRouter } from '../routes/drivers';
 import { pool } from '../db/pool';
 import { sendNotification } from '../services/notifications';
+import {
+  notifyClientTaxiNoDriver,
+  notifyClientTaxiReassigned,
+} from '../services/clientNotifications';
 import { createToken } from '../utils/jwt';
 import { buildTestApp } from '../testHelpers/supertestApp';
 
@@ -25,6 +29,12 @@ vi.mock('../services/notifications', () => ({
   sendNotification: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock('../services/clientNotifications', () => ({
+  notifyClientTaxiAccepted: vi.fn().mockResolvedValue(true),
+  notifyClientTaxiReassigned: vi.fn().mockResolvedValue(true),
+  notifyClientTaxiNoDriver: vi.fn().mockResolvedValue(true),
+}));
+
 const trackingMock = {
   broadcastToClient: vi.fn(),
   removeSubscriptionForMission: vi.fn(),
@@ -38,6 +48,8 @@ vi.mock('../services/locationTracking', () => ({
 const app = buildTestApp('/api/chauffeur/missions', chauffeurMissionsRouter);
 const queryMock = vi.mocked(pool.query);
 const notifyMock = vi.mocked(sendNotification);
+const notifyReassignedMock = vi.mocked(notifyClientTaxiReassigned);
+const notifyNoDriverMock = vi.mocked(notifyClientTaxiNoDriver);
 
 const DRIVER_ID = 'driver-1';
 const REPLACEMENT_DRIVER_ID = 'driver-2';
@@ -130,6 +142,8 @@ function dispatchEvents(eventType: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   notifyMock.mockResolvedValue(undefined);
+  notifyReassignedMock.mockResolvedValue(true);
+  notifyNoDriverMock.mockResolvedValue(true);
 });
 
 describe('PATCH /api/chauffeur/missions/:missionId/decline (surface canonique)', () => {
@@ -141,6 +155,9 @@ describe('PATCH /api/chauffeur/missions/:missionId/decline (surface canonique)',
         device_token: 'tok-driver-2',
         first_name: 'Awa',
         last_name: 'Traoré',
+        brand: 'Toyota',
+        model: 'Corolla',
+        license_plate: 'AB-123-CD',
       },
       clientToken: 'tok-client',
     });
@@ -160,10 +177,22 @@ describe('PATCH /api/chauffeur/missions/:missionId/decline (surface canonique)',
     );
     expect(notifyMock).toHaveBeenCalledWith(
       'tok-client',
-      "Recherche d'un autre chauffeur",
-      expect.stringContaining('décliné'),
+      'Nouveau chauffeur assigné',
+      expect.stringContaining(
+        'Votre chauffeur a décliné. Nouveau chauffeur : Awa Traoré — Toyota Corolla (AB-123-CD).',
+      ),
       { type: 'mission_reassigning', missionId: MISSION_ID },
     );
+    expect(notifyReassignedMock).toHaveBeenCalledWith({
+      missionId: MISSION_ID,
+      driverId: REPLACEMENT_DRIVER_ID,
+      clientEmail: 'client@example.com',
+      driverLabel: 'Awa Traoré — Toyota Corolla (AB-123-CD)',
+      cancelled: false,
+      redispatch: false,
+      market: 'CI',
+    });
+    expect(notifyNoDriverMock).not.toHaveBeenCalled();
   });
 
   it('sans chauffeur disponible : notifie le client et journalise dispatch_pending', async () => {
@@ -179,9 +208,17 @@ describe('PATCH /api/chauffeur/missions/:missionId/decline (surface canonique)',
     expect(notifyMock).toHaveBeenCalledWith(
       'tok-client',
       'Recherche de chauffeur en cours',
-      expect.any(String),
+      expect.stringContaining('Nous recherchons un autre chauffeur disponible.'),
       { type: 'mission_declined_pending', missionId: MISSION_ID },
     );
+    expect(notifyNoDriverMock).toHaveBeenCalledWith({
+      missionId: MISSION_ID,
+      fromDriverId: DRIVER_ID,
+      clientEmail: 'client@example.com',
+      cancelled: false,
+      market: 'CI',
+    });
+    expect(notifyReassignedMock).not.toHaveBeenCalled();
   });
 
   it('refuse une mission qui n’est plus pending (409)', async () => {
@@ -225,8 +262,54 @@ describe('PATCH /api/chauffeur/missions/:missionId/cancel (surface canonique)', 
     expect(notifyMock).toHaveBeenCalledWith(
       'tok-client',
       'Recherche de chauffeur en cours',
-      expect.any(String),
+      expect.stringContaining('Votre chauffeur a annulé.'),
       { type: 'mission_declined_pending', missionId: MISSION_ID },
+    );
+    expect(notifyNoDriverMock).toHaveBeenCalledWith({
+      missionId: MISSION_ID,
+      fromDriverId: DRIVER_ID,
+      clientEmail: 'client@example.com',
+      cancelled: true,
+      market: 'CI',
+    });
+  });
+
+  it('chauffeur annule une mission non payée : réassigne avec les détails du nouveau chauffeur', async () => {
+    mockDispatch({
+      mission: mission({ status: 'accepted', is_paid: false }),
+      clientToken: 'tok-client',
+      replacement: {
+        vehicle_id: 'vehicle-2',
+        driver_id: REPLACEMENT_DRIVER_ID,
+        device_token: 'tok-driver-2',
+        first_name: 'Awa',
+        last_name: 'Traoré',
+        brand: 'Toyota',
+        model: 'Corolla',
+        license_plate: 'AB-123-CD',
+      },
+    });
+
+    const res = await cancelCall();
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ success: true, reassigned: true });
+    expect(dispatchEvents('reassigned')).toHaveLength(1);
+    expect(notifyMock).toHaveBeenCalledWith(
+      'tok-client',
+      'Nouveau chauffeur assigné',
+      expect.stringContaining(
+        'Votre chauffeur a annulé. Nouveau chauffeur : Awa Traoré — Toyota Corolla (AB-123-CD).',
+      ),
+      { type: 'mission_reassigning', missionId: MISSION_ID },
+    );
+    expect(notifyReassignedMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        missionId: MISSION_ID,
+        driverId: REPLACEMENT_DRIVER_ID,
+        cancelled: true,
+        redispatch: false,
+      }),
     );
   });
 

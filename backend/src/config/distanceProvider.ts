@@ -148,3 +148,98 @@ export async function testGoogleMapsDistanceConnection(override?: { enabled?: bo
     clearTimeout(timeout);
   }
 }
+
+
+export const OpenRouteServiceConfigSchema = z.object({
+  enabled: z.boolean().default(false),
+  apiKey: z.string().optional().default(''),
+  timeoutMs: z.coerce.number().min(1000).max(30000).default(8000),
+  baseUrl: z.string().optional().default('https://api.heigit.org/openrouteservice'),
+  // off = ignore ORS, fallback = Google primary then ORS, primary_africa = ORS primary for African markets then Google
+  mode: z.enum(['off', 'fallback', 'primary_africa']).default('fallback'),
+});
+export type OpenRouteServiceConfig = z.infer<typeof OpenRouteServiceConfigSchema>;
+const ORS_PROVIDER = 'openrouteservice_distance' as const;
+
+function normalizeOrsBaseUrl(raw: string): string {
+  let u = String(raw || '').trim().replace(/\/+$/, '');
+  if (!u) return 'https://api.heigit.org/openrouteservice';
+  // Migration endpoint d?pr?ci? (410) -> nouvel endpoint HeiGIT
+  if (u === 'https://api.openrouteservice.org' || u === 'https://api.openrouteservice.org/ors') {
+    return 'https://api.heigit.org/openrouteservice';
+  }
+  // Si quelqu'un a mis le host heigit sans le pr?fixe service
+  if (u === 'https://api.heigit.org') return 'https://api.heigit.org/openrouteservice';
+  return u;
+}
+
+export async function saveOpenRouteServiceConfig(config: OpenRouteServiceConfig): Promise<void> {
+  const validated = OpenRouteServiceConfigSchema.parse(config);
+  if (validated.enabled && !validated.apiKey?.trim()) {
+    throw new DistanceConfigError('INVALID_CONFIG', 'La clé API OpenRouteService est requise quand ORS est activé.', 400);
+  }
+  const { error } = await dbAdmin.from('integration_provider_configs').upsert({
+    provider: ORS_PROVIDER,
+    config: cryptConfig(validated as unknown as Record<string, unknown>, 'enc'),
+    encrypted_fields: ['apiKey'],
+    updated_at: new Date().toISOString(),
+  }, { onConflict: 'provider' });
+  if (error) throw new DistanceConfigError('CONFIG_SAVE_FAILED', `Impossible de sauvegarder: ${error.message}`, 500);
+}
+
+export async function getOpenRouteServiceConfig(opts?: { revealSecrets?: boolean }): Promise<OpenRouteServiceConfig | null> {
+  const { data, error } = await dbAdmin.from('integration_provider_configs').select('config').eq('provider', ORS_PROVIDER).maybeSingle();
+  if (error) {
+    if (error.code === 'PGRST116' || error.code === '42P01') return null;
+    throw new DistanceConfigError('CONFIG_LOAD_FAILED', `Impossible de charger: ${error.message}`, 500);
+  }
+  if (!data?.config) return null;
+  const parsed = OpenRouteServiceConfigSchema.safeParse(cryptConfig((data.config || {}) as Record<string, unknown>, 'dec'));
+  if (!parsed.success) return null;
+  return opts?.revealSecrets ? parsed.data : { ...parsed.data, apiKey: maskSecret(parsed.data.apiKey) };
+}
+
+export async function getResolvedOpenRouteServiceConfig(): Promise<OpenRouteServiceConfig> {
+  const db = await getOpenRouteServiceConfig({ revealSecrets: true }).catch(() => null);
+  const envKey = (process.env.ORS_API_KEY || process.env.OPENROUTESERVICE_API_KEY || '').trim();
+  const envEnabled = String(process.env.ORS_DISTANCE_ENABLED || '').trim().toLowerCase();
+  const envMode = (process.env.ORS_DISTANCE_MODE || '').trim() as OpenRouteServiceConfig['mode'];
+  return {
+    enabled: db?.enabled ?? (envEnabled === 'true' ? true : envEnabled === 'false' ? false : Boolean(envKey)),
+    apiKey: db?.apiKey?.trim() || envKey,
+    timeoutMs: db?.timeoutMs ?? (Number(process.env.ORS_TIMEOUT_MS) || 8000),
+    baseUrl: normalizeOrsBaseUrl(db?.baseUrl?.trim() || process.env.ORS_BASE_URL || 'https://api.heigit.org/openrouteservice'),
+    mode: db?.mode ?? (['off', 'fallback', 'primary_africa'].includes(envMode) ? envMode : 'fallback'),
+  };
+}
+
+export async function testOpenRouteServiceConnection(override?: { enabled?: boolean; apiKey?: string; timeoutMs?: number; baseUrl?: string }): Promise<{ success: boolean; message: string; details?: unknown }> {
+  const base = await getResolvedOpenRouteServiceConfig();
+  const overrideKey = typeof override?.apiKey === 'string' ? override.apiKey.trim() : '';
+  const apiKey = overrideKey && !overrideKey.includes('***') ? overrideKey : base.apiKey;
+  const timeoutMs = Number(override?.timeoutMs) > 0 ? Number(override?.timeoutMs) : base.timeoutMs;
+  const baseUrl = normalizeOrsBaseUrl(override?.baseUrl || base.baseUrl || 'https://api.heigit.org/openrouteservice');
+  if (!apiKey) return { success: false, message: 'Clé API OpenRouteService manquante.' };
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), Math.min(timeoutMs, 10000));
+  try {
+    const res = await fetch(`${baseUrl}/v2/directions/driving-car`, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: { 'content-type': 'application/json', accept: 'application/json', Authorization: apiKey },
+      body: JSON.stringify({ coordinates: [[2.3912, 6.3703], [2.4183, 6.3654]], instructions: false }),
+    });
+    const json: any = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = json?.error?.message || json?.error || `HTTP ${res.status}`;
+      return { success: false, message: `Échec OpenRouteService: ${typeof msg === 'string' ? msg : JSON.stringify(msg)}`, details: { status: res.status } };
+    }
+    const meters = Number(json?.routes?.[0]?.summary?.distance);
+    if (!Number.isFinite(meters)) return { success: false, message: 'Réponse ORS invalide (distance manquante).', details: json };
+    return { success: true, message: `Connexion OK (distance test: ${Math.round(meters)} m).`, details: { distanceMeters: meters } };
+  } catch (e: any) {
+    return { success: false, message: e?.name === 'AbortError' ? 'Timeout lors du test OpenRouteService.' : (e?.message || 'Erreur inconnue') };
+  } finally {
+    clearTimeout(timeout);
+  }
+}

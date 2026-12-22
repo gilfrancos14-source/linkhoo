@@ -1,7 +1,7 @@
 ﻿import { pool } from '../db/pool';
 import type { LatLng, RouteResult } from './routing/types';
-import { GoogleMapsRoutingProvider } from './routing/googleMapsProvider';
-import { getResolvedGoogleMapsDistanceConfig } from '../config/distanceProvider';
+import { getConfiguredRoutingProviders } from './routing/providerSelection';
+import { isQuotaOrRateLimitError, recordRoutingMetric } from './routing/metrics';
 
 export interface DriverLocationInput {
   lat: number;
@@ -41,8 +41,8 @@ export interface MissionTrackingSnapshot {
     seconds: number | null;
     etaAt: string | null;
     remainingDistanceMeters: number | null;
-    // 'osrm' reste accepté pour les missions historiques ; les nouvelles écritures utilisent 'google'.
-    source: 'google' | 'osrm' | 'estimated' | 'none';
+    // 'osrm' reste accepté pour les missions historiques ; les nouvelles écritures utilisent 'google' ou 'ors'.
+    source: 'google' | 'ors' | 'osrm' | 'estimated' | 'none';
   };
 }
 
@@ -131,10 +131,11 @@ function computeEtaFromFreshRoute(route: { distanceMeters: number; durationSecon
 }
 
 function estimateEtaFromExistingRoute(route: { distanceMeters: number; durationSeconds: number }, driver: LatLng, destination: LatLng, now: Date) {
-  // Fallback when we don't recompute Google: estimate remaining by straight-line ratio, clamped.
+  // Repli borné quand un itinéraire réel existe déjà : on interpole la part
+  // restante par le ratio vol d'oiseau / distance routière totale, borné à la
+  // distance routière connue (jamais de valeur supérieure à l'itinéraire).
   const total = Math.max(1, route.distanceMeters);
   const straight = haversineMeters(driver, destination);
-  // road distance is usually >= straight line; keep conservative upper-ish clamp
   const remainingMeters = Math.max(0, Math.min(total, Math.round(straight)));
   const ratio = remainingMeters / total;
   const etaSeconds = Math.max(0, Math.round(route.durationSeconds * Math.max(ratio, 0)));
@@ -142,7 +143,7 @@ function estimateEtaFromExistingRoute(route: { distanceMeters: number; durationS
   return { etaSeconds, etaAt, remainingMeters };
 }
 
-async function maybeRecomputeRoute(mission: any, driverPoint: NormalizedLocationPoint, now: Date): Promise<{ route: RouteResult | null; eta: { etaSeconds: number; etaAt: string; remainingMeters: number } | null; source: 'google' | 'estimated' | 'none' }> {
+async function maybeRecomputeRoute(mission: any, driverPoint: NormalizedLocationPoint, now: Date): Promise<{ route: RouteResult | null; eta: { etaSeconds: number; etaAt: string; remainingMeters: number } | null; source: 'google' | 'ors' | 'estimated' | 'none' }> {
   const destination = (isFiniteNumber(mission.destination_lat) && isFiniteNumber(mission.destination_lng))
     ? { lat: Number(mission.destination_lat), lng: Number(mission.destination_lng) }
     : parsePoint(mission.destination_location);
@@ -167,36 +168,61 @@ async function maybeRecomputeRoute(mission: any, driverPoint: NormalizedLocation
   const ageMs = routeUpdatedAt ? (now.getTime() - routeUpdatedAt) : Infinity;
   const shouldRecompute = !hasRoute || ageMs > ROUTE_RECOMPUTE_AFTER_MS;
 
+  // Route encore fraîche : on conserve telles quelles la distance et l'ETA
+  // routières déjà stockées (pas de réécriture haversine à chaque point GPS).
+  if (!shouldRecompute) return { route: null, eta: null, source: 'none' };
+
   let route: RouteResult | null = null;
-  if (shouldRecompute) {
+  const market = mission.market ?? null;
+  const providers = await getConfiguredRoutingProviders(market);
+  let firstFailed: 'google' | 'ors' | null = null;
+  for (const provider of providers) {
+    const started = Date.now();
+    const source = provider.name === 'google' || provider.name === 'ors' ? provider.name : null;
     try {
-      const cfg = await getResolvedGoogleMapsDistanceConfig().catch(() => null);
-      if (cfg?.enabled && cfg.apiKey) {
-        const provider = new GoogleMapsRoutingProvider({
-          apiKey: cfg.apiKey,
-          timeoutMs: cfg.timeoutMs,
+      route = await provider.route({ lat: driverPoint.lat, lng: driverPoint.lng }, destination);
+      if (source) {
+        recordRoutingMetric({
+          provider: source,
+          market,
+          ok: true,
+          durationMs: Date.now() - started,
+          fallbackFrom: firstFailed ?? undefined,
         });
-        route = await provider.route({ lat: driverPoint.lat, lng: driverPoint.lng }, destination);
       }
-    } catch (err) {
-      // Fallback: keep existing route, do not fail tracking
-      console.warn('[tracking] Google route unavailable:', (err as Error).message);
-      route = null;
+      break;
+    } catch (error: any) {
+      if (source) {
+        const quotaHit = isQuotaOrRateLimitError(error);
+        recordRoutingMetric({
+          provider: source,
+          market,
+          ok: false,
+          durationMs: Date.now() - started,
+          error: error?.message || String(error),
+          quotaHit,
+        });
+        if (!firstFailed) firstFailed = source;
+      }
+      console.warn('[tracking] route provider unavailable:', source ?? provider.name, error?.message || String(error));
     }
   }
 
   if (route) {
     const eta = computeEtaFromFreshRoute(route, now);
+    const etaSource = route.provider === 'ors' ? 'ors' : 'google';
     await pool.query(
       `UPDATE missions
        SET route_provider=$2, route_polyline=$3, route_distance_m=$4, route_duration_s=$5, route_steps=$6::jsonb, route_updated_at=now(),
-           eta_seconds=$7, eta_at=$8, remaining_distance_m=$9, eta_source='google', tracking_updated_at=now(), updated_at=now()
+           eta_seconds=$7, eta_at=$8, remaining_distance_m=$9, eta_source=$10, tracking_updated_at=now(), updated_at=now()
        WHERE id=$1`,
-      [mission.id, route.provider, route.polyline, route.distanceMeters, route.durationSeconds, JSON.stringify(route.steps || []), eta.etaSeconds, eta.etaAt, eta.remainingMeters]
+      [mission.id, route.provider, route.polyline, route.distanceMeters, route.durationSeconds, JSON.stringify(route.steps || []), eta.etaSeconds, eta.etaAt, eta.remainingMeters, etaSource]
     );
-    return { route, eta, source: 'google' };
+    return { route, eta, source: etaSource };
   }
 
+  // Repli borné : uniquement si une route réelle existe déjà, on interpole
+  // la distance restante à partir de cette base routière (marqué 'estimated').
   if (hasRoute) {
     const existing = { distanceMeters: Number(mission.route_distance_m), durationSeconds: Number(mission.route_duration_s) };
     const eta = estimateEtaFromExistingRoute(existing, { lat: driverPoint.lat, lng: driverPoint.lng }, destination, now);
@@ -207,16 +233,9 @@ async function maybeRecomputeRoute(mission: any, driverPoint: NormalizedLocation
     return { route: null, eta, source: 'estimated' };
   }
 
-  // No route and Google unavailable: straight-line fallback
-  const remainingMeters = Math.round(haversineMeters({ lat: driverPoint.lat, lng: driverPoint.lng }, destination));
-  // assume 25 km/h urban fallback
-  const etaSeconds = Math.round((remainingMeters / 1000) / 25 * 3600);
-  const etaAt = new Date(now.getTime() + etaSeconds * 1000).toISOString();
-  await pool.query(
-    `UPDATE missions SET eta_seconds=$2, eta_at=$3, remaining_distance_m=$4, eta_source='estimated', tracking_updated_at=now(), updated_at=now() WHERE id=$1`,
-    [mission.id, etaSeconds, etaAt, remainingMeters]
-  );
-  return { route: null, eta: { etaSeconds, etaAt, remainingMeters }, source: 'estimated' };
+  // Aucune route réelle disponible : on n'invente pas d'ETA/distance en ligne
+  // droite ; le suivi reste sans ETA tant qu'aucun itinéraire n'aboutit.
+  return { route: null, eta: null, source: 'none' };
 }
 
 export async function ingestMissionDriverLocation(params: {
@@ -351,7 +370,7 @@ export async function getMissionTracking(missionId: string, now = new Date()): P
       seconds: etaSeconds,
       etaAt,
       remainingDistanceMeters,
-      source: mission.eta_source === 'google' || mission.eta_source === 'osrm' || mission.eta_source === 'estimated'
+      source: mission.eta_source === 'google' || mission.eta_source === 'ors' || mission.eta_source === 'osrm' || mission.eta_source === 'estimated'
         ? mission.eta_source
         : (etaSeconds != null ? 'estimated' : 'none'),
     },

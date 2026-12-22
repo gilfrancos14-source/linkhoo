@@ -3,6 +3,7 @@ import { Server } from 'http';
 import { LocationTrackingService } from './locationTracking';
 import { pool } from '../db/pool';
 import { verifyTokenSync } from '../utils/jwt';
+import { insertMissionMessage, markMissionMessagesRead } from './missionMessages';
 
 interface ChatUser {
   id: string;
@@ -190,11 +191,12 @@ export class ChatWebSocketService {
     }
 
     try {
-      await pool.query(
-        `INSERT INTO messages (mission_id, content, sender_id, sender_type)
-         VALUES ($1, $2, $3, $4)`,
-        [missionId, message.content, userId, userType]
-      );
+      await insertMissionMessage({
+        missionId,
+        content: String(message.content),
+        senderId: userId,
+        senderType: userType,
+      });
 
       const chatData: ChatMessage = {
         type: 'chat_message',
@@ -222,7 +224,8 @@ export class ChatWebSocketService {
         await sendNotification(
           otherUserResult.rows[0].device_token,
           'Nouveau message',
-          String(message.content).substring(0, 100)
+          String(message.content).substring(0, 100),
+          { type: 'chat_message', missionId: String(missionId) }
         );
       }
     } catch (error) {
@@ -250,8 +253,7 @@ export class ChatWebSocketService {
   ) {
     try {
       await pool.query(
-        `UPDATE messages
-         SET read_at = now()
+        `UPDATE mission_messages SET read_at = now()
          WHERE id = $1 AND mission_id = $2 AND sender_type != $3 AND read_at IS NULL`,
         [message.messageId, missionId, userType]
       );

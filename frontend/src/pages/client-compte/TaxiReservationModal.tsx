@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@clerk/clerk-react';
 import { useMarket } from '../../contexts/MarketContext';
-import { apiClients, type ClientProfileData } from '../../lib/api';
+import { apiClients, ApiError, type ClientProfileData } from '../../lib/api';
 import { formatPrice } from '../../lib/roomDisplay';
 import {
   cancelTaxiMission,
@@ -126,9 +126,11 @@ export default function TaxiReservationModal({
   const [submitting, setSubmitting] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [driverReplacedNotice, setDriverReplacedNotice] = useState<string | null>(null);
   const [photoIdx, setPhotoIdx] = useState(0);
   const openedRef = useRef(false);
   const sessionAttemptRef = useRef(0);
+  const previousDriverIdRef = useRef<string | null | undefined>(undefined);
 
   const selectedVehicle = vehicles[selectedIdx] ?? null;
   const destinationLabel = [stayTitle, cityLabel].filter(Boolean).join(', ');
@@ -160,6 +162,8 @@ export default function TaxiReservationModal({
     setDetailVehicle(null);
     setSummary(null);
     setError(null);
+    setDriverReplacedNotice(null);
+    previousDriverIdRef.current = undefined;
     setPhotoIdx(0);
     sessionAttemptRef.current = 0;
     if (!mission) {
@@ -260,6 +264,27 @@ export default function TaxiReservationModal({
         const s = await getTaxiMissionSummary(missionId);
         if (cancelled) return;
         setSummary(s);
+        const nextDriverId = s.driver?.id ?? null;
+        if (previousDriverIdRef.current === undefined) {
+          previousDriverIdRef.current = nextDriverId;
+        } else if (
+          nextDriverId &&
+          previousDriverIdRef.current &&
+          nextDriverId !== previousDriverIdRef.current
+        ) {
+          const driverName = s.driver?.name || 'Nouveau chauffeur';
+          const vehicleDesc = s.vehicle
+            ? `${[s.vehicle.brand, s.vehicle.model].filter(Boolean).join(' ')}${
+                s.vehicle.licensePlate ? ` (${s.vehicle.licensePlate})` : ''
+              }`.trim()
+            : '';
+          setDriverReplacedNotice(
+            `Votre chauffeur a été remplacé : ${driverName}${vehicleDesc ? ` — ${vehicleDesc}` : ''}.`,
+          );
+          previousDriverIdRef.current = nextDriverId;
+        } else if (nextDriverId) {
+          previousDriverIdRef.current = nextDriverId;
+        }
         if (s.status === 'cancelled' || s.isPaid) return;
         if (s.priceFinalized && s.canPay && !s.payment) {
           // Prix définitif connu : création (ou réutilisation) du checkout PawaPay.
@@ -341,6 +366,41 @@ export default function TaxiReservationModal({
       setStep('confirm');
       onMissionCreated?.(res.missionId);
     } catch (err) {
+      const isDriverBusy =
+        err instanceof ApiError &&
+        err.status === 409 &&
+        (err.detail as { code?: string } | undefined)?.code === 'DRIVER_BUSY';
+      if (isDriverBusy && client && pickupCoords) {
+        try {
+          const res = await getAvailableVehicles({
+            clientId: client.id,
+            pickupTime: dateTimeIso ?? new Date().toISOString(),
+            pickupLocation: pickup.trim(),
+            destinationLocation: destination.trim(),
+            pickupLat: pickupCoords.lat,
+            pickupLng: pickupCoords.lng,
+            roomId: roomId || null,
+            reservationId,
+            market,
+          });
+          const list = (
+            (res.vehicles ?? res.availableVehicles ?? (res.vehicle ? [res.vehicle] : [])) as TaxiVehicle[]
+          ).filter((v) => v.id !== selectedVehicle?.id);
+          setVehicles(list);
+          setSelectedIdx(0);
+          setError(
+            list.length > 0
+              ? 'Ce chauffeur vient d’être pris. Voici les chauffeurs disponibles : choisissez-en un autre.'
+              : 'Ce chauffeur vient d’être pris et aucun autre chauffeur n’est disponible pour le moment. Modifiez votre trajet ou réessayez dans un instant.',
+          );
+        } catch {
+          setError(
+            'Ce chauffeur n’est plus disponible. Impossible de recharger la liste des chauffeurs : réessayez dans un instant.',
+          );
+        }
+        setSubmitting(false);
+        return;
+      }
       const detail = err instanceof Error && err.message ? err.message : '';
       setError(
         detail && !/failed to fetch|network/i.test(detail)
@@ -758,6 +818,20 @@ export default function TaxiReservationModal({
                   </div>
                 </div>
               </div>
+            )}
+
+            {summary?.status === 'pending' && !summary.driver && (
+              <p className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-md bg-light-surface-container-low border border-light-surface-variant text-body-sm text-light-on-surface-variant" role="status">
+                <ClientIcon name="progress_activity" className="text-title-sm animate-spin" />
+                Votre chauffeur n’est plus disponible. Nous recherchons un autre chauffeur…
+              </p>
+            )}
+
+            {driverReplacedNotice && (
+              <p className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-md bg-light-success-container text-light-on-success-container text-body-sm" role="status">
+                <ClientIcon name="check_circle" className="text-title-sm" />
+                {driverReplacedNotice}
+              </p>
             )}
 
             {/* Résumé du trajet */}

@@ -5,15 +5,33 @@ import ClientIcon from '../../components/client/ClientIcon';
 import type { ClientNotification } from '../../lib/notifications';
 
 /**
- * Toast « course acceptée » de l'espace client.
+ * Toast des notifications taxi de l'espace client.
  *
- * Le backend notifie le client dans `client_notifications` dès que le chauffeur
- * accepte la mission (prix définitif). Ce composant surveille la liste pollée
- * par `useClientNotifications` et signale les arrivées récentes, sans re-toaster
+ * Le backend notifie le client dans `client_notifications` quand le chauffeur
+ * accepte la mission (`taxi_accepted`), quand un remplaçant est trouvé
+ * (`taxi_reassigned`) et quand la recherche d'un remplaçant continue
+ * (`taxi_no_driver`). Ce composant surveille la liste pollée par
+ * `useClientNotifications` et signale les arrivées récentes, sans re-toaster
  * les notifications déjà présentes au premier chargement.
  */
 
 const TOAST_DURATION_MS = 8_000;
+
+const TAXI_TOAST_TYPES = new Set<ClientNotification['type']>([
+  'taxi_accepted',
+  'taxi_reassigned',
+  'taxi_no_driver',
+]);
+
+function toastTitle(type: ClientNotification['type']): string {
+  if (type === 'taxi_reassigned') return 'Votre chauffeur a été remplacé';
+  if (type === 'taxi_no_driver') return 'Recherche d’un autre chauffeur';
+  return 'Votre chauffeur a accepté la course';
+}
+
+function toastAction(type: ClientNotification['type']): string {
+  return type === 'taxi_accepted' ? 'Payer la course' : 'Voir ma course';
+}
 
 export interface ClientTaxiNotificationToastProps {
   notifs: ClientNotification[];
@@ -30,12 +48,12 @@ export default function ClientTaxiNotificationToast({ notifs }: ClientTaxiNotifi
 
   useEffect(() => {
     if (seenRef.current === null) {
-      // Premier chargement : on mémorise l'existant. Une « course acceptée »
+      // Premier chargement : on mémorise l'existant. Une notification taxi
       // très récente (< 2 min) est tout de même signalée, pour le cas où le
-      // client recharge la page juste après l'acceptation du chauffeur.
+      // client recharge la page juste après l'événement.
       seenRef.current = new Set(notifs.map((n) => n.id));
       const justNow = notifs.find((n) => {
-        if (n.type !== 'taxi_accepted' || n.read || !n.date) return false;
+        if (!TAXI_TOAST_TYPES.has(n.type) || n.read || !n.date) return false;
         const t = Date.parse(n.date);
         return Number.isFinite(t) && Date.now() - t < 120_000;
       });
@@ -43,7 +61,7 @@ export default function ClientTaxiNotificationToast({ notifs }: ClientTaxiNotifi
       return;
     }
     const seen = seenRef.current;
-    const fresh = notifs.filter((n) => n.type === 'taxi_accepted' && !n.read && !seen.has(n.id));
+    const fresh = notifs.filter((n) => TAXI_TOAST_TYPES.has(n.type) && !n.read && !seen.has(n.id));
     for (const n of notifs) seen.add(n.id);
     if (fresh.length === 0) return;
 
@@ -70,7 +88,7 @@ export default function ClientTaxiNotificationToast({ notifs }: ClientTaxiNotifi
           <ClientIcon name="local_taxi" className="text-title-lg" filled={true} />
         </span>
         <div className="flex-1 min-w-0 flex flex-col gap-1">
-          <p className="font-headline text-title-sm text-light-primary-container">Votre chauffeur a accepté la course</p>
+          <p className="font-headline text-title-sm text-light-primary-container">{toastTitle(toast.type)}</p>
           <p className="text-body-sm text-light-on-surface-variant text-pretty">{toast.message}</p>
           <div className="flex items-center gap-3 pt-1">
             <button
@@ -78,8 +96,11 @@ export default function ClientTaxiNotificationToast({ notifs }: ClientTaxiNotifi
               onClick={() => { setToast(null); navigate(`${base}/compte?view=stays`); }}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-md hover:opacity-95 transition-colors duration-state-change"
             >
-              <ClientIcon name="payments" className="text-title-sm" />
-              <span>Payer la course</span>
+              <ClientIcon
+                name={toast.type === 'taxi_accepted' ? 'payments' : 'local_taxi'}
+                className="text-title-sm"
+              />
+              <span>{toastAction(toast.type)}</span>
             </button>
             <button
               type="button"

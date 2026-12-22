@@ -25,18 +25,21 @@ const TITLES: Record<ClientNotification['type'], string> = {
   reservation_confirmed: 'Réservation confirmée',
   reservation_rejected: 'Réservation refusée',
   reservation_cancelled: 'Réservation annulée',
+  reservation_no_show: 'Réservation no-show',
   payment_succeeded: 'Paiement confirmé',
   payment_failed: 'Paiement non abouti',
   payment_refunded: 'Remboursement effectué',
   new_message: 'Nouveau message',
   taxi_accepted: 'Taxi accepté',
+  taxi_reassigned: 'Chauffeur remplacé',
+  taxi_no_driver: 'Recherche de chauffeur',
 };
 
 function tone(type: ClientNotification['type']): 'success' | 'error' | 'info' {
   if (['reservation_confirmed', 'payment_succeeded', 'payment_refunded'].includes(type)) {
     return 'success';
   }
-  if (['reservation_rejected', 'reservation_cancelled', 'payment_failed'].includes(type)) {
+  if (['reservation_rejected', 'reservation_cancelled', 'reservation_no_show', 'payment_failed'].includes(type)) {
     return 'error';
   }
   return 'info';

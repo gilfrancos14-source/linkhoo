@@ -921,4 +921,22 @@ export const apiAdmin = {
       '/admin/distance-provider/google-maps/test',
       { method: 'POST', body: JSON.stringify(config || {}) }
     ),
+
+  getOpenRouteServiceConfig: () =>
+    adminRequest<{ success: boolean; data: { enabled: boolean; apiKey: string; timeoutMs: number; baseUrl: string; mode: 'off' | 'fallback' | 'primary_africa' } }>(
+      '/admin/distance-provider/openrouteservice'
+    ),
+  saveOpenRouteServiceConfig: (config: { enabled: boolean; apiKey: string; timeoutMs: number; baseUrl: string; mode: 'off' | 'fallback' | 'primary_africa' }) =>
+    adminRequest<{ success: boolean; message: string }>('/admin/distance-provider/openrouteservice', {
+      method: 'PUT',
+      body: JSON.stringify(config),
+    }),
+  testOpenRouteServiceConnection: (config?: { apiKey?: string; timeoutMs?: number; baseUrl?: string }) =>
+    adminRequest<{ success: boolean; data: { success: boolean; message: string; details?: unknown } }>(
+      '/admin/distance-provider/openrouteservice/test',
+      { method: 'POST', body: JSON.stringify(config || {}) }
+    ),
+
+  getDistanceProviderMetrics: () =>
+    adminRequest<{ success: boolean; data: any }>('/admin/distance-provider/metrics'),
 };

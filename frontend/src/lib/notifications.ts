@@ -60,11 +60,14 @@ export interface ClientNotification {
     | 'reservation_confirmed'
     | 'reservation_rejected'
     | 'reservation_cancelled'
+    | 'reservation_no_show'
     | 'payment_succeeded'
     | 'payment_failed'
     | 'payment_refunded'
     | 'new_message'
-    | 'taxi_accepted';
+    | 'taxi_accepted'
+    | 'taxi_reassigned'
+    | 'taxi_no_driver';
   roomTitle: string;
   roomId: string;
   clientEmail: string;

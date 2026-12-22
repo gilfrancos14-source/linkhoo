@@ -26,7 +26,13 @@ vi.mock('./mailer', () => ({
   sendClientNotificationEmail: mocks.sendEmail,
 }));
 
-import { notifyClient, notifyClientNewMessage, notifyClientTaxiAccepted } from './clientNotifications';
+import {
+  notifyClient,
+  notifyClientNewMessage,
+  notifyClientTaxiAccepted,
+  notifyClientTaxiNoDriver,
+  notifyClientTaxiReassigned,
+} from './clientNotifications';
 
 describe('notifications client', () => {
   beforeEach(() => {
@@ -127,5 +133,47 @@ describe('notifications client', () => {
       await notifyClientTaxiAccepted({ missionId: 'mission-43', clientEmail: null, price: 1000 }),
     ).toBe(false);
     expect(mocks.upsert).not.toHaveBeenCalled();
+  });
+
+  it('notifie durablement le remplacement de chauffeur avec son libellé', async () => {
+    const created = await notifyClientTaxiReassigned({
+      missionId: 'mission-42',
+      driverId: 'driver-9',
+      clientEmail: 'client@exemple.ci',
+      driverLabel: 'Awa Traoré — Toyota Corolla (AB-123-CD)',
+      market: 'CI',
+    });
+
+    expect(created).toBe(true);
+    expect(mocks.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'taxi-reassigned-mission-42-driver-9',
+        type: 'taxi_reassigned',
+        message: 'Votre chauffeur a décliné. Nouveau chauffeur : Awa Traoré — Toyota Corolla (AB-123-CD).',
+      }),
+      { onConflict: 'id', ignoreDuplicates: true },
+    );
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('notifie durablement l’absence de remplaçant immédiat', async () => {
+    const created = await notifyClientTaxiNoDriver({
+      missionId: 'mission-42',
+      fromDriverId: 'driver-1',
+      clientEmail: 'client@exemple.ci',
+      cancelled: true,
+      market: 'CI',
+    });
+
+    expect(created).toBe(true);
+    expect(mocks.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'taxi-no-driver-mission-42-driver-1',
+        type: 'taxi_no_driver',
+        message: 'Votre chauffeur a annulé. Nous recherchons un autre chauffeur disponible.',
+      }),
+      { onConflict: 'id', ignoreDuplicates: true },
+    );
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
   });
 });

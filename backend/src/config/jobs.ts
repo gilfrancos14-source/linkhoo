@@ -57,6 +57,17 @@ export const JOBS: JobConfig[] = [
       (process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'development') &&
       process.env.TAXI_PAYMENT_TIMEOUT_ENABLED !== 'false',
   },
+  {
+    name: 'redispatchUnassignedTaxiMissions',
+    interval: 60 * 1000, // Toutes les minutes
+    handler: async () => {
+      const { redispatchUnassignedTaxiMissions } = await import('../services/taxiRedispatch');
+      await redispatchUnassignedTaxiMissions();
+    },
+    enabled:
+      (process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'development') &&
+      process.env.TAXI_REDISPATCH_ENABLED !== 'false',
+  },
 ];
 
 /**

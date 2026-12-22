@@ -5,6 +5,8 @@
  */
 
 import { googleGeocodeAddress } from './googleGeocoding';
+import { orsGeocodeAddress } from './orsGeocoding';
+import { getResolvedOpenRouteServiceConfig } from '../config/distanceProvider';
 
 export interface GeocodeCandidate {
   label: string;
@@ -80,6 +82,8 @@ async function queryNominatim(
  * Géocode une adresse texte. Retourne null si aucun fournisseur ne répond
  * ou si l'adresse n'est pas reconnue.
  */
+const AFRICAN_MARKETS = new Set(['CI','BJ','SN','TG','CM','BF','CG','GA','GN','ML','NE','CD']);
+
 export async function geocodeAddress(
   query: string,
   opts?: { market?: string | null; timeoutMs?: number },
@@ -91,9 +95,23 @@ export async function geocodeAddress(
       ? opts.timeoutMs
       : DEFAULT_TIMEOUT_MS;
   const countryCode = opts?.market ? opts.market.trim().toLowerCase() : null;
+  const orsCfg = await getResolvedOpenRouteServiceConfig().catch(() => null);
+  const isAfrican = AFRICAN_MARKETS.has(String(opts?.market || '').trim().toUpperCase());
+  const orsPrimary = !!orsCfg?.enabled && orsCfg.mode === 'primary_africa' && isAfrican;
+  const orsFallback = !!orsCfg?.enabled && orsCfg.mode !== 'off' && !orsPrimary;
+
+  if (orsPrimary) {
+    const ors = await orsGeocodeAddress(q, { countryCode, timeoutMs });
+    if (ors) return ors;
+  }
 
   const google = await googleGeocodeAddress(q, { countryCode, timeoutMs });
   if (google) return google;
+
+  if (orsFallback) {
+    const ors = await orsGeocodeAddress(q, { countryCode, timeoutMs });
+    if (ors) return ors;
+  }
 
   const photon = await queryPhoton(q, timeoutMs);
   if (photon) return photon;

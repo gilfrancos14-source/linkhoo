@@ -5,7 +5,7 @@ import type { LatLng } from './types';
 export interface CachedRoute {
   distanceMeters: number;
   durationSeconds: number;
-  source: 'google' | 'osrm' | 'fallback' | 'unavailable';
+  source: 'google' | 'osrm' | 'ors' | 'fallback' | 'unavailable';
   cachedAt: string;
 }
 

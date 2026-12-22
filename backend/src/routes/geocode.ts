@@ -2,8 +2,9 @@ import { Router, type Request, type Response } from 'express';
 import { query } from 'express-validator';
 import { validateRequest } from '../utils/validateRequest';
 import { createClientLimiter } from '../utils/rateLimiters';
-import { getGoogleMapsApiKey } from '../config/distanceProvider';
+import { getGoogleMapsApiKey, getResolvedOpenRouteServiceConfig } from '../config/distanceProvider';
 import { googleReverseGeocode } from '../services/googleGeocoding';
+import { orsGeocodeSearch, orsReverseGeocode } from '../services/orsGeocoding';
 
 const router = Router();
 const geocodeLimiter = createClientLimiter({ prefix: 'geocode', limit: 30 });
@@ -31,6 +32,17 @@ router.get(
       const limit = Math.min(Math.max(Number(req.query.limit || 5), 1), 8);
       const countrycodes = String(req.query.countrycodes || '').trim().toLowerCase();
       const googleKey = await getGoogleMapsApiKey();
+      const orsCfg = await getResolvedOpenRouteServiceConfig().catch(() => null);
+      const AFRICAN_CC = new Set(['ci','bj','sn','tg','cm','bf','cg','ga','gn','ml','ne','cd']);
+      const cc = countrycodes.split(',')[0]?.trim().toLowerCase() || '';
+      const isAfrican = !cc || AFRICAN_CC.has(cc);
+      const orsPrimary = !!orsCfg?.enabled && orsCfg.mode === 'primary_africa' && isAfrican && !!orsCfg.apiKey;
+      const orsFallback = !!orsCfg?.enabled && orsCfg.mode !== 'off' && !!orsCfg.apiKey && !orsPrimary;
+
+      if (orsPrimary) {
+        const orsResults = await orsGeocodeSearch(q, { countryCode: cc || null, limit });
+        if (orsResults.length > 0) return res.json({ results: orsResults.slice(0, limit), provider: 'ors' });
+      }
 
       if (googleKey) {
         const url = new URL('https://maps.googleapis.com/maps/api/geocode/json');
@@ -38,22 +50,28 @@ router.get(
         url.searchParams.set('key', googleKey);
         if (countrycodes) url.searchParams.set('components', `country:${countrycodes.split(',')[0]}`);
         const response = await fetch(url.toString(), { headers: { Accept: 'application/json' } });
-        if (!response.ok) return res.status(502).json({ error: 'Geocoding service unavailable' });
-        const data = (await response.json()) as { status?: string; results?: GoogleGeocodeItem[] };
-        if (data.status && !['OK', 'ZERO_RESULTS'].includes(data.status)) {
-          return res.status(502).json({ error: 'Geocoding service unavailable', status: data.status });
+        if (response.ok) {
+          const data = (await response.json()) as { status?: string; results?: GoogleGeocodeItem[] };
+          if (!data.status || ['OK', 'ZERO_RESULTS'].includes(data.status)) {
+            const results = (data.results || [])
+              .map((item) => {
+                const lat = Number(item.geometry?.location?.lat);
+                const lng = Number(item.geometry?.location?.lng);
+                const label = item.formatted_address;
+                if (!Number.isFinite(lat) || !Number.isFinite(lng) || !label) return null;
+                return { label, lat, lng };
+              })
+              .filter((v): v is { label: string; lat: number; lng: number } => Boolean(v))
+              .slice(0, limit);
+            if (results.length > 0) return res.json({ results, provider: 'google' });
+          }
         }
-        const results = (data.results || [])
-          .map((item) => {
-            const lat = Number(item.geometry?.location?.lat);
-            const lng = Number(item.geometry?.location?.lng);
-            const label = item.formatted_address;
-            if (!Number.isFinite(lat) || !Number.isFinite(lng) || !label) return null;
-            return { label, lat, lng };
-          })
-          .filter((v): v is { label: string; lat: number; lng: number } => Boolean(v))
-          .slice(0, limit);
-        return res.json({ results, provider: 'google' });
+        // Google indisponible/erreur -> fallback ORS/OSM
+      }
+
+      if (orsFallback) {
+        const orsResults = await orsGeocodeSearch(q, { countryCode: cc || null, limit });
+        if (orsResults.length > 0) return res.json({ results: orsResults.slice(0, limit), provider: 'ors' });
       }
 
       // Open-source/free: Photon (OSM) first, then Nominatim fallback.
@@ -109,7 +127,7 @@ router.get(
         }
       }
 
-      return res.json({ results: results.slice(0, limit), provider: 'osm' });
+      return res.json({ results: results.slice(0, limit), provider: results.length > 0 ? 'osm' : 'none' });
     } catch (error) {
       console.error('Geocode search error:', error);
       return res.status(500).json({ error: 'Internal server error' });
@@ -174,11 +192,20 @@ router.get(
         }
       } catch { /* ignore */ }
 
-      // Reverse geocode via Google, puis Nominatim en repli de disponibilité.
-      const googleLabel = await googleReverseGeocode(coords.lat, coords.lng);
-      if (googleLabel) {
-        label = label ? `${label} (${googleLabel})` : googleLabel;
-      } else {
+      // Reverse geocode: ORS (si primaire/fallback configur?) / Google / Nominatim.
+      const orsCfg = await getResolvedOpenRouteServiceConfig().catch(() => null);
+      const orsEnabled = !!orsCfg?.enabled && orsCfg.mode !== 'off' && !!orsCfg.apiKey;
+      let reverseName = '';
+      if (orsEnabled && orsCfg?.mode === 'primary_africa') {
+        reverseName = (await orsReverseGeocode(coords.lat, coords.lng)) || '';
+      }
+      if (!reverseName) {
+        reverseName = (await googleReverseGeocode(coords.lat, coords.lng)) || '';
+      }
+      if (!reverseName && orsEnabled) {
+        reverseName = (await orsReverseGeocode(coords.lat, coords.lng)) || '';
+      }
+      if (!reverseName) {
         try {
           const rev = new URL('https://nominatim.openstreetmap.org/reverse');
           rev.searchParams.set('format', 'jsonv2');
@@ -187,11 +214,11 @@ router.get(
           const rr = await fetch(rev.toString(), { headers: { Accept: 'application/json', 'User-Agent': 'Ilehya/1.0 (taxi-booking geocoding)' } });
           if (rr.ok) {
             const data = await rr.json() as { display_name?: string; name?: string };
-            const reverseName = data.display_name || data.name || '';
-            if (reverseName) label = label ? `${label} (${reverseName})` : reverseName;
+            reverseName = data.display_name || data.name || '';
           }
         } catch { /* keep fallback */ }
       }
+      if (reverseName) label = label ? `${label} (${reverseName})` : reverseName;
 
       if (!label) label = `${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}`;
 

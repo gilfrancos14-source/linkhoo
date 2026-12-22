@@ -3,6 +3,11 @@ export interface LatLng {
   lng: number;
 }
 
+export interface Coordinates {
+  lat: number;
+  lng: number;
+}
+
 export interface RouteStep {
   instruction: string;
   distanceMeters: number;
@@ -11,7 +16,7 @@ export interface RouteStep {
   maneuver?: string;
 }
 
-export type RoutingProviderName = 'osrm' | 'google';
+export type RoutingProviderName = 'osrm' | 'google' | 'ors';
 
 export interface RouteResult {
   provider: RoutingProviderName;

@@ -16,7 +16,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useMarket } from '../contexts/MarketContext';
-import { apiClients, type ClientProfileData } from '../lib/api';
+import { apiClients, ApiError, type ClientProfileData } from '../lib/api';
 import { createTaxiMission, cancelTaxiMission, createTaxiMissionPaymentSession, getAvailableVehicles, getTaxiMissionSummary, resolveMapLink, searchGeocode } from '../services/taxi';
 import type { GeocodeResult, TaxiMissionPaymentState, TaxiMissionSummary, TaxiVehicle } from '../services/taxi';
 import { Button } from '../components/ui/button';
@@ -151,6 +151,8 @@ export default function TaxiBookingPage() {
   const [payment, setPayment] = useState<TaxiMissionPaymentState | undefined>(undefined);
   const [missionId, setMissionId] = useState<string | null>(missionParam || null);
   const [missionSummary, setMissionSummary] = useState<TaxiMissionSummary | null>(null);
+  const [driverReplacedNotice, setDriverReplacedNotice] = useState<string | null>(null);
+  const previousDriverIdRef = useRef<string | null | undefined>(undefined);
   const sessionAttemptRef = useRef(0);
   const [loading, setLoading] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -213,6 +215,27 @@ export default function TaxiBookingPage() {
         const summary = await getTaxiMissionSummary(missionId);
         if (cancelled) return;
         setMissionSummary(summary);
+        const nextDriverId = summary.driver?.id ?? null;
+        if (previousDriverIdRef.current === undefined) {
+          previousDriverIdRef.current = nextDriverId;
+        } else if (
+          nextDriverId &&
+          previousDriverIdRef.current &&
+          nextDriverId !== previousDriverIdRef.current
+        ) {
+          const driverName = summary.driver?.name || 'Nouveau chauffeur';
+          const vehicleDesc = summary.vehicle
+            ? `${[summary.vehicle.brand, summary.vehicle.model].filter(Boolean).join(' ')}${
+                summary.vehicle.licensePlate ? ` (${summary.vehicle.licensePlate})` : ''
+              }`.trim()
+            : '';
+          setDriverReplacedNotice(
+            `Votre chauffeur a été remplacé : ${driverName}${vehicleDesc ? ` — ${vehicleDesc}` : ''}.`,
+          );
+          previousDriverIdRef.current = nextDriverId;
+        } else if (nextDriverId) {
+          previousDriverIdRef.current = nextDriverId;
+        }
         if (summary.pickupAddress) setPickup((prev) => prev || summary.pickupAddress);
         if (summary.destinationAddress) setDestination((prev) => prev || summary.destinationAddress);
 
@@ -271,6 +294,27 @@ export default function TaxiBookingPage() {
     };
   }, [step, missionId, payment?.state]);
 
+  const fetchJourneyVehicles = async () => {
+    if (!client || !pickupCoords) return null;
+    return getAvailableVehicles({
+      clientId: client.id,
+      pickupTime: new Date(dateTime).toISOString(),
+      pickupLocation: pickup.trim(),
+      destinationLocation: destination.trim(),
+      pickupLat: pickupCoords.lat,
+      pickupLng: pickupCoords.lng,
+      destinationLat: destinationCoords?.lat ?? null,
+      destinationLng: destinationCoords?.lng ?? null,
+      roomId: roomId || null,
+      reservationId: reservationId || null,
+      market,
+    });
+  };
+
+  const vehiclesFromResponse = (
+    res: NonNullable<Awaited<ReturnType<typeof getAvailableVehicles>>>,
+  ) => (res.vehicles ?? res.availableVehicles ?? (res.vehicle ? [res.vehicle] : [])) as TaxiVehicle[];
+
   const handleSearch = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -292,20 +336,12 @@ export default function TaxiBookingPage() {
     }
     setLoading(true);
     try {
-      const res = await getAvailableVehicles({
-        clientId: client.id,
-        pickupTime: new Date(dateTime).toISOString(),
-        pickupLocation: pickup.trim(),
-        destinationLocation: destination.trim(),
-        pickupLat: pickupCoords.lat,
-        pickupLng: pickupCoords.lng,
-        destinationLat: destinationCoords?.lat ?? null,
-        destinationLng: destinationCoords?.lng ?? null,
-        roomId: roomId || null,
-        reservationId: reservationId || null,
-        market,
-      });
-      const list = (res.vehicles ?? res.availableVehicles ?? (res.vehicle ? [res.vehicle] : [])) as TaxiVehicle[];
+      const res = await fetchJourneyVehicles();
+      if (!res) {
+        setError('Votre profil client est en cours de chargement. Réessayez dans un instant.');
+        return;
+      }
+      const list = vehiclesFromResponse(res);
       if (!list.length) {
         setError('Aucun véhicule disponible pour ce trajet à cette heure. Essayez un autre créneau.');
         return;
@@ -360,9 +396,45 @@ export default function TaxiBookingPage() {
         setEstimatedDurationMinutes(res.estimatedDurationMinutes);
       }
       sessionAttemptRef.current = 0;
+      previousDriverIdRef.current = undefined;
+      setDriverReplacedNotice(null);
       setPayment(res.payment ?? { state: 'awaiting_acceptance' });
       setStep('payment');
     } catch (err) {
+      const isDriverBusy =
+        err instanceof ApiError &&
+        err.status === 409 &&
+        (err.detail as { code?: string } | undefined)?.code === 'DRIVER_BUSY';
+      if (isDriverBusy) {
+        try {
+          const res = await fetchJourneyVehicles();
+          const list = res
+            ? vehiclesFromResponse(res).filter((v) => v.id !== vehicle.id)
+            : [];
+          if (list.length > 0) {
+            setVehicles(list);
+            setVehicle(list[0]);
+            setEstimatedPrice(list[0].estimatedPrice ?? res?.estimatedPrice ?? null);
+            setEstimatedDurationMinutes(
+              list[0].estimatedDurationMinutes ?? res?.estimatedDurationMinutes ?? null,
+            );
+            setError(
+              'Ce chauffeur vient d’être pris. Voici les chauffeurs disponibles : choisissez-en un autre.',
+            );
+          } else {
+            setVehicles([]);
+            setVehicle(null);
+            setError(
+              'Ce chauffeur vient d’être pris et aucun autre chauffeur n’est disponible pour le moment. Modifiez votre trajet ou réessayez dans un instant.',
+            );
+          }
+        } catch {
+          setError(
+            'Ce chauffeur n’est plus disponible. Impossible de recharger la liste des chauffeurs : réessayez dans un instant.',
+          );
+        }
+        return;
+      }
       const detail = err instanceof Error && err.message ? err.message : '';
       setError(
         detail && !/failed to fetch|network/i.test(detail)
@@ -712,6 +784,22 @@ export default function TaxiBookingPage() {
                     <p className="text-2xl font-bold text-[#FF6A13]">{estimatedPrice !== null ? `${formatPrice(estimatedPrice)} XOF` : '—'}</p>
                   </div>
                 </div>
+
+                {missionSummary?.status === 'pending' && !missionSummary.driver && (
+                  <div role="status" className="mt-5 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                    <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" />
+                    <span>
+                      Votre chauffeur n’est plus disponible. Nous recherchons un autre chauffeur…
+                    </span>
+                  </div>
+                )}
+
+                {driverReplacedNotice && (
+                  <div role="status" className="mt-5 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span>{driverReplacedNotice}</span>
+                  </div>
+                )}
 
                 <div className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
                   <div className="rounded-xl border border-slate-100 bg-slate-50/70 px-4 py-3">

@@ -111,10 +111,11 @@ function mockPool(options: {
   const mission = options.mission === undefined ? MISSION : options.mission;
   const queryMock = vi.mocked(pool.query);
   queryMock.mockImplementation(async (text: string, params?: unknown[]) => {
-    if (text.includes('FROM missions') && text.includes('WHERE id = $1 AND driver_id = $2')) {
-      return { rows: mission ? [mission] : [], rowCount: mission ? 1 : 0 } as never;
-    }
-    if (text.includes('FROM missions')) {
+    if (
+      text.includes('FROM missions') &&
+      (text.includes('WHERE id = $1 AND driver_id = $2') ||
+        text.trimStart().startsWith('SELECT id, client_id, status, is_paid'))
+    ) {
       return { rows: mission ? [mission] : [], rowCount: mission ? 1 : 0 } as never;
     }
     if (text.includes("SET status = 'cancelled'")) {

@@ -1,7 +1,7 @@
 import type { LatLng, RoutingProvider } from './routing/types';
-import { GoogleMapsRoutingProvider } from './routing/googleMapsProvider';
 import { getCachedRoute, setCachedRoute } from './routing/distanceCache';
-import { getResolvedGoogleMapsDistanceConfig } from '../config/distanceProvider';
+import { getConfiguredRoutingProviders } from './routing/providerSelection';
+import { isQuotaOrRateLimitError, recordRoutingMetric } from './routing/metrics';
 import { getTaxiPricePerKm } from './taxiSettings';
 
 /**
@@ -34,7 +34,7 @@ export class DistanceUnavailableError extends Error {
 export interface RouteLegEstimate {
   distanceMeters: number;
   durationSeconds: number;
-  source: 'google' | 'osrm' | 'fallback' | 'unavailable';
+  source: 'google' | 'osrm' | 'ors' | 'fallback' | 'unavailable';
 }
 
 export interface TaxiFareConfig {
@@ -53,7 +53,7 @@ export interface TaxiFareQuote {
   approachDurationSeconds: number;
   tripDurationSeconds: number;
   totalDurationSeconds: number;
-  pricingSource: 'google' | 'osrm' | 'fallback' | 'mixed';
+  pricingSource: 'google' | 'osrm' | 'ors' | 'fallback' | 'mixed';
   approachSource: RouteLegEstimate['source'];
   tripSource: RouteLegEstimate['source'];
 }
@@ -117,32 +117,17 @@ export function isValidLatLng(point: unknown): point is LatLng {
   );
 }
 
-async function getConfiguredRoutingProviders(): Promise<RoutingProvider[]> {
-  const cfg = await getResolvedGoogleMapsDistanceConfig().catch(() => ({
-    enabled: false,
-    apiKey: '',
-    timeoutMs: 8000,
-  }));
-  if (!cfg.enabled || !cfg.apiKey) return [];
-  return [new GoogleMapsRoutingProvider({ apiKey: cfg.apiKey, timeoutMs: cfg.timeoutMs })];
-}
-
 export async function estimateRouteLeg(
   origin: LatLng,
   destination: LatLng,
   market?: string | null,
   provider?: Pick<RoutingProvider, 'route' | 'name'>,
 ): Promise<RouteLegEstimate> {
-  const providers: Array<Pick<RoutingProvider, 'route' | 'name'>> = provider ? [provider] : await getConfiguredRoutingProviders();
-
+  const providers: Array<Pick<RoutingProvider, 'route' | 'name'>> = provider ? [provider] : await getConfiguredRoutingProviders(market);
   if (providers.length === 0) {
-    throw new DistanceUnavailableError(
-      'Service de distance indisponible : Google Maps n’est pas activé ou aucune clé API n’est configurée.',
-    );
+    throw new DistanceUnavailableError("Service de distance indisponible : aucun fournisseur (Google Maps / OpenRouteService) n'est activé ou configuré.");
   }
 
-  // Trajet déjà calculé : évite de consommer le quota Google à nouveau.
-  // Un provider injecté explicitement (tests / override) contourne le cache partagé.
   const cached = provider ? null : await getCachedRoute(origin, destination);
   if (cached) {
     return {
@@ -152,22 +137,35 @@ export async function estimateRouteLeg(
     };
   }
 
-  const p = providers[0];
-  try {
-    const route = await p.route(origin, destination);
-    const source: RouteLegEstimate['source'] = p.name === 'google' ? 'google' : 'osrm';
-    const leg: RouteLegEstimate = {
-      distanceMeters: Math.max(0, Math.round(route.distanceMeters)),
-      durationSeconds: Math.max(0, Math.round(route.durationSeconds)),
-      source,
-    };
-    if (!provider) void setCachedRoute(origin, destination, leg);
-    return leg;
-  } catch (error: any) {
-    throw new DistanceUnavailableError(
-      `Impossible de calculer la distance routière : ${error?.message || 'fournisseur indisponible'}`,
-    );
+  let lastErr: any;
+  let firstFailedProvider: 'google' | 'ors' | null = null;
+  for (const p of providers) {
+    const started = Date.now();
+    try {
+      const route = await p.route(origin, destination);
+      const source: RouteLegEstimate['source'] = p.name === 'google' ? 'google' : p.name === 'ors' ? 'ors' : 'osrm';
+      const leg: RouteLegEstimate = { distanceMeters: Math.max(0, Math.round(route.distanceMeters)), durationSeconds: Math.max(0, Math.round(route.durationSeconds)), source };
+      if ((source === 'google' || source === 'ors')) {
+        recordRoutingMetric({ provider: source, market, ok: true, durationMs: Date.now() - started, fallbackFrom: firstFailedProvider ?? undefined });
+      }
+      if (!provider) void setCachedRoute(origin, destination, leg);
+      return leg;
+    } catch (error: any) {
+      lastErr = error;
+      const source = p.name === 'google' ? 'google' : p.name === 'ors' ? 'ors' : null;
+      if (source) {
+        const quotaHit = isQuotaOrRateLimitError(error);
+        recordRoutingMetric({ provider: source, market, ok: false, durationMs: Date.now() - started, error: error?.message || String(error), quotaHit });
+        if (quotaHit) {
+          console.warn('[routing][quota]', { provider: source, market, message: error?.message || String(error) });
+        } else {
+          console.warn('[routing][failure]', { provider: source, market, message: error?.message || String(error) });
+        }
+        if (!firstFailedProvider) firstFailedProvider = source;
+      }
+    }
   }
+  throw new DistanceUnavailableError(`Impossible de calculer la distance routière : ${lastErr?.message || 'fournisseur indisponible'}`);
 }
 
 export function computeTaxiFare(params: {

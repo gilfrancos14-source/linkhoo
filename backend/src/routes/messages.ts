@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Router, Request, Response, NextFunction } from 'express';
 import { body, query } from 'express-validator';
 import { pool } from '../db/pool';
-import { requireChatActor } from '../middleware/driverAuth';
+import { requireChatActor, requireDriverAuth, getDriverIdentity } from '../middleware/driverAuth';
 import { sendNotification } from '../services/notifications';
 import { validateRequest } from '../utils/validateRequest';
 import { dbAdmin } from '../config/db';
@@ -12,6 +12,7 @@ import { createClientLimiter } from '../utils/rateLimiters';
 import { containsPhoneNumber } from '../utils/phoneInText';
 import { notifyClientNewMessage } from '../services/clientNotifications';
 import { notifyGerantNewMessage } from '../services/gerantNotifications';
+import { getUnreadSummaryForDriver } from '../services/missionMessages';
 import {
   conversationCreateSchema,
   conversationParamsSchema,
@@ -34,6 +35,19 @@ export const chauffeurRouter = Router();
 // ═════════════════════════════════════════════════════════════════════
 // Mission chat (chauffeur surface)
 // Get messages for a specific mission
+// Unread summary for chauffeur (mission chat)
+chauffeurRouter.get('/unread-summary', requireDriverAuth, async (req: Request, res: Response) => {
+  try {
+    const driverId = getDriverIdentity(req)?.id;
+    if (!driverId) return res.status(401).json({ error: 'Unauthorized' });
+    const summaries = await getUnreadSummaryForDriver(driverId);
+    return res.json({ summaries });
+  } catch (error) {
+    console.error('Get unread summary error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 chauffeurRouter.get('/mission/:missionId',
   requireChatActor,
   [
@@ -69,7 +83,7 @@ chauffeurRouter.get('/mission/:missionId',
         `SELECT m.id, m.content, m.sender_type, m.created_at, 
                 c.prenom as client_first_name, c.nom as client_last_name,
                 d.first_name as driver_first_name, d.last_name as driver_last_name
-         FROM messages m
+         FROM mission_messages m
          LEFT JOIN clients c ON m.sender_id = c.id AND m.sender_type = 'client'
          LEFT JOIN drivers d ON m.sender_id = d.id AND m.sender_type = 'driver'
          WHERE m.mission_id = $1
@@ -148,7 +162,7 @@ chauffeurRouter.post('/mission/:missionId',
       
       // Insert the message
       const messageResult = await pool.query(
-        `INSERT INTO messages (mission_id, content, sender_id, sender_type)
+        `INSERT INTO mission_messages (mission_id, content, sender_id, sender_type)
          VALUES ($1, $2, $3, $4)
          RETURNING id, content, sender_type, created_at`,
         [missionId, content, senderId, senderType]
@@ -164,7 +178,8 @@ chauffeurRouter.post('/mission/:missionId',
         await sendNotification(
           otherUser[deviceTokenField],
           notificationTitle,
-          notificationBody
+          notificationBody,
+          { type: 'chat_message', missionId: String(missionId) }
         );
       }
       
@@ -218,8 +233,7 @@ chauffeurRouter.patch('/mission/:missionId/read',
       
       // Mark messages as read for this user
       await pool.query(
-        `UPDATE messages 
-         SET read_at = now() 
+        `UPDATE mission_messages SET read_at = now() 
          WHERE mission_id = $1 
          AND sender_type != $2 
          AND read_at IS NULL`,
@@ -274,7 +288,7 @@ router.get('/mission/:missionId',
         `SELECT m.id, m.content, m.sender_type, m.created_at, 
                 c.prenom as client_first_name, c.nom as client_last_name,
                 d.first_name as driver_first_name, d.last_name as driver_last_name
-         FROM messages m
+         FROM mission_messages m
          LEFT JOIN clients c ON m.sender_id = c.id AND m.sender_type = 'client'
          LEFT JOIN drivers d ON m.sender_id = d.id AND m.sender_type = 'driver'
          WHERE m.mission_id = $1
@@ -353,7 +367,7 @@ router.post('/mission/:missionId',
       
       // Insert the message
       const messageResult = await pool.query(
-        `INSERT INTO messages (mission_id, content, sender_id, sender_type)
+        `INSERT INTO mission_messages (mission_id, content, sender_id, sender_type)
          VALUES ($1, $2, $3, $4)
          RETURNING id, content, sender_type, created_at`,
         [missionId, content, senderId, senderType]
@@ -369,7 +383,8 @@ router.post('/mission/:missionId',
         await sendNotification(
           otherUser[deviceTokenField],
           notificationTitle,
-          notificationBody
+          notificationBody,
+          { type: 'chat_message', missionId: String(missionId) }
         );
       }
       
@@ -423,8 +438,7 @@ router.patch('/mission/:missionId/read',
       
       // Mark messages as read for this user
       await pool.query(
-        `UPDATE messages 
-         SET read_at = now() 
+        `UPDATE mission_messages SET read_at = now() 
          WHERE mission_id = $1 
          AND sender_type != $2 
          AND read_at IS NULL`,

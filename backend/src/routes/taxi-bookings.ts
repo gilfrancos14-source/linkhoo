@@ -5,6 +5,7 @@ import { pool } from '../db/pool';
 import { withTransaction } from '../db/transaction';
 import { AppError } from '../utils/errors';
 import { sendHttpError } from '../utils/httpError';
+import { generateIdempotencyKeyHash, isValidIdempotencyKey } from '../utils/idempotency';
 import { sendNotification } from '../services/notifications';
 import { getTrackingService } from '../services/locationTracking';
 import { requireClerkAuth } from '../middleware/clerkAuth';
@@ -34,6 +35,9 @@ import {
 } from '../services/taxiPricing';
 import { parseGoogleMapsUrl } from '../utils/googleMaps';
 import { geocodeAddress } from '../services/geocoding';
+import { orsMatrix } from '../services/orsMatrix';
+import { isAfricanMarket } from '../services/routing/providerSelection';
+import { getResolvedOpenRouteServiceConfig } from '../config/distanceProvider';
 import type { LatLng } from '../services/routing/types';
 
 const router = Router();
@@ -338,15 +342,52 @@ const listAvailableVehicles = async (req: Request, res: Response) => {
     // Le trajet prise en charge → destination est commun à tous les chauffeurs.
     const tripLeg = await estimateRouteLeg(pickupCoords, destinationCoords, defaultMarket);
 
+    // Approche chauffeurs -> client : 1 appel Matrix ORS quand ORS est primaire.
+    // Sinon (ORS fallback/off, erreur/quota, trajet introuvable), repli sur estimateRouteLeg par chauffeur.
+    let matrixApproachLegs: Map<string, RouteLegEstimate> | null = null;
+    const orsCfg = await getResolvedOpenRouteServiceConfig().catch(() => null);
+    const orsPrimary = !!orsCfg?.enabled && !!orsCfg.apiKey && orsCfg.mode === 'primary_africa' && isAfricanMarket(defaultMarket);
+    if (orsPrimary) {
+      const driversWithLocation = availableVehicles.rows
+        .map((row) => ({ id: String(row.driver_id), location: parseDriverLocation(row.last_location) }))
+        .filter((d): d is { id: string; location: LatLng } => Boolean(d.location));
+      if (driversWithLocation.length > 0) {
+        const matrix = await orsMatrix(
+          [pickupCoords, ...driversWithLocation.map((d) => d.location)],
+          {
+            sources: driversWithLocation.map((_, i) => i + 1),
+            destinations: [0],
+            market: defaultMarket,
+          },
+        );
+        if (matrix) {
+          const legs = new Map<string, RouteLegEstimate>();
+          driversWithLocation.forEach((driver, i) => {
+            const distance = matrix.distancesMeters[i]?.[0];
+            const duration = matrix.durationsSeconds[i]?.[0];
+            if (distance === null || distance === undefined || duration === null || duration === undefined) return;
+            if (!Number.isFinite(distance) || !Number.isFinite(duration)) return;
+            legs.set(driver.id, {
+              distanceMeters: Math.max(0, Math.round(distance)),
+              durationSeconds: Math.max(0, Math.round(duration)),
+              source: 'ors',
+            });
+          });
+          if (legs.size > 0) matrixApproachLegs = legs;
+        }
+      }
+    }
+
     // Calcule le prix de chaque véhicule selon :
     // approche (position du chauffeur → client) + trajet (client → destination).
     const vehicles = await Promise.all(
       availableVehicles.rows.map(async (vehicle) => {
         const market = (requestedMarket || vehicle.driver_market || defaultMarket).toString().toUpperCase();
+        const driverIdKey = String(vehicle.driver_id);
         const driverLocation = parseDriverLocation(vehicle.last_location);
-        const approachLeg = driverLocation
-          ? await estimateRouteLeg(driverLocation, pickupCoords, market)
-          : emptyLeg();
+        const approachLeg =
+          matrixApproachLegs?.get(driverIdKey)
+          ?? (driverLocation ? await estimateRouteLeg(driverLocation, pickupCoords, market) : emptyLeg());
         const fareConfig = await getTaxiFareConfigAsync(market);
         const fare = computeTaxiFare({ approach: approachLeg, trip: tripLeg, market, config: fareConfig });
         return {
@@ -626,11 +667,36 @@ const createMission = async (req: Request, res: Response) => {
     const pickupLocation = { address: pickupAddress, lat: pickupLatNum, lng: pickupLngNum };
     const destinationLocation = { address: destinationAddress, lat: destinationLatNum, lng: destinationLngNum };
 
-    // Create mission (prix calcul? c?t? serveur, jamais fourni par le client)
+    // Idempotence (replay = même mission)
+    const idempotencyKey = String(req.headers['idempotency-key'] || '').trim();
+    const idempotencyKeyHash = idempotencyKey && isValidIdempotencyKey(idempotencyKey)
+      ? generateIdempotencyKeyHash(String(clientId), idempotencyKey, '/api/taxi-bookings/create-mission')
+      : null;
+    if (idempotencyKeyHash) {
+      const existing = await pool.query('SELECT id FROM missions WHERE client_key_hash = $1 AND client_id = $2 LIMIT 1', [idempotencyKeyHash, clientId]);
+      if (existing.rows[0]?.id) {
+        return res.status(200).json({
+          message: 'Mission created successfully',
+          missionId: String(existing.rows[0].id),
+          ...pricingFieldsFromFare(fare),
+          priceFinalized: false,
+          idempotentReplay: true,
+          vehicle: { id: vehicle.id, brand: vehicle.brand, model: vehicle.model, year: vehicle.year, driverName: `${vehicle.first_name} ${vehicle.last_name}` },
+          payment: { state: 'awaiting_acceptance' as const },
+        });
+      }
+    }
+
+    // Create mission (prix calculé côté serveur, jamais fourni par le client)
     // Anti double-booking : verrouille le chauffeur, v?rifie dispo + absence de mission active.
     let missionId: string;
     try {
       missionId = await withTransaction(pool, async (client) => {
+        if (idempotencyKeyHash) {
+          const dup = await client.query('SELECT id FROM missions WHERE client_key_hash = $1 AND client_id = $2 LIMIT 1', [idempotencyKeyHash, clientId]);
+          if (dup.rows[0]?.id) return String(dup.rows[0].id);
+        }
+
         const driverLock = await client.query(
           `SELECT id, status, is_available FROM drivers WHERE id = $1 FOR UPDATE`,
           [vehicle.driver_id]
@@ -642,7 +708,7 @@ const createMission = async (req: Request, res: Response) => {
           `SELECT 1 FROM missions WHERE driver_id = $1 AND status IN ('pending', 'accepted', 'in_progress') LIMIT 1`,
           [vehicle.driver_id]
         );
-        if ((activeMission.rowCount ?? 0) > 0) throw new AppError(409, 'DRIVER_BUSY', 'Ce chauffeur a d?j? une course en cours.');
+        if ((activeMission.rowCount ?? 0) > 0) throw new AppError(409, 'DRIVER_BUSY', 'Ce chauffeur a déjà une course en cours.');
 
         const missionResult = await client.query(
           `INSERT INTO missions (
@@ -651,14 +717,14 @@ const createMission = async (req: Request, res: Response) => {
             client_phone_number, airport, flight_number, arrival_time, status,
             pickup_lat, pickup_lng, destination_lat, destination_lng, market,
             approach_distance_m, trip_distance_m, total_distance_m, pricing_source, fare_breakdown,
-            reservation_id, vehicle_id
+            reservation_id, vehicle_id, client_key_hash
           ) VALUES (
             $1, $2, $3, $4,
             $5, $6, $7, $8,
             $9, $10, $11, $12, 'pending',
             $13, $14, $15, $16, $17,
             $18, $19, $20, $21, $22::jsonb,
-            $23, $24
+            $23, $24, $25
           ) RETURNING id`,
           [
             clientId, vehicle.driver_id, pickupAddress, destinationAddress,
@@ -666,16 +732,29 @@ const createMission = async (req: Request, res: Response) => {
             clientPhoneNumber, airport, flightNumber, arrivalTime ? new Date(arrivalTime) : null,
             pickupLatNum, pickupLngNum, destinationLatNum, destinationLngNum, missionMarket,
             fare.approachDistanceMeters, fare.tripDistanceMeters, fare.totalDistanceMeters, fare.pricingSource, JSON.stringify(fare),
-            reservationRef, vehicle.id,
+            reservationRef, vehicle.id, idempotencyKeyHash,
           ]
         );
         return String(missionResult.rows[0].id);
       });
     } catch (txError: any) {
-      if (txError?.code === '23505') throw new AppError(409, 'DRIVER_BUSY', 'Ce chauffeur a d?j? une course en cours.');
+      if (txError?.code === '23505' && idempotencyKeyHash) {
+        const dup = await pool.query('SELECT id FROM missions WHERE client_key_hash = $1 AND client_id = $2 LIMIT 1', [idempotencyKeyHash, clientId]);
+        if (dup.rows[0]?.id) {
+          return res.status(200).json({
+            message: 'Mission created successfully',
+            missionId: String(dup.rows[0].id),
+            ...pricingFieldsFromFare(fare),
+            priceFinalized: false,
+            idempotentReplay: true,
+            vehicle: { id: vehicle.id, brand: vehicle.brand, model: vehicle.model, year: vehicle.year, driverName: `${vehicle.first_name} ${vehicle.last_name}` },
+            payment: { state: 'awaiting_acceptance' as const },
+          });
+        }
+      }
+      if (txError?.code === '23505') throw new AppError(409, 'DRIVER_BUSY', 'Ce chauffeur a déjà une course en cours.');
       throw txError;
     }
-
     // Notification au chauffeur : la course n'est pas encore réglée. Le prix
     // définitif sera calculé à l'acceptation, avec sa position réelle, puis
     // le client recevra une demande de paiement.
@@ -862,14 +941,23 @@ const createMissionPaymentSession = async (req: Request, res: Response) => {
     }
 
     const missionMarket = String(mission.market ?? 'CI').toUpperCase() as MarketCode;
-    const session = await createTaxiMissionPayment({
-      missionId,
-      amountXof: price,
-      market: missionMarket,
-      clientId: String(mission.client_id),
-      description: `Course taxi — ${mission.pickup_address} → ${mission.destination_address}`,
-      returnPath: `/${missionMarket.toLowerCase()}/reservation/taxi?mission=${encodeURIComponent(missionId)}`,
-    });
+    let session;
+    try {
+      session = await createTaxiMissionPayment({
+        missionId,
+        amountXof: price,
+        market: missionMarket,
+        clientId: String(mission.client_id),
+        description: `Course taxi - ${mission.pickup_address} -> ${mission.destination_address}`,
+        returnPath: `/${missionMarket.toLowerCase()}/reservation/taxi?mission=${encodeURIComponent(missionId)}`,
+      });
+    } catch (err: any) {
+      if (err?.code === '23505') {
+        const raced = await getTaxiMissionPaymentSession(missionId);
+        if (raced) return res.json({ state: 'checkout' as const, session: raced });
+      }
+      throw err;
+    }
 
     res.json({ state: 'checkout' as const, session });
   } catch (error) {
@@ -877,7 +965,7 @@ const createMissionPaymentSession = async (req: Request, res: Response) => {
       return res.status(error.status).json({ error: error.message, code: error.code });
     }
     console.error('Create taxi mission payment session error:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    return sendHttpError(res, error, 'Internal server error');
   }
 };
 

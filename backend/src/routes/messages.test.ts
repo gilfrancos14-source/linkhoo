@@ -1,6 +1,6 @@
 ﻿import { describe, it, expect, beforeEach, vi } from 'vitest';
 import request from 'supertest';
-import messagesRouter from './messages';
+import messagesRouter, { chauffeurRouter } from './messages';
 import { buildTestApp } from '../testHelpers/supertestApp';
 import { createToken } from '../utils/jwt';
 
@@ -25,6 +25,7 @@ vi.mock('../services/notifications', () => ({ sendNotification: mockSendNotifica
 vi.mock('@clerk/backend', () => ({ verifyToken: mockClerkVerify }));
 
 const app = buildTestApp('/api/messages', messagesRouter);
+const chauffeurApp = buildTestApp('/api/chauffeur/messages', chauffeurRouter);
 const driverToken = () => `Bearer ${createToken({ id: 'driver-1', role: 'driver' })}`;
 
 describe('REST chat auth (driver side)', () => {
@@ -104,5 +105,39 @@ describe('REST chat auth (driver side)', () => {
       .get('/api/messages/mission/mission-1?userId=client-1&userType=client')
       .set('Authorization', 'Bearer client-token');
     expect(res.status).toBe(200);
+  });
+});
+
+describe('Driver unread summary', () => {
+  beforeEach(() => {
+    mockPoolQuery.mockReset();
+  });
+
+  it('returns unread summary for authenticated driver', async () => {
+    mockPoolQuery.mockResolvedValueOnce({
+      rows: [
+        { mission_id: 'm1', unread_count: 2, last_message_at: '2026-01-01T10:00:00Z' },
+        { mission_id: 'm2', unread_count: 0, last_message_at: null },
+      ],
+    });
+
+    const res = await request(chauffeurApp)
+      .get('/api/chauffeur/messages/unread-summary')
+      .set('Authorization', driverToken());
+
+    expect(res.status).toBe(200);
+    expect(res.body.summaries).toHaveLength(2);
+    expect(res.body.summaries[0].unread_count).toBe(2);
+    // verify SQL targets mission_messages (not conversation messages table)
+    const sql = String(mockPoolQuery.mock.calls[0][0]);
+    expect(sql).toContain('mission_messages');
+    expect(sql).toContain("sender_type = 'client'");
+    expect(sql).toContain('read_at IS NULL');
+  });
+
+  it('rejects unauthenticated unread summary request', async () => {
+    const res = await request(chauffeurApp).get('/api/chauffeur/messages/unread-summary');
+    expect(res.status).toBe(401);
+    expect(mockPoolQuery).not.toHaveBeenCalled();
   });
 });

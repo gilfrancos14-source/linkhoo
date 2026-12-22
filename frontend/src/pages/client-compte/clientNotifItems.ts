@@ -18,12 +18,15 @@ export interface ClientNotifItem {
 
 const META: Record<string, { icon: string; iconClass: string; title: string; to: string }> = {
   taxi_accepted: { icon: 'local_taxi', iconClass: 'bg-light-secondary-container text-light-secondary', title: 'Course acceptée', to: 'stays' },
+  taxi_reassigned: { icon: 'local_taxi', iconClass: 'bg-light-secondary-container text-light-secondary', title: 'Chauffeur remplacé', to: 'stays' },
+  taxi_no_driver: { icon: 'local_taxi', iconClass: 'bg-light-secondary-container text-light-secondary', title: 'Recherche de chauffeur', to: 'stays' },
   payment_succeeded: { icon: 'payments', iconClass: 'bg-light-success-container text-light-on-success-container', title: 'Paiement confirmé', to: 'stays' },
   payment_failed: { icon: 'payments', iconClass: 'bg-light-error-container text-light-on-error-container', title: 'Paiement échoué', to: 'stays' },
   payment_refunded: { icon: 'payments', iconClass: 'bg-light-success-container text-light-on-success-container', title: 'Remboursement effectué', to: 'stays' },
   reservation_confirmed: { icon: 'event_available', iconClass: 'bg-light-secondary-container text-light-secondary', title: 'Réservation confirmée', to: 'stays' },
   reservation_rejected: { icon: 'event_busy', iconClass: 'bg-light-error-container text-light-on-error-container', title: 'Réservation refusée', to: 'stays' },
   reservation_cancelled: { icon: 'event_busy', iconClass: 'bg-light-error-container text-light-on-error-container', title: 'Réservation annulée', to: 'stays' },
+  reservation_no_show: { icon: 'event_busy', iconClass: 'bg-light-error-container text-light-on-error-container', title: 'Réservation no-show', to: 'stays' },
   new_message: { icon: 'chat_bubble', iconClass: 'bg-primary-95 text-light-primary-container', title: 'Nouveau message', to: 'messages' },
 };
 

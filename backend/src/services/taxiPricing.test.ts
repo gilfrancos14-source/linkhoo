@@ -86,6 +86,7 @@ describe('taxiPricing', () => {
 
   it('échoue explicitement si le fournisseur de distance est indisponible (pas d’estimation locale)', async () => {
     const provider = {
+      name: 'osrm' as const,
       route: vi.fn().mockRejectedValue(new Error('Google down')),
     };
 
@@ -96,6 +97,7 @@ describe('taxiPricing', () => {
 
   it('utilise les distances OSRM pour l’approche et le trajet', async () => {
     const provider = {
+      name: 'osrm' as const,
       route: vi
         .fn()
         .mockResolvedValueOnce({ distanceMeters: 4000, durationSeconds: 480, provider: 'osrm', polyline: '', steps: [] })
@@ -118,6 +120,7 @@ describe('taxiPricing', () => {
 
   it('gère l’absence de position chauffeur (approche nulle)', async () => {
     const provider = {
+      name: 'osrm' as const,
       route: vi.fn().mockResolvedValue({ distanceMeters: 5000, durationSeconds: 600, provider: 'osrm', polyline: '', steps: [] }),
     };
 

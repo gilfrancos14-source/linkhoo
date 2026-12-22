@@ -5,7 +5,7 @@ import jwt, { type SignOptions } from 'jsonwebtoken';
  * Ceux-ci sont signés avec `DRIVER_JWT_SECRET` : secret dédié chauffeur,
  * isolé du secret admin. Tout le reste (admin, etc.) utilise `ADMIN_JWT_SECRET`.
  */
-const DRIVER_JWT_ROLES: readonly string[] = ['driver', 'driver_registration'];
+const DRIVER_JWT_ROLES: readonly string[] = ['driver', 'driver_registration', 'driver_refresh'];
 
 function secretForPayload(payload: Record<string, any>): string {
   const isDriverToken = payload?.role !== undefined && DRIVER_JWT_ROLES.includes(payload.role);
