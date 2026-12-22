@@ -1,7 +1,7 @@
 /* ==========================================================================
-   Landing racine â€” reproduction de maquette/linkhoo-accueil.html
-   Tout le style est scopÃ© sous .landing : aucune fuite vers les pages de
-   marchÃ©, qui conservent les thÃ¨mes et composants existants.
+   Landing racine — reproduction de maquette/linkhoo-accueil.html
+   Tout le style est scopé sous .landing : aucune fuite vers les pages de
+   marché, qui conservent les thèmes et composants existants.
    ========================================================================== */
 
 .landing {
@@ -146,7 +146,7 @@ html[data-market] .landing {
   color: #fff;
 }
 
-/* ---------- En-tÃªte ---------- */
+/* ---------- En-tête ---------- */
 .acc-header {
   position: sticky;
   top: 0;
@@ -190,21 +190,8 @@ html[data-market] .landing {
   display: none;
 }
 
-/* Landing racine (/ , /appartements, /hotels) : la navigation est centrée
-   horizontalement et verticalement dans la barre, entre le logo à gauche et
-   les actions à droite. Les pages de marché gardent leur propre mise en page. */
-.landing > .acc-header:not(.acc-header--market) .acc-nav {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transform: translate(-50%, -50%);
-}
-
 /* Sur les très petits écrans, on réduit le logo pour laisser la place aux
-   liens centrés entre le brand et le sélecteur de langue. */
+   liens/actions dans la barre. */
 @media (max-width: 359px) {
   .landing > .acc-header:not(.acc-header--market) .acc-brand__logo {
     height: 30px;
@@ -655,18 +642,22 @@ html[data-market] .landing {
   background: #0e1433;
 }
 
-/* ---------- OÃ¹ louer ---------- */
+/* ---------- Où louer ---------- */
 .acc-countries-section {
   background: var(--acc-soft);
 }
 
 .acc-countries {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 32px;
   align-items: start;
   padding-top: 36px;
   padding-bottom: 36px;
+}
+
+.acc-countries > * {
+  min-width: 0;
 }
 
 .acc-countries__eyebrow {
@@ -744,7 +735,7 @@ html[data-market] .landing {
 
 .acc-country-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 17px;
 }
 
@@ -1059,25 +1050,27 @@ html[data-market] .landing {
   font-size: 14px;
 }
 
-.acc-reviews__link {
-  margin-top: 8px;
-}
-
 .acc-reviews__grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 15px;
+  gap: 12px;
   margin-top: 20px;
 }
 
 .acc-review {
   overflow: hidden;
-  height: 172px;
-  padding: 14px;
+  min-height: 150px;
+  padding: 12px 12px 10px;
   border: 1px solid var(--acc-line);
-  border-radius: 12px;
+  border-radius: 16px;
   background: #fff;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.acc-review:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
 }
 
 .acc-review__head {
@@ -1136,11 +1129,11 @@ html[data-market] .landing {
   margin: 8px 0 0;
   color: #4b5563;
   font-size: 9.5px;
-  line-height: 1.6;
+  line-height: 1.55;
   overflow-wrap: break-word;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  line-clamp: 4;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 
 .acc-review__quote {
@@ -1542,7 +1535,7 @@ html[data-market] .landing {
   }
 
   .acc-countries {
-    grid-template-columns: 365px 1fr;
+    grid-template-columns: 365px minmax(0, 1fr);
     gap: 36px;
   }
 
@@ -1563,7 +1556,8 @@ html[data-market] .landing {
   }
 
   .acc-reviews__grid {
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
   }
 
   .acc-footer__grid {
@@ -1576,7 +1570,7 @@ html[data-market] .landing {
   }
 }
 
-/* ---------- LisibilitÃ© : tailles de texte relevÃ©es ---------- */
+/* ---------- Lisibilité : tailles de texte relevées ---------- */
 .landing {
   font-size: 17px;
 }
@@ -1664,32 +1658,34 @@ html[data-market] .landing {
 }
 
 .acc-review {
-  height: 215px;
-  padding: 16px;
+  min-height: 160px;
+  padding: 14px;
+  border-radius: 16px;
 }
 
 .acc-review__avatar {
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .acc-review__name {
-  font-size: 13.5px;
+  font-size: 12.5px;
 }
 
 .acc-review__stay {
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .acc-review__rating {
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .acc-review__text {
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 1.55;
 }
 
 .acc-review__quote {
-  font-size: 16px;
+  font-size: 15px;
 }
 
 .acc-slider__eyebrow {

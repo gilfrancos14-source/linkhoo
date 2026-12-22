@@ -68,10 +68,6 @@ export default function LandingReviews() {
               </p>
             </div>
           </div>
-          <button type="button" className="acc-link acc-reviews__link">
-            {t('landing.reviews.all')}
-            <Icon name="arrowRight" size={14} />
-          </button>
         </div>
 
         <div className="acc-reviews__grid" aria-busy={status === 'loading'}>

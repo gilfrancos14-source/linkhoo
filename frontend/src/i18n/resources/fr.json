@@ -84,7 +84,6 @@
     "reviews": {
       "title": "Nos utilisateurs en parlent",
       "subtitle": "Découvrez les avis de nos voyageurs et de nos hôtes.",
-      "all": "Voir tous les avis",
       "verified": "Séjour vérifié",
       "stayCity": "Séjour à {{city}}{{market}}",
       "stayTitle": "Séjour — {{title}}"
