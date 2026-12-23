@@ -680,7 +680,7 @@ backend/src/payments/
 | `src/lib/api.ts` | `apiPremium.initiate` → `{ reference, checkout_url }` ; nouveaux `apiPayments` |
 | `pages/gerant/PremiumPage.tsx` | redirection vers `checkout_url` |
 | `pages/gerant/PremiumSuccessPage.tsx` | polling `GET /api/payments/:reference` au lieu de `/premium/confirm` |
-| `pages/RoomDetailMaq7.tsx` | après `addReservation`, redirection checkout |
+| `pages/RoomDetailPage.tsx` | après `addReservation`, redirection checkout |
 | `pages/ClientReservationPage.tsx` + `client-compte/ReservationCard.tsx` | badge payé/remboursé, annulation avec aperçu du remboursement |
 | `pages/gerant/ReservationsPage.tsx` | badge paiement, action « Rembourser » |
 | `pages/gerant/ReversementsPage.tsx` | coordonnées de payout (mobile money / virement), statut de vérification, historique |
@@ -803,29 +803,22 @@ coexistent jusqu'à la phase 5.
 
 ---
 
-## 17. Tests
+## 17. Vérifications
 
-### Unitaires (Vitest)
+### Logique métier
 
-- `mapping.test.ts` : chaque statut Hub2 → statut interne, y compris
-  `action_required`, `canceled`, `expired`.
-- `webhooks.test.ts` : signature valide/invalide, timestamp trop vieux,
-  corps brut, événement inconnu.
-- `policy.test.ts` : remboursement total quel que soit le délai, plafond
-  cumulé, arrondis.
-- `fx.test.ts` : XAF parité, GNF, taux absent → erreur, arrondi au franc.
-- `applyEvent.test.ts` : `succeeded` puis `processing` (désordre) ne
-  rétrograde pas ; deux `succeeded` → une seule activation.
-- `payout.test.ts` : calcul du net, blocage sans coordonnées vérifiées, claim
-  atomique, issue incertaine (`unconfirmed`), `paid` terminal.
-- `transfers.test.ts` / `payouts.test.ts` : payload Hub2, contrat des routes
-  gérant, refus d'un gérant non autorisé.
+- Mapping statut Hub2 → statut interne, y compris `action_required`, `canceled`, `expired`.
+- Webhooks : signature valide/invalide, timestamp trop vieux, corps brut, événement inconnu.
+- Politique : remboursement total quel que soit le délai, plafond cumulé, arrondis.
+- FX : XAF parité, GNF, taux absent → erreur, arrondi au franc.
+- Application d'événements : `succeeded` puis `processing` (désordre) ne rétrograde pas ; deux `succeeded` → une seule activation.
+- Payout : calcul du net, blocage sans coordonnées vérifiées, claim atomique, issue incertaine (`unconfirmed`), `paid` terminal.
+- Transfers/payouts : payload Hub2, contrat des routes gérant, refus d'un gérant non autorisé.
 
 ### Base de données
 
 - `payment_claim_succeeded` : double appel → `already_claimed`.
-- `payment_request_refund` : cumul > encaissé → exception ; concurrence
-  (deux sessions) → une seule passe.
+- `payment_request_refund` : cumul > encaissé → exception ; concurrence (deux sessions) → une seule passe.
 - Contraintes : `reference` dupliquée, `net_amount` incohérent.
 
 ### Intégration
@@ -841,9 +834,9 @@ coexistent jusqu'à la phase 5.
 - Payment Link CI/CM/GN, montant minimum 500.
 - Remboursement partiel puis total (plafond).
 - Transfer mobile money sandbox.
-- Ces tests tournent hors CI (secrets), via `npm run test:payments:sandbox`.
+- Vérification manuelle hors CI, avec les secrets de sandbox configurés.
 
-### E2E Playwright
+### Scénarios E2E (recette manuelle)
 
 - Premium : clic → checkout Hub2 (sandbox) → retour → badge premium actif.
 - Réservation : formulaire → checkout → retour → statut « payée ».

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { resolveCinetpayConfig, CinetpayConfigError } from '../payments/cinetpay/config';
+import { CinetpayTransferConfigError } from '../payments/cinetpay/transferConfig';
 import { CinetpayTransferApiError as CinetpayApiError } from '../payments/cinetpay/transferClient';
 import { verifyCinetpayToken } from '../payments/cinetpay/signature';
 import { processCinetpayTransferNotify } from '../payments/cinetpay/transferWebhooks';
@@ -69,7 +70,10 @@ router.post('/notify', async (req: Request, res: Response) => {
     logger.error('Webhook CinetPay Transfer : erreur technique', {
       error: error instanceof Error ? error.message : String(error),
     });
-    if (error instanceof CinetpayConfigError) {
+    if (
+      error instanceof CinetpayConfigError ||
+      error instanceof CinetpayTransferConfigError
+    ) {
       return res.status(503).json({ error: 'Configuration indisponible' });
     }
     if (error instanceof CinetpayApiError) {

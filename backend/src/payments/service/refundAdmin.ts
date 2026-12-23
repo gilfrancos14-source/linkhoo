@@ -14,8 +14,10 @@
 import { dbAdmin } from '../../config/db';
 import { PaymentServiceError } from '../errors';
 import { getRefund } from '../pawapay/refunds';
+import { CinetpayTransferConfigError } from '../cinetpay/transferConfig';
 import {
   applyRefundProviderStatus,
+  checkCinetpayRefundTransfer,
   requestReservationRefund,
   type RefundOutcome,
   type RefundProviderStatus,
@@ -128,6 +130,7 @@ interface PaymentRow {
   reservation_id: string | null;
   mission_id: string | null;
   provider_payment_id: string | null;
+  provider: string | null;
   status: string;
 }
 
@@ -172,7 +175,7 @@ async function fetchRefundRow(paymentRefundId: string): Promise<RefundRow | null
 async function fetchPaymentRow(paymentId: string): Promise<PaymentRow | null> {
   const { data, error } = await dbAdmin
     .from('payments')
-    .select('id, reservation_id, mission_id, provider_payment_id, status')
+    .select('id, reservation_id, mission_id, provider_payment_id, provider, status')
     .eq('id', paymentId)
     .maybeSingle();
   if (error) throw error;
@@ -493,6 +496,53 @@ export async function syncAdminRefund(
       })
       .eq('id', refund.id);
     return { status: 'manual_required', synced: true, reason: 'missing_provider_refund' };
+  }
+
+  const payment = await fetchPaymentRow(refund.payment_id);
+  const refundProvider = String(payment?.provider ?? '').toLowerCase();
+
+  if (refundProvider === 'cinetpay') {
+    let check;
+    try {
+      check = await checkCinetpayRefundTransfer(refund.provider_refund_id);
+    } catch (error) {
+      if (error instanceof CinetpayTransferConfigError) {
+        throw new PaymentServiceError(
+          'PAYMENT_REFUND_SYNC_FAILED',
+          'Configuration CinetPay indisponible pour la synchronisation.',
+          503,
+        );
+      }
+      throw error;
+    }
+
+    if (check.outcome === 'not_found') {
+      await dbAdmin
+        .from('payment_refunds')
+        .update({
+          status: 'manual_required',
+          provider_status: 'provider_not_found',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', refund.id);
+      const refreshedNotFound = await fetchRefundRow(refund.id);
+      return {
+        status: refreshedNotFound?.status ?? 'manual_required',
+        synced: true,
+        reason: 'provider_not_found',
+      };
+    }
+
+    const mapped: RefundProviderStatus =
+      check.outcome === 'succeeded'
+        ? 'COMPLETED'
+        : check.outcome === 'failed'
+          ? 'REJECTED'
+          : 'ACCEPTED';
+    await applyRefundProviderStatus(refund.id, mapped, check.providerTransferId);
+
+    const refreshed = await fetchRefundRow(refund.id);
+    return { status: refreshed?.status ?? 'processing', synced: true };
   }
 
   const provider = await getRefund(refund.provider_refund_id);

@@ -12,7 +12,7 @@ import { PaymentServiceError } from '../payments/errors';
 import {
   computeGerantBalance,
   getPayoutSettings,
-  hasValidPawapayDestination,
+  hasValidPayoutDestination,
   listPayoutsForGerant,
   missingPayoutFields,
   requestWithdrawal,
@@ -21,6 +21,8 @@ import {
   type PayoutSettings,
 } from '../payments/service/payout';
 import { PAWAPAY_MARKETS } from '../payments/pawapay/config';
+import { CINETPAY_MARKETS } from '../payments/cinetpay/config';
+import { resolvePaymentProvider } from '../payments/provider';
 import { payoutSettingsSchema, payoutWithdrawalSchema } from '../validations/payments';
 
 const router = Router();
@@ -28,9 +30,22 @@ const router = Router();
 export const gerantRouter = Router();
 
 function settingsResponse(settings: PayoutSettings) {
-  // pawaPay ne demande pas de validation administrateur : une destination
-  // mobile money complète suffit.
-  const verified = hasValidPawapayDestination(settings);
+  // Aucune validation administrateur côté gérant : une destination mobile
+  // money valide pour le provider routé sur le marché suffit.
+  const verified = hasValidPayoutDestination(settings);
+  const routeProvider = resolvePaymentProvider(settings.market);
+  const marketConfig =
+    routeProvider === 'cinetpay'
+      ? CINETPAY_MARKETS[settings.market]
+      : PAWAPAY_MARKETS[settings.market];
+  const allowed = [...(marketConfig?.providers ?? [])];
+  const savedProvider = settings.payout_provider?.trim().toUpperCase();
+  // Conserve un ancien code opérateur déjà enregistré pour ne pas réécrire
+  // silencieusement les coordonnées d'un gérant existant.
+  const providers =
+    savedProvider && !allowed.includes(savedProvider)
+      ? [savedProvider, ...allowed]
+      : allowed;
 
   return {
     method: settings.payout_method,
@@ -43,8 +58,9 @@ function settingsResponse(settings: PayoutSettings) {
     verified,
     verified_at: settings.payout_verified_at,
     missing_fields: missingPayoutFields(settings),
-    /** Opérateurs pawaPay autorisés sur le marché du gérant. */
-    providers: [...(PAWAPAY_MARKETS[settings.market]?.providers ?? [])],
+    provider_route: routeProvider,
+    /** Opérateurs autorisés pour le provider routé sur le marché du gérant. */
+    providers,
   };
 }
 

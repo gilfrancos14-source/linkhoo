@@ -9,7 +9,7 @@
 | Base | **PostgreSQL 16** auto-hébergé (VPS LWS) |
 | Fichiers | disque local + Nginx (photos publiques) / URLs signées HMAC (documents privés) |
 | Auth | Clerk |
-| Paiement | pawaPay |
+| Paiement | CinetPay / pawaPay |
 
 > Historique : la base était PostgreSQL/la plateforme pr�c�dente. La pile est désormais auto-hébergée.
 > Le pilote `DB_DRIVER=postgres` reste disponible comme filet de sécurité
@@ -22,9 +22,6 @@
 ├── backend/    → Node.js + Express + adaptateur PostgreSQL
 ├── deploy/     → Docker Compose prod, Nginx, scripts de sauvegarde
 ├── docker-compose.dev.yml  → PostgreSQL 16 de développement
-├── docs/
-│   ├── maquettes/  → maquettes HTML de référence
-│   └── reports/    → rapports d'analyse et de tests
 └── README.md
 ```
 
@@ -35,17 +32,6 @@ cd frontend
 npm install
 npm run dev
 ```
-
-### Contrôle responsive (mobile-first)
-
-```bash
-npm run audit:responsive   # nécessite le serveur de dev sur :5173
-```
-
-Le script ouvre les pages principales dans Chromium et mesure, pour chaque
-largeur (320 → 1280 px) : le débordement horizontal, la taille des cibles
-tactiles (44 × 44 px minimum sur mobile) et la taille des polices de saisie
-(16 px minimum, sinon iOS zoome la page au focus).
 
 ## Backend
 
@@ -83,25 +69,12 @@ npm run migrate:audit        # contraintes CHECK non validées + lignes qui les 
 npm run seed
 ```
 
-### Tests d'intégration
-
-L'adaptateur PostgreSQL est couvert par des tests qui s'exécutent sur une vraie
-base (ignorés si `DATABASE_URL` est absent) :
-
-```bash
-cd backend
-DATABASE_URL=postgresql://ilehya:ilehya_dev_password@localhost:5434/ilehya \
-  npx vitest run src/db/postgrest.integration.test.ts
-```
-
 ### Règles
 
 - **Une migration appliquée ne se modifie plus** : le runner ne la relira
   jamais, l'édition passe inaperçue. Toute évolution part dans un nouveau
   fichier `0011_*.sql`.
-- **Avant de pousser** : `npm run migrate:check` (lit les fichiers et la base)
-  et les tests, qui incluent le lint statique des migrations
-  (`backend/src/db/migrationLint.test.ts`, donc la CI).
+- **Avant de pousser** : `npm run migrate:check` (lit les fichiers et la base).
 - **Avant d'exécuter sur la production** : `npm run migrate:check`, puis une
   sauvegarde (`deploy/backup/backup.sh`), puis `npm run migrate -- --yes`.
 
@@ -179,8 +152,7 @@ npm run seed
   jamais, l'édition passe inaperçue. Toute évolution part dans un nouveau
   fichier `0011_*.sql`.
 - **Avant de pousser** : `npm run migrate:check` (lit les fichiers et la base)
-  et les tests, qui incluent le lint statique des migrations
-  (`backend/src/db/migrationLint.test.ts`, donc la CI).
+  et `npm run lint` / `npm run typecheck` côté backend.
 - **Avant d'exécuter sur la production** : `npm run migrate:check`, puis un
   snapshot (PostgreSQL/la plateforme pr�c�dente → Database → Backups), puis `npm run migrate -- --yes`.
 

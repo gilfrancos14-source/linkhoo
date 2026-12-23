@@ -18,6 +18,11 @@ export function paymentReturnBaseUrl(env: NodeJS.ProcessEnv = process.env): stri
   return raw.replace(/\/+$/, '');
 }
 
+/** URL publique de notification des transferts CinetPay (remboursements, reversements, retraits). */
+export function cinetpayTransferNotifyUrl(env: NodeJS.ProcessEnv = process.env): string {
+  return `${paymentReturnBaseUrl(env)}/api/webhooks/cinetpay/transfer/notify`;
+}
+
 /** pawaPay n'accepte que HTTPS pour `returnUrl`. En dev, localhost est autorisé. */
 export function isHttpsUrl(value: string, env: NodeJS.ProcessEnv = process.env): boolean {
   const isDev = env.NODE_ENV === 'development';

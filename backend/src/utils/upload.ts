@@ -119,23 +119,38 @@ export async function uploadFilesArray(
 /**
  * Delete file from storage
  * @param bucket - Storage bucket
- * @param filePath - File path to delete
+ * @param filePath - File path to delete (relative object path or absolute path under STORAGE_DIR)
  * @returns Promise<boolean>
  */
 export async function deleteFile(bucket: 'images' | 'verification-docs', filePath: string): Promise<boolean> {
-  try {
-    const result = await localStorage.from(bucket).remove([filePath]);
-    
-    if (result.error) {
-      console.error('File deletion error:', result.error);
-      return false;
-    }
-    
-    return true;
-  } catch (error) {
-    console.error('File deletion error:', error);
+  const { rm } = await import('node:fs/promises');
+  const storageRoot = path.resolve(process.env.STORAGE_DIR || path.join(process.cwd(), 'storage'));
+  const bucketRoot = path.resolve(storageRoot, bucket);
+  let target = filePath;
+  // DB may store absolute path (multer) or relative path.
+  if (!path.isAbsolute(target)) {
+    target = path.resolve(bucketRoot, target.replace(/^\/+/, ''));
+  } else {
+    target = path.resolve(target);
+  }
+  if (!target.startsWith(bucketRoot + path.sep)) {
+    console.warn('File deletion blocked outside bucket root:', filePath);
     return false;
   }
+
+  const maxAttempts = 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      await rm(target, { force: true });
+      return true;
+    } catch (error) {
+      const isLast = attempt === maxAttempts;
+      console.error('File deletion error:', { bucket, filePath, attempt, maxAttempts, error });
+      if (isLast) return false;
+      await new Promise((r) => setTimeout(r, 100 * attempt));
+    }
+  }
+  return false;
 }
 
 /**

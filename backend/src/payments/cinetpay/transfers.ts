@@ -118,7 +118,10 @@ export function validateTransferAmount(market: MarketCode, amount: number): { va
  * Supprime le '+' et s'assure que le préfixe est correct.
  */
 export function formatPhoneNumberForTransfer(phone: string, market: MarketCode): { prefix: string; phone: string; error?: string } {
-  const cleaned = phone.replace(/\D/g, '');
+  const digits = phone.replace(/\D/g, '');
+  // Retire le préfixe international `00` (ex. `00225…`) avant la détection de
+  // l'indicatif pays, comme pour un numéro saisi avec `+`.
+  const cleaned = digits.startsWith('00') ? digits.slice(2) : digits;
   
   if (!cleaned) {
     return { 
@@ -147,7 +150,14 @@ export function formatPhoneNumberForTransfer(phone: string, market: MarketCode):
   const expectedPrefix = prefixMap[market];
   const expectedLength = market === 'CM' || market === 'CD' ? 9 : 10;
 
-  if (cleaned.length !== expectedLength) {
+  // Retire l'indicatif pays s'il est présent avant de contrôler la longueur
+  // nationale : un numéro stocké en format international (`+225…` ou `225…`)
+  // doit être accepté au même titre qu'un numéro local.
+  const local = cleaned.startsWith(expectedPrefix)
+    ? cleaned.slice(expectedPrefix.length)
+    : cleaned;
+
+  if (local.length !== expectedLength) {
     return { 
       prefix: '', 
       phone: '', 
@@ -155,17 +165,9 @@ export function formatPhoneNumberForTransfer(phone: string, market: MarketCode):
     };
   }
 
-  // Vérifie si le numéro commence déjà par le préfixe
-  if (cleaned.startsWith(expectedPrefix)) {
-    return { 
-      prefix: expectedPrefix, 
-      phone: cleaned.slice(expectedPrefix.length) 
-    };
-  }
-
   return { 
     prefix: expectedPrefix, 
-    phone: cleaned 
+    phone: local
   };
 }
 

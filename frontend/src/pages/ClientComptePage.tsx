@@ -13,8 +13,8 @@ import { formatDateLong } from '../lib/formatDate';
 import { fadeInVariants } from '../lib/animations.tsx';
 
 import type { View, ReviewFormState } from './client-compte/types';
-import ClientDashboardMaq from './client-compte/ClientDashboardMaq';
-import ClientReservationsMaq from './client-compte/ClientReservationsMaq';
+import ClientDashboard from './client-compte/ClientDashboard';
+import ClientReservations from './client-compte/ClientReservations';
 import ClientFavoritesPage from './client-compte/ClientFavoritesPage';
 import ProfilePanel, { type ProfileFormState } from './client-compte/ProfilePanel';
 import useClientNotifications from './client-compte/useClientNotifications';
@@ -265,7 +265,7 @@ export default function ClientComptePage() {
   if (view === 'overview') {
     return (
       <>
-      <ClientDashboardMaq
+      <ClientDashboard
         displayName={firstName || profileForm.prenom || 'Client'}
         email={email}
         profileFirstName={profileForm.prenom || ''}
@@ -292,7 +292,7 @@ export default function ClientComptePage() {
   if (view === 'stays') {
     return (
       <>
-      <ClientReservationsMaq
+      <ClientReservations
         displayName={firstName || profileForm.prenom || 'Client'}
         profileFirstName={profileForm.prenom || ''}
         profileLastName={profileForm.nom || ''}

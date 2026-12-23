@@ -1,7 +1,7 @@
 /* ==========================================================================
    Sidebar unifiée de l'espace client.
-   Source de vérité : la sidebar de la page « Mes messages »
-   (docs/maquettes/habici-mes-messages.html), reprise à l'identique pour que
+   Source de vérité : la sidebar de la page « Mes messages », reprise à
+   l'identique pour que
    toutes les pages du dashboard client aient exactement la même sidebar.
 
    Le composant porte la classe `client-sidebar` : les règles ci-dessous

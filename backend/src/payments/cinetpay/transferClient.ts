@@ -68,6 +68,11 @@ export interface CinetpayTransferBalanceResponse {
   };
 }
 
+/** Selon les endpoints CinetPay renvoie `0` ou `00` pour un succès. */
+function isSuccessCode(code: string | null | undefined): boolean {
+  return code === '0' || code === '00';
+}
+
 export class CinetpayTransferApiError extends Error {
   readonly statusCode: number;
   readonly apiCode: string | null;
@@ -78,6 +83,24 @@ export class CinetpayTransferApiError extends Error {
     this.statusCode = statusCode;
     this.apiCode = apiCode;
   }
+}
+
+/**
+ * Code applicatif CinetPay Transfert « aucun résultat » : seul cas où
+ * l'inexistence d'un transfert est certaine (723 — NOT_FOUND). Les autres
+ * codes d'erreur applicatifs peuvent être transitoires et ne doivent jamais
+ * être assimilés à un transfert introuvable.
+ */
+export function isCinetpayTransferNotFoundApiCode(code: string | null | undefined): boolean {
+  const normalized = String(code ?? '').trim().toUpperCase();
+  return normalized === '723' || normalized === 'NOT_FOUND';
+}
+
+export function isCinetpayTransferNotFoundError(error: unknown): boolean {
+  return (
+    error instanceof CinetpayTransferApiError &&
+    isCinetpayTransferNotFoundApiCode(error.apiCode)
+  );
 }
 
 export class CinetpayTransferClient {
@@ -144,7 +167,7 @@ export class CinetpayTransferClient {
 
       const result = (await response.json()) as CinetpayTransferAuthResponse;
       
-      if (result.code !== '0') {
+      if (!isSuccessCode(result.code)) {
         throw new CinetpayTransferApiError(
           `Authentification échouée: ${result.message}`,
           401,
@@ -203,7 +226,7 @@ export class CinetpayTransferClient {
       const result = (await response.json()) as CinetpayTransferMoneySendResponse;
       
       // Le code 726 est considéré comme un succès pour un contact existant
-      const isSuccess = result.code === '0' || result.code === '726';
+      const isSuccess = isSuccessCode(result.code) || result.code === '726';
       
       if (!isSuccess) {
         throw new CinetpayTransferApiError(
@@ -272,7 +295,7 @@ export class CinetpayTransferClient {
 
       const result = (await response.json()) as CinetpayTransferMoneySendResponse;
       
-      if (result.code !== '0') {
+      if (!isSuccessCode(result.code)) {
         throw new CinetpayTransferApiError(
           `Envoi d'argent échoué: ${result.message}`,
           400,
@@ -339,10 +362,14 @@ export class CinetpayTransferClient {
 
       const result = (await response.json()) as CinetpayTransferCheckResponse;
       
-      if (result.code !== '0') {
+      if (!isSuccessCode(result.code)) {
+        // Seul un vrai NOT_FOUND (723) produit un 404 : un autre code d'erreur
+        // (token, paramètre, erreur serveur…) ne doit jamais faire conclure à
+        // tort qu'un reversement est introuvable.
+        const notFound = isCinetpayTransferNotFoundApiCode(result.code);
         throw new CinetpayTransferApiError(
           `Vérification de transfert échouée: ${result.message}`,
-          404,
+          notFound ? 404 : 400,
           result.code,
         );
       }
@@ -392,7 +419,7 @@ export class CinetpayTransferClient {
 
       const result = (await response.json()) as CinetpayTransferBalanceResponse;
       
-      if (result.code !== '0') {
+      if (!isSuccessCode(result.code)) {
         throw new CinetpayTransferApiError(
           `Récupération du solde échouée: ${result.message}`,
           400,

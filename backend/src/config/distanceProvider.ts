@@ -204,12 +204,18 @@ export async function getResolvedOpenRouteServiceConfig(): Promise<OpenRouteServ
   const envKey = (process.env.ORS_API_KEY || process.env.OPENROUTESERVICE_API_KEY || '').trim();
   const envEnabled = String(process.env.ORS_DISTANCE_ENABLED || '').trim().toLowerCase();
   const envMode = (process.env.ORS_DISTANCE_MODE || '').trim() as OpenRouteServiceConfig['mode'];
+  const apiKey = db?.apiKey?.trim() || envKey;
+  const mode = db?.mode ?? (['off', 'fallback', 'primary_africa'].includes(envMode) ? envMode : 'fallback');
+  // Automatique : une clé ORS disponible + mode != off => activé en fallback.
+  // (désactivation explicite possible via mode "off" ou ORS_DISTANCE_ENABLED=false)
+  const envDisabled = envEnabled === 'false';
+  const enabled = !envDisabled && mode !== 'off' && Boolean(apiKey);
   return {
-    enabled: db?.enabled ?? (envEnabled === 'true' ? true : envEnabled === 'false' ? false : Boolean(envKey)),
-    apiKey: db?.apiKey?.trim() || envKey,
+    enabled,
+    apiKey,
     timeoutMs: db?.timeoutMs ?? (Number(process.env.ORS_TIMEOUT_MS) || 8000),
     baseUrl: normalizeOrsBaseUrl(db?.baseUrl?.trim() || process.env.ORS_BASE_URL || 'https://api.heigit.org/openrouteservice'),
-    mode: db?.mode ?? (['off', 'fallback', 'primary_africa'].includes(envMode) ? envMode : 'fallback'),
+    mode,
   };
 }
 

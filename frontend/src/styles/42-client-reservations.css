@@ -1,6 +1,6 @@
 /* ==========================================================================
    Client — Mes réservations (/compte?view=stays)
-   Conversion de docs/maquettes/habici-mes-reservations.html.
+   Conversion du design de référence de la page « Mes réservations ».
    Les règles reprennent le bloc <style> de la maquette à l'identique, scopées
    sous .res-maq pour ne pas entrer en collision avec les classes génériques
    (.card, .btn, .nav…) déjà utilisées ailleurs. Les couleurs de la maquette

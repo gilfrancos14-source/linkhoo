@@ -375,7 +375,7 @@
         },
         {
           "question": "How is the rent paid?",
-          "answer": "The stay is paid online at the time of the request, by mobile money through our provider pawaPay. Linkehoo collects the amount and transfers it to the manager after the stay. If the manager declines or the booking is cancelled, 97% of the amount is refunded (3% cancellation fee, shared between the platform and the manager)."
+          "answer": "The stay is paid online at the time of the request, by mobile money through our mobile money payment provider. Linkehoo collects the amount and transfers it to the manager after the stay. If the manager declines or the booking is cancelled, 97% of the amount is refunded (3% cancellation fee, shared between the platform and the manager)."
         },
         {
           "question": "How do I list my property as a manager?",
@@ -896,7 +896,7 @@
     "defaultAlt": "Partner offer",
     "slide1": "Linkehoo Voyages — All-inclusive stays",
     "slide2": "Travel insurance — Travel with peace of mind",
-    "slide3": "PawaPay — Pay with ease",
+    "slide3": "Mobile money — Pay with ease",
     "discover": "Learn more"
   },
   "equipments": {

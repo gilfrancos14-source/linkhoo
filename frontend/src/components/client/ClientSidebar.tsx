@@ -10,7 +10,7 @@ import ClientIcon from './ClientIcon';
  * Sidebar unifiée pour toutes les pages client.
  *
  * Le balisage et les styles reprennent exactement la sidebar de la page
- * « Mes messages » (docs/maquettes/habici-mes-messages.html). Le sprite SVG
+ * « Mes messages ». Le sprite SVG
  * est embarqué dans le composant pour que les icônes s'affichent de la même
  * façon sur toutes les pages, quelle que soit la page visitée. Les pictogrammes
  * sont des composants lucide-react (table partagée `ClientIcon`).

@@ -20,7 +20,7 @@ function formatDate(value: string | null | undefined): string {
 }
 
 /**
- * Retour du checkout hébergé pawaPay pour une réservation.
+ * Retour du checkout hébergé (pawaPay ou CinetPay selon le marché) pour une réservation.
  *
  * Le webhook est le chemin nominal : cette page ne fait que le doubler en
  * interrogeant le prestataire à partir de `?reference=PAY-…`. Elle est publique (la

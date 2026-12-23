@@ -35,26 +35,19 @@ npm install
 ls -la src/components/PWA* src/hooks/use*PWA* public/sw.js public/manifest.json
 ```
 
-### 2. Tests
+### 2. Vérifications
 
 ```bash
-# Exécuter les tests unitaires
-npm test
-
-# Exécuter les tests PWA spécifiques
-node scripts/test-pwa.js
-
 # Linting
 npm run lint
+
+# Vérification TypeScript
+npx tsc -b
 ```
 
 ### 3. Build
 
 ```bash
-# Build de l'application avec le script PWA
-node scripts/build-pwa.js
-
-# Ou utiliser le build standard
 npm run build
 ```
 

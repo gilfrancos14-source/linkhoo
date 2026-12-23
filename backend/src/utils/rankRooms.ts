@@ -19,7 +19,7 @@
  * RPC SQL `rooms_ranked(...)`, qui classe toute la page en base avec rotation
  * journalière (le paramètre `seed` n'existe volontairement pas ici).
  *
- * Invariants (couverts par `rankRooms.test.ts`) :
+ * Invariants :
  * - chaque ligne d'entrée sort exactement une fois (ni perdue ni dupliquée) ;
  * - toute chambre déplacée vers l'avant l'est sur un rang premium ;
  * - l'ordre relatif des chambres non déplacées est l'ordre organique ;

@@ -31,7 +31,7 @@ import '../../styles/45-admin-payouts.css';
  *
  * Le back-office doit voir ce qui est versé, ce qui est en attente et ce qui
  * a échoué — et pouvoir **relancer** un reversement bloqué (numéro mobile
- * money erroné, solde pawaPay insuffisant) sans intervenir en base.
+ * money erroné, solde provider insuffisant) sans intervenir en base.
  */
 
 type StatusTone = 'info' | 'warning' | 'success' | 'danger' | 'muted';
@@ -74,7 +74,7 @@ const KPIS: {
 }[] = [
   { key: 'failed', label: 'À traiter', hint: 'Virements en échec', tone: 'danger', icon: AlertTriangle },
   { key: 'scheduled', label: 'Programmés', hint: 'En attente d’exécution', tone: 'info', icon: CalendarClock },
-  { key: 'processing', label: 'En cours', hint: 'Traitement pawaPay', tone: 'warning', icon: Clock3 },
+  { key: 'processing', label: 'En cours', hint: 'Traitement en cours', tone: 'warning', icon: Clock3 },
   { key: 'paid', label: 'Versés', hint: 'Virements effectués', tone: 'success', icon: CheckCircle2 },
 ];
 

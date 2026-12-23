@@ -371,7 +371,7 @@
         },
         {
           "question": "¿Cómo se paga el alquiler?",
-          "answer": "La estancia se paga en línea al hacer la solicitud, con mobile money a través de nuestro proveedor pawaPay. Linkehoo cobra el importe y lo transfiere al gestor tras la estancia. Si el gestor rechaza o se cancela, se reembolsa el 97 % del importe (3 % de gastos de cancelación, repartidos entre la plataforma y el gestor)."
+          "answer": "La estancia se paga en línea al hacer la solicitud, con mobile money a través de nuestro proveedor de pagos mobile money. Linkehoo cobra el importe y lo transfiere al gestor tras la estancia. Si el gestor rechaza o se cancela, se reembolsa el 97 % del importe (3 % de gastos de cancelación, repartidos entre la plataforma y el gestor)."
         },
         {
           "question": "¿Cómo publico mi alojamiento como gestor?",
@@ -897,7 +897,7 @@
     "defaultAlt": "Oferta del socio",
     "slide1": "Linkehoo Voyages — Estancias todo incluido",
     "slide2": "Seguro de viaje — Viaja con tranquilidad",
-    "slide3": "PawaPay — Paga con facilidad",
+    "slide3": "Mobile money — Paga con facilidad",
     "discover": "Saber más"
   },
   "equipments": {

@@ -26,9 +26,16 @@ import { randomBytes } from 'node:crypto';
 import { dbAdmin } from '../../config/db';
 import type { MarketCode } from '../../config/markets';
 import { PawapayConfigError, PAWAPAY_MARKETS, resolvePawapayConfig } from '../pawapay/config';
-import { CinetpayConfigError, resolveCinetpayConfig } from '../cinetpay/config';
+import { CINETPAY_MARKETS } from '../cinetpay/config';
+import {
+  CinetpayTransferConfigError,
+  resolveCinetpayTransferConfig,
+} from '../cinetpay/transferConfig';
 import { CinetpayTransferClient } from '../cinetpay/transferClient';
-import { CinetpayTransferApiError } from '../cinetpay/transferClient';
+import {
+  CinetpayTransferApiError,
+  isCinetpayTransferNotFoundError,
+} from '../cinetpay/transferClient';
 import { PawapayApiError } from '../pawapay/client';
 import { formatPhoneNumberForPawapay } from '../pawapay/markets';
 import {
@@ -39,11 +46,19 @@ import { PaymentServiceError } from '../errors';
 import { fetchAllRows } from '../../utils/fetchAll';
 import { getPaymentPolicy } from '../policies';
 import { commissionPercentFor, commissionTierFor, COMMISSION_PERCENT_BY_TIER, type CommissionTier } from '../commissions';
-import { isPawapayProvider, resolvePaymentProvider } from '../provider';
+import { isOnlinePaymentSupported, resolvePaymentProvider } from '../provider';
+import { cinetpayTransferNotifyUrl } from '../returnUrl';
 import { publishNotificationChanged } from '../../utils/realtime';
 import type { PayoutMethod, TransferStatus } from '../types';
 import type { PawapayCurrency } from '../pawapay/types';
-import { validateTransferAmount, formatPhoneNumberForTransfer, generateClientTransactionId, handleTokenRefresh } from '../cinetpay/transfers';
+import {
+  validateTransferAmount,
+  formatPhoneNumberForTransfer,
+  generateClientTransactionId,
+  handleTokenRefresh,
+  extractTransferStatus,
+  mapCinetpayTransferStatus,
+} from '../cinetpay/transfers';
 
 export const PAYOUT_BATCH_SIZE = 50;
 
@@ -143,11 +158,54 @@ export function missingPayoutFields(settings: PayoutSettings): string[] {
   }
 
   if (!settings.payout_holder_name?.trim()) missing.push('holder_name');
+
+  // Validation selon le provider routé : un champ présent mais invalide pour
+  // le marché doit aussi apparaître dans `missing_fields` (sinon l'UI affiche
+  // « vérifiez vos coordonnées » sans dire quoi corriger).
+  if (!isOnlinePaymentSupported(settings.market)) {
+    if (!missing.includes('market')) missing.push('market');
+    return missing;
+  }
+
+  const route = resolvePaymentProvider(settings.market);
+  if (
+    settings.payout_method === 'mobile_money' &&
+    settings.payout_provider?.trim() &&
+    !missing.includes('provider')
+  ) {
+    if (route === 'pawapay') {
+      const provider = settings.payout_provider.trim().toUpperCase();
+      const allowed = PAWAPAY_MARKETS[settings.market]?.providers ?? [];
+      if (!allowed.includes(provider)) missing.push('provider');
+    }
+  }
+
+  if (
+    settings.payout_method === 'mobile_money' &&
+    settings.payout_phone?.trim() &&
+    !missing.includes('phone')
+  ) {
+    const phoneValid =
+      route === 'cinetpay'
+        ? !formatPhoneNumberForTransfer(settings.payout_phone, settings.market).error
+        : (() => {
+            try {
+              formatPhoneNumberForPawapay(settings.payout_phone, settings.market);
+              return true;
+            } catch {
+              return false;
+            }
+          })();
+    if (!phoneValid) missing.push('phone');
+  }
+
   return missing;
 }
 
 /** Vrai si le gérant a des coordonnées valides pour pawaPay. */
 export function hasValidPawapayDestination(settings: PayoutSettings): boolean {
+  if (!isOnlinePaymentSupported(settings.market)) return false;
+  if (!PAWAPAY_MARKETS[settings.market]?.onlinePaymentEnabled) return false;
   if (settings.payout_method !== 'mobile_money') return false;
   if (!settings.payout_phone?.trim()) return false;
   if (!settings.payout_holder_name?.trim()) return false;
@@ -167,6 +225,36 @@ export function hasValidPawapayDestination(settings: PayoutSettings): boolean {
     return false;
   }
   return true;
+}
+
+/** Vrai si le gérant a des coordonnées valides pour CinetPay. */
+export function hasValidCinetpayDestination(settings: PayoutSettings): boolean {
+  if (!isOnlinePaymentSupported(settings.market)) return false;
+  if (resolvePaymentProvider(settings.market) !== 'cinetpay') return false;
+  if (!CINETPAY_MARKETS[settings.market]?.onlinePaymentEnabled) return false;
+  if (settings.payout_method !== 'mobile_money') return false;
+  if (!settings.payout_phone?.trim()) return false;
+  if (!settings.payout_holder_name?.trim()) return false;
+  // CinetPay ne reçoit pas de code opérateur dans l'appel de transfert (il
+  // déduit l'opérateur du préfixe), mais le champ reste requis côté produit.
+  if (!settings.payout_provider?.trim()) return false;
+
+  return !formatPhoneNumberForTransfer(settings.payout_phone, settings.market).error;
+}
+
+/** Vrai si les coordonnées sont valides pour le provider routé sur le marché. */
+export function hasValidPayoutDestination(settings: PayoutSettings): boolean {
+  return resolvePaymentProvider(settings.market) === 'cinetpay'
+    ? hasValidCinetpayDestination(settings)
+    : hasValidPawapayDestination(settings);
+}
+
+/** Devise du marché, selon le provider routé (CD → CDF et GN → GNF via CinetPay). */
+function getMarketCurrency(market: MarketCode): string {
+  if (resolvePaymentProvider(market) === 'cinetpay') {
+    return CINETPAY_MARKETS[market]?.currency ?? 'XOF';
+  }
+  return PAWAPAY_MARKETS[market]?.currency ?? 'XOF';
 }
 
 /**
@@ -319,13 +407,10 @@ export interface ScheduleResult {
 }
 
 /**
- * Crée les reversements dus pour pawaPay.
+ * Crée les reversements dus pour tous les marchés (CinetPay ou pawaPay selon
+ * le routage du marché).
  */
 export async function scheduleDuePayoutsPawapay(now: Date = new Date()): Promise<ScheduleResult> {
-  if (!isPawapayProvider()) {
-    return { skipped: true, checked: 0, created: 0, blocked: 0 };
-  }
-
   const { data, error } = await dbAdmin
     .from('reservations')
     .select('id, room_id, date_debut, date_fin, payment_id, refunded_amount')
@@ -406,6 +491,9 @@ export async function scheduleDuePayoutsPawapay(now: Date = new Date()): Promise
     const payment = reservation.payment_id ? payments.get(reservation.payment_id) : null;
     if (!room || !payment || payment.status !== 'succeeded') continue;
 
+    // Marché sans provider (NE) : aucun reversement automatique possible.
+    if (!isOnlinePaymentSupported(room.market)) continue;
+
     const gerantId = payment.gerant_clerk_user_id ?? room.gerant_id;
     if (!gerantId) continue;
 
@@ -428,8 +516,12 @@ export async function scheduleDuePayoutsPawapay(now: Date = new Date()): Promise
     });
     if (!amounts) continue;
 
-    const destination = settings ? buildPawapayDestination(settings) : null;
-    const verified = settings ? hasValidPawapayDestination(settings) : false;
+    // La destination doit être valide pour le marché du PAYOUT (celui de la
+    // chambre), pas celui du profil gérant qui peut différer.
+    const destinationSettings = settings ? { ...settings, market: room.market } : null;
+    const verified = destinationSettings
+      ? hasValidPayoutDestination(destinationSettings)
+      : false;
     const destinationType: PayoutMethod = settings?.payout_method ?? 'mobile_money';
 
     const { error: insertError } = await dbAdmin.from('payment_payouts').insert({
@@ -451,9 +543,9 @@ export async function scheduleDuePayoutsPawapay(now: Date = new Date()): Promise
       destination_holder_name: settings?.payout_holder_name ?? null,
       status: 'scheduled',
       scheduled_for: dueAt.toISOString(),
-      failure_code: verified && destination ? null : 'payout_details_missing',
+      failure_code: verified ? null : 'payout_details_missing',
       failure_message:
-        verified && destination ? null : 'Coordonnées de reversement à compléter et vérifier.',
+        verified ? null : 'Coordonnées de reversement à compléter et vérifier.',
     });
 
     // 23505 = l'index unique sur `reservation_id` a tranché une course entre
@@ -464,7 +556,7 @@ export async function scheduleDuePayoutsPawapay(now: Date = new Date()): Promise
     }
 
     created += 1;
-    if (!verified || !destination) {
+    if (!verified) {
       blocked += 1;
       await notifyGerant(
         gerantId,
@@ -505,12 +597,17 @@ export async function scheduleCancellationFeePayout(input: {
   currency: string;
   amount: number;
 }): Promise<boolean> {
-  if (!isPawapayProvider()) return false;
   if (input.amount <= 0) return false;
+  if (!isOnlinePaymentSupported(input.market)) return false;
 
   const amount = Math.trunc(input.amount);
   const settings = await getPayoutSettings(input.gerantClerkUserId);
-  const verified = settings ? hasValidPawapayDestination(settings) : false;
+  // Valide la destination pour le marché du payout (celui du paiement), pas
+  // forcément celui du profil gérant.
+  const destinationSettings = settings ? { ...settings, market: input.market } : null;
+  const verified = destinationSettings
+    ? hasValidPayoutDestination(destinationSettings)
+    : false;
   const destinationType: PayoutMethod = settings?.payout_method ?? 'mobile_money';
 
   const { error } = await dbAdmin.from('payment_payouts').insert({
@@ -551,6 +648,33 @@ export async function scheduleCancellationFeePayout(input: {
     input.reservationId,
   );
   return true;
+}
+
+/**
+ * Annule la part gérant d'une retenue d'annulation quand le remboursement
+ * client qui la finançait a échoué/été refusé.
+ *
+ * Seules les lignes encore `scheduled` sont annulées : un payout `processing`
+ * a déjà été réclamé et son transfert peut être en vol chez le provider — le
+ * solder localement en `canceled` ne l'arrêterait pas et masquerait un envoi
+ * réel. Un payout `paid` n'est jamais rétrogradé.
+ */
+export async function cancelCancellationFeePayout(
+  refundId: string,
+  reason = 'refund_failed',
+): Promise<void> {
+  const reference = `OUT-CF-${refundId.replace(/-/g, '').toUpperCase()}`;
+  const { error } = await dbAdmin
+    .from('payment_payouts')
+    .update({
+      status: 'canceled',
+      failure_code: 'refund_failed',
+      failure_message: `Remboursement client non abouti : ${reason}`.slice(0, 500),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('reference', reference)
+    .eq('status', 'scheduled');
+  if (error) throw error;
 }
 
 export interface ProcessResult {
@@ -622,124 +746,152 @@ export async function markPayoutFailed(
 async function processCinetpayPayout(
   payout: PayoutRow,
   settings: PayoutSettings,
-): Promise<void> {
+): Promise<'sent' | 'failed' | 'deferred' | 'skipped'> {
+  const clientTransactionId = generateClientTransactionId('PAYOUT');
+
+  // Claim atomique AVANT l'appel réseau, avec l'identifiant idempotent
+  // persisté : deux workers ne peuvent pas envoyer deux fois le transfert, et
+  // une réponse perdue reste relisible par `client_transaction_id`.
+  const { data: claimed, error: claimError } = await dbAdmin
+    .from('payment_payouts')
+    .update({
+      status: 'processing',
+      provider_transfer_id: clientTransactionId,
+      failure_code: null,
+      failure_message: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', payout.id)
+    .eq('status', 'scheduled')
+    .select('id')
+    .maybeSingle();
+  if (claimError) throw claimError;
+  if (!claimed) return 'skipped';
+
   let transferClient: any = null;
-  try {
-    // Valide le montant pour le marché
-    const { valid, error: amountError } = validateTransferAmount(
-      payout.market as MarketCode,
-      Number(payout.net_amount),
-    );
+  let lastError: unknown = null;
 
-    if (!valid) {
-      throw new PaymentServiceError('PAYOUT_AMOUNT_INVALID', `Montant de reversement invalide: ${amountError}`, 400);
-    }
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      // Valide le montant pour le marché
+      const { valid, error: amountError } = validateTransferAmount(
+        payout.market as MarketCode,
+        Number(payout.net_amount),
+      );
 
-    // Formate le numéro de téléphone
-    const { prefix, phone, error: phoneError } = formatPhoneNumberForTransfer(
-      settings.payout_phone!,
-      payout.market as MarketCode,
-    );
+      if (!valid) {
+        throw new PaymentServiceError('PAYOUT_AMOUNT_INVALID', `Montant de reversement invalide: ${amountError}`, 400);
+      }
 
-    if (phoneError) {
-      throw new PaymentServiceError('PAYOUT_DETAILS_INCOMPLETE', `Formatage du numéro de téléphone échoué : ${phoneError}`, 400);
-    }
+      // Formate le numéro de téléphone
+      const { prefix, phone, error: phoneError } = formatPhoneNumberForTransfer(
+        settings.payout_phone!,
+        payout.market as MarketCode,
+      );
 
-    // Récupère la configuration CinetPay
-    await resolveCinetpayConfig();
-    const dbCfg = await (await import('../../config/paymentProviders')).getProviderConfig<Record<string, any>>('cinetpay', true);
-    const tr = (dbCfg?.transfer as any) || {};
-    transferClient = new (CinetpayTransferClient as any)({
-      apiKey: tr.apiKey || process.env.CINETPAY_TRANSFER_API_KEY || '',
-      password: tr.password || process.env.CINETPAY_TRANSFER_PASSWORD || '',
-      baseUrl: tr.baseUrl || process.env.CINETPAY_TRANSFER_BASE_URL || 'https://client.cinetpay.com',
-      timeoutMs: Number(tr.timeoutMs || process.env.CINETPAY_TRANSFER_TIMEOUT_MS || 15000),
-    });
+      if (phoneError) {
+        throw new PaymentServiceError('PAYOUT_DETAILS_INCOMPLETE', `Formatage du numéro de téléphone échoué : ${phoneError}`, 400);
+      }
 
-    // Ajoute le contact si nécessaire
-    await transferClient.addContact([{
-      prefix,
-      phone,
-      name: settings.payout_holder_name || 'Gérant',
-      surname: '',
-      email: '',
-    }]);
+      // Récupère la configuration transfert CinetPay (DB/env, avec /v1)
+      transferClient = new (CinetpayTransferClient as any)(
+        await resolveCinetpayTransferConfig(),
+      );
 
-    // Envoie le reversement
-    const sendResponse = await transferClient.sendMoney({
-      contacts: [{
+      // Ajoute le contact si nécessaire
+      await transferClient.addContact([{
         prefix,
         phone,
-        amount: Number(payout.net_amount),
-        client_transaction_id: generateClientTransactionId('PAYOUT'),
-      }],
-    });
+        name: settings.payout_holder_name || 'Gérant',
+        surname: '',
+        email: '',
+      }]);
 
-    // Extrait l'ID de transaction provider
-    const providerTransferId = sendResponse.data[0]?.transaction_id || '';
+      // Envoie le reversement avec le même client_transaction_id en cas de retry
+      const sendResponse = await transferClient.sendMoney({
+        contacts: [{
+          prefix,
+          phone,
+          amount: Number(payout.net_amount),
+          notify_url: cinetpayTransferNotifyUrl(),
+          client_transaction_id: clientTransactionId,
+        }],
+      });
 
-    // Met à jour le reversement dans la base de données
-    const { data: updated, error: updateError } = await dbAdmin
-      .from('payment_payouts')
-      .update({
-        status: 'processing',
-        provider_transfer_id: providerTransferId,
-        failure_code: null,
-        failure_message: null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', payout.id)
-      .neq('status', 'paid')
-      .select('id')
-      .maybeSingle();
+      // Extrait l'ID de transaction provider (à défaut, garde le client id)
+      const providerTransferId =
+        sendResponse.data[0]?.transaction_id || clientTransactionId;
 
-    if (updateError) throw updateError;
-    if (!updated) return;
-
-    // Notifie le gérant
-    await notifyGerant(
-      payout.gerant_clerk_user_id,
-      'payout_scheduled',
-      `Un reversement de ${Number(payout.net_amount)} ${payout.currency} est programmé.`,
-      payout.reservation_id,
-    );
-  } catch (error) {
-    // Si c'est une erreur CinetPay, on gère le rafraîchissement du token
-    if (error instanceof CinetpayTransferApiError) {
-      const shouldRetry = await handleTokenRefresh(transferClient, error);
-      if (shouldRetry) {
-        // On retente une fois
-        return processCinetpayPayout(payout, settings);
-      }
-    }
-
-    const definitive =
-      error instanceof CinetpayConfigError ||
-      (error instanceof CinetpayTransferApiError &&
-        error.statusCode !== null &&
-        error.statusCode >= 400 &&
-        error.statusCode < 500);
-
-    if (!definitive) {
-      const { error: updateError } = await dbAdmin
+      // Met à jour le reversement dans la base de données
+      const { data: updated, error: updateError } = await dbAdmin
         .from('payment_payouts')
         .update({
           status: 'processing',
-          failure_code: 'unconfirmed',
-          failure_message: (error instanceof Error ? error.message : 'Issue incertaine').slice(0, 500),
+          provider_transfer_id: providerTransferId,
+          failure_code: null,
+          failure_message: null,
           updated_at: new Date().toISOString(),
         })
-        .eq('id', payout.id);
-      if (updateError) throw updateError;
-      return;
-    }
+        .eq('id', payout.id)
+        .neq('status', 'paid')
+        .select('id')
+        .maybeSingle();
 
-    await markPayoutFailed(
-      payout,
-      'cinetpay_refused',
-      error instanceof Error ? error.message : 'Reversement refusé par CinetPay',
-    );
+      if (updateError) throw updateError;
+      if (!updated) return 'skipped';
+
+      // Notifie le gérant
+      await notifyGerant(
+        payout.gerant_clerk_user_id,
+        'payout_scheduled',
+        `Un reversement de ${Number(payout.net_amount)} ${payout.currency} est programmé.`,
+        payout.reservation_id,
+      );
+      return 'sent';
+    } catch (error) {
+      // Token expiré : on rafraîchit puis on retente une fois le même envoi.
+      if (error instanceof CinetpayTransferApiError && attempt === 0) {
+        const shouldRetry = await handleTokenRefresh(transferClient, error);
+        if (shouldRetry) continue;
+      }
+      lastError = error;
+      break;
+    }
   }
+
+  // Une configuration CinetPay indisponible n'est pas un refus du provider :
+  // le reversement reste en vol pour être repris (ne jamais le solder en échec).
+  const definitive =
+    (lastError instanceof PaymentServiceError &&
+      lastError.status >= 400 &&
+      lastError.status < 500 &&
+      lastError.status !== 408) ||
+    (lastError instanceof CinetpayTransferApiError &&
+      lastError.statusCode !== null &&
+      lastError.statusCode >= 400 &&
+      lastError.statusCode < 500 &&
+      lastError.statusCode !== 408);
+
+  if (!definitive) {
+    const { error: updateError } = await dbAdmin
+      .from('payment_payouts')
+      .update({
+        status: 'processing',
+        failure_code: 'unconfirmed',
+        failure_message: (lastError instanceof Error ? lastError.message : 'Issue incertaine').slice(0, 500),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', payout.id);
+    if (updateError) throw updateError;
+    return 'deferred';
+  }
+
+  await markPayoutFailed(
+    payout,
+    'cinetpay_refused',
+    lastError instanceof Error ? lastError.message : 'Reversement refusé par CinetPay',
+  );
+  return 'failed';
 }
 
 export interface ReconcilePayoutsResult {
@@ -776,12 +928,20 @@ export async function savePayoutSettings(
     throw new PaymentServiceError('GERANT_NOT_FOUND', 'Profil gérant introuvable.', 404);
   }
 
-  // pawaPay ne sait pas virer sur un compte bancaire : accepter la saisie
-  // créerait un retrait impossible à honorer.
-  if (isPawapayProvider() && input.method !== 'mobile_money') {
+  // Aucun des deux circuits de reversement (pawaPay et CinetPay) n'implémente
+  // le virement bancaire : accepter la saisie créerait un retrait impossible.
+  if (input.method !== 'mobile_money') {
     throw new PaymentServiceError(
       'PAYOUT_DETAILS_INCOMPLETE',
-      'Le reversement pawaPay se fait uniquement par mobile money.',
+      'Le reversement se fait uniquement par mobile money.',
+      400,
+    );
+  }
+
+  if (!isOnlinePaymentSupported(existing.market)) {
+    throw new PaymentServiceError(
+      'MARKET_NOT_SUPPORTED',
+      `Marché non supporté pour les reversements : ${existing.market}`,
       400,
     );
   }
@@ -796,6 +956,48 @@ export async function savePayoutSettings(
     payout_account_number: input.account_number?.trim() || null,
     payout_holder_name: input.holder_name?.trim() || null,
   };
+
+  if (!normalized.payout_phone || !normalized.payout_provider || !normalized.payout_holder_name) {
+    throw new PaymentServiceError(
+      'PAYOUT_DETAILS_INCOMPLETE',
+      'Numéro, opérateur et nom du titulaire sont requis.',
+      400,
+    );
+  }
+
+  // Valide la destination dès la saisie selon le provider routé sur le marché
+  // du gérant : une destination invalide serait de toute façon bloquée plus tard.
+  if (resolvePaymentProvider(existing.market) === 'cinetpay') {
+    const { error: phoneError } = formatPhoneNumberForTransfer(
+      normalized.payout_phone,
+      existing.market,
+    );
+    if (phoneError) {
+      throw new PaymentServiceError(
+        'PAYOUT_DETAILS_INCOMPLETE',
+        `Numéro de téléphone invalide pour le marché ${existing.market}.`,
+        400,
+      );
+    }
+  } else {
+    const marketCfg = PAWAPAY_MARKETS[existing.market];
+    if (!marketCfg?.onlinePaymentEnabled || !marketCfg.providers.includes(normalized.payout_provider)) {
+      throw new PaymentServiceError(
+        'PAYOUT_DETAILS_INCOMPLETE',
+        `Opérateur ${normalized.payout_provider} non supporté pour le marché ${existing.market}.`,
+        400,
+      );
+    }
+    try {
+      formatPhoneNumberForPawapay(normalized.payout_phone, existing.market);
+    } catch {
+      throw new PaymentServiceError(
+        'PAYOUT_DETAILS_INCOMPLETE',
+        `Numéro de téléphone invalide pour le marché ${existing.market}.`,
+        400,
+      );
+    }
+  }
 
   const changed = (
     ['payout_method', 'payout_phone', 'payout_provider', 'payout_bank_code',
@@ -939,9 +1141,7 @@ export async function computeGerantBalance(
   now: Date = new Date(),
 ): Promise<GerantBalance> {
   const settings = await getPayoutSettings(clerkUserId);
-  const defaultCurrency = settings
-    ? PAWAPAY_MARKETS[settings.market]?.currency ?? 'XOF'
-    : 'XOF';
+  const defaultCurrency = settings ? getMarketCurrency(settings.market) : 'XOF';
 
   const rooms = await fetchAllRows<BalanceRoom>((from, to) =>
     dbAdmin
@@ -1084,7 +1284,15 @@ export async function requestWithdrawal(
     throw new PaymentServiceError('GERANT_NOT_FOUND', 'Profil gérant introuvable.', 404);
   }
 
-  const destinationReady = hasValidPawapayDestination(settings);
+  if (!isOnlinePaymentSupported(settings.market)) {
+    throw new PaymentServiceError(
+      'MARKET_NOT_SUPPORTED',
+      `Marché non supporté pour les reversements : ${settings.market}`,
+      400,
+    );
+  }
+
+  const destinationReady = hasValidPayoutDestination(settings);
 
   if (!destinationReady) {
     throw new PaymentServiceError(
@@ -1199,12 +1407,15 @@ function isDefinitivePawapayError(error: unknown): boolean {
     error instanceof PawapayConfigError ||
     (error instanceof PawapayApiError &&
       error.statusCode >= 400 &&
-      error.statusCode < 500)
+      error.statusCode < 500 &&
+      error.statusCode !== 408)
   );
 }
 
 /**
- * Envoie les retraits `scheduled` via pawaPay.
+ * Envoie les retraits `scheduled` sur tous les marchés : CinetPay sur les
+ * marchés routés CinetPay, pawaPay sur les marchés routés pawaPay. La config
+ * pawaPay n'est résolue que si au moins un payout pawaPay est rencontré.
  *
  * Le même mécanisme de « claim » : le statut passe à `processing`
  * AVANT l'appel réseau. Si le process s'arrête entre-temps, la ligne est
@@ -1213,19 +1424,23 @@ function isDefinitivePawapayError(error: unknown): boolean {
 export async function processScheduledPayoutsPawapay(
   now: Date = new Date(),
 ): Promise<ProcessResult> {
-  if (!isPawapayProvider()) {
-    return { skipped: true, checked: 0, sent: 0, paid: 0, failed: 0, deferred: 0 };
-  }
-
-  try {
-    await resolvePawapayConfig();
-  } catch (error) {
-    if (error instanceof PawapayConfigError) {
-      console.warn(`[payout:pawapay] non configuré : ${error.code}`);
-      return { skipped: true, checked: 0, sent: 0, paid: 0, failed: 0, deferred: 0 };
+  let pawapayConfig: Awaited<ReturnType<typeof resolvePawapayConfig>> | null = null;
+  let pawapayUnavailable = false;
+  const ensurePawapayConfig = async () => {
+    if (pawapayConfig) return pawapayConfig;
+    if (pawapayUnavailable) return null;
+    try {
+      pawapayConfig = await resolvePawapayConfig();
+      return pawapayConfig;
+    } catch (error) {
+      if (error instanceof PawapayConfigError) {
+        console.warn(`[payout:pawapay] non configuré : ${error.code}`);
+        pawapayUnavailable = true;
+        return null;
+      }
+      throw error;
     }
-    throw error;
-  }
+  };
 
   const { data, error } = await dbAdmin
     .from('payment_payouts')
@@ -1263,24 +1478,69 @@ export async function processScheduledPayoutsPawapay(
       continue;
     }
 
-    if (resolvePaymentProvider(payout.market as MarketCode) === 'cinetpay') {
+    const payoutMarket = payout.market as MarketCode;
+    if (!isOnlinePaymentSupported(payoutMarket)) {
+      // Marché sans provider (NE) : aucun envoi possible, on diffère sans
+      // solder le payout en échec.
+      deferred += 1;
+      continue;
+    }
+
+    // Les coordonnées sont validées pour le marché DU PAYOUT, pas celui du
+    // profil gérant (qui peut différer en cas de multi-marchés).
+    const destinationSettings = { ...settings, market: payoutMarket };
+
+    if (resolvePaymentProvider(payoutMarket) === 'cinetpay') {
+      if (!hasValidPayoutDestination(destinationSettings)) {
+        const { error: updateError } = await dbAdmin
+          .from('payment_payouts')
+          .update({
+            failure_code: 'payout_details_missing',
+            failure_message: 'Coordonnées de reversement à compléter et vérifier.',
+            updated_at: now.toISOString(),
+          })
+          .eq('id', payout.id)
+          .eq('status', 'scheduled');
+        if (updateError) throw updateError;
+        deferred += 1;
+        continue;
+      }
+
       // Traite les reversements CinetPay
       try {
-        await processCinetpayPayout(payout, settings);
-        sent += 1;
+        const outcome = await processCinetpayPayout(payout, settings);
+        if (outcome === 'sent') sent += 1;
+        else if (outcome === 'failed') failed += 1;
+        else if (outcome === 'deferred') deferred += 1;
       } catch (error) {
-        await markPayoutFailed(
-          payout,
-          'cinetpay_processing_failed',
-          error instanceof Error ? error.message : 'Échec du traitement du reversement CinetPay'
+        // Erreur technique inattendue (DB, réseau...) : ne jamais solder le
+        // payout en `failed`. `processCinetpayPayout` classe déjà les refus
+        // définitifs ; ici on garde la ligne reprenable (scheduled/processing).
+        console.error(
+          '[payout:cinetpay]',
+          payout.reference,
+          error instanceof Error ? error.message : error,
         );
-        failed += 1;
+        try {
+          await dbAdmin
+            .from('payment_payouts')
+            .update({
+              failure_code: 'unconfirmed',
+              failure_message: (error instanceof Error ? error.message : 'Issue incertaine').slice(0, 500),
+              updated_at: now.toISOString(),
+            })
+            .eq('id', payout.id)
+            .eq('status', 'processing');
+        } catch {
+          // best-effort : la réconciliation reprendra la ligne
+        }
+        deferred += 1;
       }
       continue;
     }
 
     // Vérifie les coordonnées pawaPay
-    if (!hasValidPawapayDestination(settings)) {
+    if (!hasValidPawapayDestination(destinationSettings)) {
       const { error: updateError } = await dbAdmin
         .from('payment_payouts')
         .update({
@@ -1291,6 +1551,13 @@ export async function processScheduledPayoutsPawapay(
         .eq('id', payout.id)
         .eq('status', 'scheduled');
       if (updateError) throw updateError;
+      deferred += 1;
+      continue;
+    }
+
+    // pawaPay n'est requis que sur ses marchés : une config absente ne doit
+    // pas bloquer les payouts CinetPay du même lot.
+    if (!(await ensurePawapayConfig())) {
       deferred += 1;
       continue;
     }
@@ -1319,7 +1586,7 @@ export async function processScheduledPayoutsPawapay(
       const result = await createPawapayPayout({
         amount: Number(payout.net_amount),
         currency: payout.currency as PawapayCurrency,
-        phoneNumber: formatPhoneNumberForPawapay(settings.payout_phone!, settings.market),
+        phoneNumber: formatPhoneNumberForPawapay(settings.payout_phone!, payoutMarket),
         provider: settings.payout_provider!.trim().toUpperCase(),
         paymentPayoutId: payout.id,
       });
@@ -1374,24 +1641,34 @@ export async function processScheduledPayoutsPawapay(
 }
 
 /**
- * Relit les retraits pawaPay restés `processing`.
+ * Relit les retraits restés `processing`, chacun chez SON provider (routage
+ * par marché) :
+ * - marchés routés pawaPay → `getPayout` pawaPay ;
+ * - marchés routés CinetPay → `checkTransfer` CinetPay.
+ *
+ * Un payout CinetPay n'est jamais interrogé chez pawaPay : un 404 pawaPay le
+ * marquerait `failed` alors que le transfert CinetPay est peut-être parti.
  */
+/** Heartbeat : garde le reversement hors du lot de réconciliation pendant 10 min. */
+async function touchProcessingPayout(payoutId: string): Promise<void> {
+  try {
+    const { error } = await dbAdmin
+      .from('payment_payouts')
+      .update({ updated_at: new Date().toISOString() })
+      .eq('id', payoutId)
+      .eq('status', 'processing');
+    if (error) throw error;
+  } catch (error) {
+    console.error(
+      '[payout:reconcile] heartbeat échoué :',
+      error instanceof Error ? error.message : error,
+    );
+  }
+}
+
 export async function reconcileProcessingPayoutsPawapay(
   now: Date = new Date(),
 ): Promise<ReconcilePayoutsResult> {
-  if (!isPawapayProvider()) {
-    return { skipped: true, checked: 0, updated: 0, requeued: 0 };
-  }
-
-  try {
-    await resolvePawapayConfig();
-  } catch (error) {
-    if (error instanceof PawapayConfigError) {
-      return { skipped: true, checked: 0, updated: 0, requeued: 0 };
-    }
-    throw error;
-  }
-
   const cutoff = new Date(now.getTime() - PAYOUT_RECONCILE_MIN_AGE_MS).toISOString();
   const { data, error } = await dbAdmin
     .from('payment_payouts')
@@ -1402,62 +1679,176 @@ export async function reconcileProcessingPayoutsPawapay(
     .limit(PAYOUT_BATCH_SIZE);
   if (error) throw error;
 
-  const payouts = (data as PayoutRow[] | null) ?? [];
+  const allPayouts = (data as PayoutRow[] | null) ?? [];
+  if (allPayouts.length === 0) {
+    return { skipped: false, checked: 0, updated: 0, requeued: 0 };
+  }
+
+  const pawapayPayouts = allPayouts.filter(
+    (payout) => resolvePaymentProvider(payout.market as MarketCode) === 'pawapay',
+  );
+  const cinetpayPayouts = allPayouts.filter(
+    (payout) => resolvePaymentProvider(payout.market as MarketCode) === 'cinetpay',
+  );
+
   let updated = 0;
   let requeued = 0;
+  let checked = 0;
 
-  for (const payout of payouts) {
-    if (!payout.provider_transfer_id) {
-      const age = now.getTime() - new Date(payout.updated_at).getTime();
-      if (age >= PAYOUT_UNCONFIRMED_RETRY_MS) {
-        const { error: updateError } = await dbAdmin
-          .from('payment_payouts')
-          .update({
-            status: 'scheduled',
-            failure_code: 'unconfirmed',
-            failure_message: 'Aucun identifiant pawaPay : nouvel essai programmé.',
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', payout.id)
-          .eq('status', 'processing');
-        if (updateError) throw updateError;
-        requeued += 1;
-      }
-      continue;
+  if (pawapayPayouts.length > 0) {
+    let pawapayReady = true;
+    try {
+      await resolvePawapayConfig();
+    } catch (error) {
+      if (error instanceof PawapayConfigError) pawapayReady = false;
+      else throw error;
     }
 
-    try {
-      const resource = await getPawapayPayout(payout.provider_transfer_id);
-      if (resource.status === 'COMPLETED') {
-        await markPayoutPaid(payout, { id: resource.payoutId });
-        updated += 1;
-      } else if (resource.status === 'FAILED' || resource.status === 'REJECTED') {
-        await markPayoutFailed(
-          payout,
-          resource.status.toLowerCase(),
-          resource.failureReason?.failureMessage ?? 'Reversement refusé par pawaPay.',
-        );
-        updated += 1;
-      } else {
-        const { error: updateError } = await dbAdmin
-          .from('payment_payouts')
-          .update({ updated_at: new Date().toISOString() })
-          .eq('id', payout.id);
-        if (updateError) throw updateError;
-        updated += 1;
-      }
-    } catch (err) {
-      if (err instanceof PaymentServiceError && err.status === 404) {
-        await markPayoutFailed(payout, 'payout_not_found', 'Reversement introuvable chez pawaPay.');
-        updated += 1;
-      } else {
-        console.error(
-          `[payout:reconcile:pawapay] ${payout.reference} :`,
-          err instanceof Error ? err.message : err,
-        );
+    if (pawapayReady) {
+      checked += pawapayPayouts.length;
+      for (const payout of pawapayPayouts) {
+        if (!payout.provider_transfer_id) {
+          const age = now.getTime() - new Date(payout.updated_at).getTime();
+          if (age >= PAYOUT_UNCONFIRMED_RETRY_MS) {
+            const { error: updateError } = await dbAdmin
+              .from('payment_payouts')
+              .update({
+                status: 'scheduled',
+                failure_code: 'unconfirmed',
+                failure_message: 'Aucun identifiant pawaPay : nouvel essai programmé.',
+                updated_at: new Date().toISOString(),
+              })
+              .eq('id', payout.id)
+              .eq('status', 'processing');
+            if (updateError) throw updateError;
+            requeued += 1;
+          }
+          continue;
+        }
+
+        try {
+          const resource = await getPawapayPayout(payout.provider_transfer_id);
+          if (resource.status === 'COMPLETED') {
+            await markPayoutPaid(payout, { id: resource.payoutId });
+            updated += 1;
+          } else if (resource.status === 'FAILED' || resource.status === 'REJECTED') {
+            await markPayoutFailed(
+              payout,
+              resource.status.toLowerCase(),
+              resource.failureReason?.failureMessage ?? 'Reversement refusé par pawaPay.',
+            );
+            updated += 1;
+          } else {
+            const { error: updateError } = await dbAdmin
+              .from('payment_payouts')
+              .update({ updated_at: new Date().toISOString() })
+              .eq('id', payout.id);
+            if (updateError) throw updateError;
+            updated += 1;
+          }
+        } catch (err) {
+          if (err instanceof PaymentServiceError && err.status === 404) {
+            await markPayoutFailed(payout, 'payout_not_found', 'Reversement introuvable chez pawaPay.');
+            updated += 1;
+          } else {
+            console.error(
+              `[payout:reconcile:pawapay] ${payout.reference} :`,
+              err instanceof Error ? err.message : err,
+            );
+            // Erreur technique/transitoire : heartbeat pour ne pas re-sélectionner
+            // ce reversement à chaque passage tant que le provider ne répond pas.
+            await touchProcessingPayout(payout.id);
+          }
+        }
       }
     }
   }
 
-  return { skipped: false, checked: payouts.length, updated, requeued };
+  if (cinetpayPayouts.length > 0) {
+    let client: CinetpayTransferClient | null = null;
+    try {
+      client = new CinetpayTransferClient(await resolveCinetpayTransferConfig());
+    } catch (error) {
+      if (!(error instanceof CinetpayTransferConfigError)) throw error;
+    }
+
+    if (client) {
+      checked += cinetpayPayouts.length;
+      for (const payout of cinetpayPayouts) {
+        if (!payout.provider_transfer_id) {
+          const age = now.getTime() - new Date(payout.updated_at).getTime();
+          if (age >= PAYOUT_UNCONFIRMED_RETRY_MS) {
+            const { error: updateError } = await dbAdmin
+              .from('payment_payouts')
+              .update({
+                status: 'scheduled',
+                failure_code: 'unconfirmed',
+                failure_message: 'Aucun identifiant CinetPay : nouvel essai programmé.',
+                updated_at: new Date().toISOString(),
+              })
+              .eq('id', payout.id)
+              .eq('status', 'processing');
+            if (updateError) throw updateError;
+            requeued += 1;
+          }
+          continue;
+        }
+
+        try {
+          // Si le transfert a été interrompu avant la réponse, l'identifiant
+          // persisté est notre client_transaction_id (préfixe PAYOUT-) : on
+          // interroge CinetPay avec ce paramètre, sinon avec transaction_id.
+          const isClientTransactionId = payout.provider_transfer_id.startsWith('PAYOUT-');
+          const check = await client.checkTransfer(
+            isClientTransactionId
+              ? { client_transaction_id: payout.provider_transfer_id }
+              : { transaction_id: payout.provider_transfer_id },
+          );
+          const status = extractTransferStatus(check);
+          const mapped = status ? mapCinetpayTransferStatus(status) : null;
+          const resolvedTransferId =
+            check.data?.[0]?.transaction_id || payout.provider_transfer_id;
+
+          if (mapped === 'succeeded') {
+            await markPayoutPaid(payout, { id: resolvedTransferId });
+            updated += 1;
+          } else if (mapped === 'failed') {
+            await markPayoutFailed(
+              payout,
+              (status ?? 'failed').toLowerCase(),
+              `Reversement refusé par CinetPay: ${status}`,
+            );
+            updated += 1;
+          } else {
+            // Statut inconnu ou encore en cours : heartbeat pour ne pas
+            // re-sélectionner ce reversement à chaque passage.
+            const { error: updateError } = await dbAdmin
+              .from('payment_payouts')
+              .update({ updated_at: new Date().toISOString() })
+              .eq('id', payout.id)
+              .eq('status', 'processing');
+            if (updateError) throw updateError;
+            updated += 1;
+          }
+        } catch (err) {
+          if (isCinetpayTransferNotFoundError(err)) {
+            await markPayoutFailed(
+              payout,
+              'payout_not_found',
+              'Reversement introuvable chez CinetPay.',
+            );
+            updated += 1;
+          } else {
+            console.error(
+              `[payout:reconcile:cinetpay] ${payout.reference} :`,
+              err instanceof Error ? err.message : err,
+            );
+            await touchProcessingPayout(payout.id);
+          }
+        }
+      }
+    }
+  }
+
+  return { skipped: false, checked, updated, requeued };
 }

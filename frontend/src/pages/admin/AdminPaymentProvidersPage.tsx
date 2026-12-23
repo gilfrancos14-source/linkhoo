@@ -47,7 +47,7 @@ const EMPTY_CINETPAY: CinetpayConfig = {
   timeoutMs: 15000,
   applyEvents: true,
   returnUrl: '',
-  transfer: { apiKey: '', password: '', baseUrl: 'https://client.cinetpay.com', timeoutMs: 15000 },
+  transfer: { apiKey: '', password: '', baseUrl: 'https://client.cinetpay.com/v1', timeoutMs: 15000 },
 };
 
 const EMPTY_PAWAPAY: PawapayConfig = {

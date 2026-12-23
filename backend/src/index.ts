@@ -20,6 +20,7 @@ import adminRouter from './routes/admin';
 import mediaRouter from './routes/media';
 import uploadRouter from './routes/upload';
 import authRouter from './routes/auth';
+import { mountApiDocs } from './docs/openapi';
 import { startNotificationPurge } from './utils/notificationPurge';
 import { shutdownPool } from './db/pool';
 import { warmUpImageCheck, productionImageCheckModeError } from './services/apartmentImageCheck';
@@ -341,6 +342,9 @@ app.use('/api/admin', adminRouter);
 
 // Alias legacy (compat) : routes plates historiques -> surfaces canoniques.
 mountLegacyRoutes(app, { driverLoginLimiter, adminLoginLimiter }, { skipPaths: ['/api/admin'] });
+
+// Documentation OpenAPI / Swagger UI (dev uniquement, désactivée en production).
+mountApiDocs(app);
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });

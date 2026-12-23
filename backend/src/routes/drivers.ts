@@ -17,7 +17,6 @@ import { sendHttpError } from '../utils/httpError';
 import {
   calculateTaxiFare,
   computeTaxiFare,
-  DistanceUnavailableError,
   getDriverLocationMaxAgeMs,
   getDriverLocationRefetchTimeoutMs,
   isValidLatLng,
@@ -786,7 +785,7 @@ const getMissionsHandler = async (req: Request, res: Response) => {
     const countsRow = countsResult.rows[0] || {};
 
     res.json({
-      missions: rows.map(({ history_sort_at, ...row }) => row),
+      missions: rows.map(({ history_sort_at: _history_sort_at, ...row }) => row),
       counts: {
         completed: Number(countsRow.completed || 0),
         cancelled: Number(countsRow.cancelled || 0),
@@ -1213,7 +1212,7 @@ const cancelMissionHandler = async (req: Request, res: Response) => {
     }
     const wasInProgress = mission.status === 'in_progress';
     const shouldReassignInsteadOfCancel =
-      mission.status === 'pending' || (mission.status === 'accepted' && !Boolean(mission.is_paid));
+      mission.status === 'pending' || (mission.status === 'accepted' && !mission.is_paid);
 
     // P1.6 : un chauffeur qui annule une course non payée ne doit pas faire
     // perdre la course au client -> on réassigne (comme un refus).

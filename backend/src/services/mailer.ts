@@ -219,6 +219,11 @@ export interface ReceiptEmailInput {
   readonly reservationId: string;
   /** URL signée servie par /api/receipts/:token. */
   readonly receiptUrl: string;
+  /** Pièce jointe PDF du reçu (optionnelle). */
+  readonly pdfAttachment?: {
+    readonly filename: string;
+    readonly content: Buffer;
+  };
 }
 
 export function buildReceiptEmail(input: ReceiptEmailInput): ContactEmail {
@@ -300,13 +305,29 @@ export async function sendReceiptEmail(input: ReceiptEmailInput): Promise<void> 
   const timer = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
 
   try {
+    const attachments = input.pdfAttachment
+      ? [
+          {
+            filename: input.pdfAttachment.filename,
+            content: input.pdfAttachment.content.toString('base64'),
+          },
+        ]
+      : undefined;
+
     const res = await fetch(RESEND_API_URL, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ from, to: [input.to], subject, html, text }),
+      body: JSON.stringify({
+        from,
+        to: [input.to],
+        subject,
+        html,
+        text,
+        ...(attachments ? { attachments } : {}),
+      }),
       signal: controller.signal,
     });
     if (!res.ok) {

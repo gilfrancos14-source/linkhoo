@@ -8,7 +8,7 @@
    la navigation devient instantanée. */
 
 const ROUTE_CHUNKS = () => [
-  import('../pages/RoomDetailMaq7'),
+  import('../pages/RoomDetailPage'),
   import('../pages/SearchResultsPage'),
 ];
 

@@ -13,6 +13,7 @@ import jwt from 'jsonwebtoken';
 import { dbAdmin } from '../config/db';
 import { logger } from '../lib/logger';
 import { escapeHtml, sendReceiptEmail } from './mailer';
+import { htmlToPdfBuffer } from './pdf';
 
 const TEMPLATE_PATH = path.join(process.cwd(), 'templates', 'recu-reservation.html');
 const TOKEN_TTL = '90d';
@@ -240,7 +241,18 @@ export function renderReceiptHtml(data: ReceiptData): string {
   );
 }
 
-/** Envoie l'e-mail de confirmation avec le lien du reçu signé. */
+export function receiptFileName(data: ReceiptData): string {
+  const safe = data.receiptNumber.replace(/[^A-Za-z0-9_-]/g, '_');
+  return `recu-linkehoo-${safe}.pdf`;
+}
+
+/** Génère le reçu au format PDF (même rendu visuel que le gabarit HTML). */
+export async function renderReceiptPdf(data: ReceiptData): Promise<Buffer> {
+  const html = renderReceiptHtml(data);
+  return htmlToPdfBuffer(html);
+}
+
+/** Envoie l'e-mail de confirmation avec le reçu PDF en pièce jointe. */
 export async function sendPaymentReceiptEmail(reference: string): Promise<void> {
   try {
     const { data: payment } = await dbAdmin
@@ -260,12 +272,21 @@ export async function sendPaymentReceiptEmail(reference: string): Promise<void> 
       .maybeSingle();
     if (!reservation?.client_email) return;
 
+    let pdfAttachment: { filename: string; content: Buffer } | undefined;
+    try {
+      const pdf = await renderReceiptPdf(data);
+      pdfAttachment = { filename: receiptFileName(data), content: pdf };
+    } catch (pdfError) {
+      logger.warn('[receipt] Génération PDF impossible, envoi du lien uniquement', { pdfError });
+    }
+
     await sendReceiptEmail({
       to: String(reservation.client_email),
       clientName: data.clientName,
       amount: data.totalPaid,
       reservationId: data.reservationId,
       receiptUrl: receiptUrl(reference, String(payment.reservation_id)),
+      pdfAttachment,
     });
   } catch (error) {
     logger.warn('[receipt] Envoi du reçu impossible (non bloquant)', { error });

@@ -13,9 +13,8 @@ import OfflineBanner from './components/OfflineBanner';
 import RoleRouteGuard from './components/RoleRouteGuard';
 import AdminRouteGuard from './components/AdminRouteGuard';
 import LandingPage from './pages/LandingPage';
-import MaquettePage from './pages/MaquettePage';
+import HomePage from './pages/HomePage';
 import './css/language-switcher.css';
-import './css/i18n-test.css';
 import './i18n/config'; // Initialise i18n au démarrage
 
 // Routes hors accueil : chargées à la demande pour ne pas embarquer Leaflet,
@@ -24,7 +23,7 @@ const MentionsLegales = lazy(() => import('./pages/MentionsLegales'));
 const PolitiqueConfidentialite = lazy(() => import('./pages/PolitiqueConfidentialite'));
 const AProposPage = lazy(() => import('./pages/AProposPage'));
 const ContactPage = lazy(() => import('./pages/ContactPage'));
-const RoomDetailMaq7 = lazy(() => import('./pages/RoomDetailMaq7'));
+const RoomDetailPage = lazy(() => import('./pages/RoomDetailPage'));
 const RoomGalleryPage = lazy(() => import('./pages/RoomGalleryPage'));
 const ApartmentsPage = lazy(() => import('./pages/ApartmentsPage'));
 const MarketApartmentsPage = lazy(() => import('./pages/MarketApartmentsPage'));
@@ -39,24 +38,23 @@ const ClientMessagesPage = lazy(() => import('./pages/messages/ClientMessagesPag
 const LaisserAvisPage = lazy(() => import('./pages/LaisserAvisPage'));
 const ClientLogin = lazy(() => import('./pages/ClientLogin'));
 const RegisterRolePage = lazy(() => import('./pages/RegisterRolePage'));
-const I18nTestPage = lazy(() => import('./pages/I18nTestPage'));
 
 const AdminLayout = lazy(() => import('./pages/gerant/AdminLayout'));
 const DashboardPage = lazy(() => import('./pages/gerant/DashboardPage'));
 const ChambresPage = lazy(() => import('./pages/gerant/ChambresPage'));
 const ReservationsPage = lazy(() => import('./pages/gerant/ReservationsPage'));
-const AjouterChambre = lazy(() => import('./pages/gerant/AjouterChambreMaq3'));
-const ModifierChambre = lazy(() => import('./pages/gerant/ModifierChambreMaq3'));
-const DemandesReservationMaq4 = lazy(() => import('./pages/gerant/DemandesReservationMaq4'));
+const AjouterChambre = lazy(() => import('./pages/gerant/AjouterChambrePage'));
+const ModifierChambre = lazy(() => import('./pages/gerant/ModifierChambrePage'));
+const DemandesReservationPage = lazy(() => import('./pages/gerant/DemandesReservationPage'));
 const PremiumPage = lazy(() => import('./pages/gerant/PremiumPage'));
 const PremiumSuccessPage = lazy(() => import('./pages/gerant/PremiumSuccessPage'));
-const MesInformationsMaq = lazy(() => import('./pages/gerant/MesInformationsMaq'));
+const MesInformationsPage = lazy(() => import('./pages/gerant/MesInformationsPage'));
 const VerificationPage = lazy(() => import('./pages/gerant/VerificationPage'));
 const SuiviVerificationPage = lazy(() => import('./pages/gerant/SuiviVerificationPage'));
 const GerantLogin = lazy(() => import('./pages/gerant/GerantLogin'));
 const OAuthCallback = lazy(() => import('./pages/gerant/OAuthCallback'));
-const CalendrierMaq5 = lazy(() => import('./pages/gerant/CalendrierMaq5'));
-const BoiteReceptionMaq6 = lazy(() => import('./pages/gerant/BoiteReceptionMaq6'));
+const CalendrierPage = lazy(() => import('./pages/gerant/CalendrierPage'));
+const BoiteReceptionPage = lazy(() => import('./pages/gerant/BoiteReceptionPage'));
 const ReversementsPage = lazy(() => import('./pages/gerant/ReversementsPage'));
 const PartenairesPage = lazy(() => import('./pages/gerant/PartenairesPage'));
 
@@ -145,7 +143,7 @@ function MarketContent() {
   // Accueil du marché : la maquette statique remplace le contenu React.
   // Elle est identique pour tous les marchés — seules les données de l'API changent.
   const marketHome = `/${market.toLowerCase()}`;
-  const isMaquetteHome =
+  const isHomeContent =
     pathname === marketHome || pathname === `${marketHome}/`;
   // Espace client (/compte, /messages) : la page porte sa propre sidebar et
   // occupe toute la hauteur → aucun chrome du site (en-tête, pied, bannière).
@@ -165,7 +163,7 @@ function MarketContent() {
   // Retour de checkout : page autonome de confirmation, sans chrome du site.
   const isPaymentReturn = /\/reservation\/paiement(\/|$)/.test(pathname);
   const hideChrome =
-    isMaquetteHome ||
+    isHomeContent ||
     isRoomDetail ||
     isPaymentReturn ||
     isClientSpace ||
@@ -176,16 +174,16 @@ function MarketContent() {
     pathname.includes('/sso-callback');
   return (
     <>
-      {!isMaquetteHome && !isRoomDetail && <OfflineBanner />}
+      {!isHomeContent && !isRoomDetail && <OfflineBanner />}
       {!hideChrome && !isSearchPage && !isMarketApartmentsPage && !isLegalPage && <Header />}
       <Suspense fallback={<RouteFallback />}>
         <Routes>
-          <Route path="/" element={<MaquettePage />} />
+          <Route path="/" element={<HomePage />} />
         <Route path="/mentions-legales" element={<MentionsLegales />} />
         <Route path="/politique-de-confidentialite" element={<PolitiqueConfidentialite />} />
         <Route path="/a-propos" element={<Navigate to="/a-propos" replace />} />
         <Route path="/contact" element={<Navigate to="/contact" replace />} />
-        <Route path="/chambre/:id" element={<RoomDetailMaq7 />} />
+        <Route path="/chambre/:id" element={<RoomDetailPage />} />
         <Route path="/chambre/:id/photos" element={<RoomGalleryPage />} />
         <Route path="/recherche" element={<SearchResultsPage />} />
         <Route path="/appartements" element={<MarketApartmentsPage />} />
@@ -249,17 +247,17 @@ function MarketContent() {
           <Route path="chambres/ajouter" element={<AjouterChambre />} />
           <Route path="chambres/:id/modifier" element={<ModifierChambre />} />
           <Route path="reservations" element={<ReservationsPage />} />
-          <Route path="reservations/demandes" element={<DemandesReservationMaq4 />} />
-          <Route path="reservations/calendrier" element={<CalendrierMaq5 />} />
+          <Route path="reservations/demandes" element={<DemandesReservationPage />} />
+          <Route path="reservations/calendrier" element={<CalendrierPage />} />
           <Route path="reversements" element={<ReversementsPage />} />
           <Route path="partenaires" element={<PartenairesPage />} />
           <Route path="premium" element={<PremiumPage />} />
           <Route path="premium/success" element={<PremiumSuccessPage />} />
           <Route path="verification" element={<VerificationPage />} />
           <Route path="verification/suivi" element={<SuiviVerificationPage />} />
-          <Route path="messages/boite-reception" element={<BoiteReceptionMaq6 />} />
-          <Route path="messages/boite-reception/:conversationId" element={<BoiteReceptionMaq6 />} />
-          <Route path="profil" element={<MesInformationsMaq />} />
+          <Route path="messages/boite-reception" element={<BoiteReceptionPage />} />
+          <Route path="messages/boite-reception/:conversationId" element={<BoiteReceptionPage />} />
+          <Route path="profil" element={<MesInformationsPage />} />
         </Route>
 
         <Route path="*" element={<NotFoundPage />} />
@@ -315,7 +313,6 @@ function AppRoutes() {
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/appartements" element={<ApartmentsPage />} />
             <Route path="/hotels" element={<HotelsPage />} />
-            <Route path="/i18n-test" element={<I18nTestPage />} />
             <Route path="/chambre/:id" element={<LegacyRoomRedirect />} />
             <Route path="/reservation/taxi" element={<TaxiBookingPage />} />
             <Route path="/reservation/taxi/vehicule/:vehicleId" element={<TaxiVehicleDetailPage />} />

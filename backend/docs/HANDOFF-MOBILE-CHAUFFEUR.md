@@ -270,7 +270,7 @@ Base : `/api/driver-payouts` (toutes routes chauffeur protégées `requireDriver
 
 ```bash
 cd backend
-npm test                       # suite complète
+npm run lint
 npm run typecheck
 npm run migrate -- --check    # état migrations
 npm run pawapay:check          # readiness PawaPay (sans état modifié)

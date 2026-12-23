@@ -5,7 +5,7 @@ html.cdash-hide-market-bar::before {
 
 /* ==========================================================================
    Client — tableau de bord (/compte, vue d'ensemble)
-   Conversion de la maquette docs/maquettes/index.html.
+   Conversion du design de référence du tableau de bord client.
    Tout est scopé sous .cdash-maq pour ne pas entrer en collision avec les
    classes génériques (.card, .nav, .link…) déjà utilisées ailleurs.
    Le tout est placé dans la couche components : les utilitaires Tailwind

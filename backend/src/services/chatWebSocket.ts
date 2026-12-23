@@ -3,7 +3,7 @@ import { Server } from 'http';
 import { LocationTrackingService } from './locationTracking';
 import { pool } from '../db/pool';
 import { verifyTokenSync } from '../utils/jwt';
-import { insertMissionMessage, markMissionMessagesRead } from './missionMessages';
+import { insertMissionMessage } from './missionMessages';
 
 interface ChatUser {
   id: string;

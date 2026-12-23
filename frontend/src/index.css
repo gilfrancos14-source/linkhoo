@@ -14,7 +14,7 @@
 @import "./styles/11-responsive-global.css";
 @import "./styles/12-touch-and-forms.css";
 @import "./styles/28-landing-accueil.css";
-@import "./styles/31-maquette.css";
+@import "./styles/31-home-shell.css";
 /* Écran de maintenance minimaliste (ErrorBoundary) — global : remplace tout le site. */
 @import "./styles/49-maintenance.css";
 
@@ -35,7 +35,7 @@
 @import "./styles/modern-loading.css";
 
 /* Utilitaires Tailwind (accueil marché, fiche chambre, dashboard client). */
-@import "./maquette/maquette.css";
+@import "./home/home.css";
 
 @layer utilities {
   :where(svg.lucide) { width: 1.25rem; height: 1.25rem; }

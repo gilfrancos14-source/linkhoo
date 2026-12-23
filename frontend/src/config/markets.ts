@@ -3,8 +3,7 @@
  *
  * MIROIR de `backend/src/config/markets.ts` : les deux packages sont
  * indépendants (aucun import croisé possible), donc la liste est dupliquée
- * ET figée par un test de synchronisation de chaque côté
- * (`src/config/markets.test.ts`) qui compare à cette même constante.
+ * et doit rester synchronisée avec l'autre package.
  *
  * Ouvrir un marché = ajouter une entrée ici + dans le miroir back + une
  * ligne dans la migration CHECK (backend/migrations/) + le seed.

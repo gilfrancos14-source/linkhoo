@@ -13,9 +13,9 @@ import MobileMenuButton from '../../components/gerant/MobileMenuButton';
 import { formatPrice } from '../../lib/roomDisplay';
 
 /**
- * Opérateurs mobile money connus de pawaPay (union des marchés). Sert seulement
- * d'aide à la saisie : la vérité reste la vérification administrateur, et le
- * backend valide la destination finale au moment du transfert.
+ * Opérateurs mobile money connus (union des marchés). Sert seulement d'aide à
+ * la saisie : le backend renvoie la liste du provider routé sur le marché et
+ * valide la destination finale au moment du transfert.
  */
 const KNOWN_MOBILE_PROVIDERS = [
   'ORANGE_CIV',
@@ -100,8 +100,8 @@ function formFromSettings(settings: PayoutSettingsData | null): FormState {
     : providers[0] || saved || 'ORANGE_CIV';
 
   return {
-    // pawaPay ne reverse que par mobile money : un ancien réglage bancaire
-    // doit être ramené vers le seul moyen réellement exécutable.
+    // Le reversement se fait uniquement par mobile money : un ancien réglage
+    // bancaire doit être ramené vers le seul moyen réellement exécutable.
     method: 'mobile_money',
     phone: settings.phone ?? '',
     provider,
@@ -406,7 +406,7 @@ export default function ReversementsPage() {
               </button>
               <p className="basis-full text-[11.5px] text-[#8A99B5]">
                 Laissez vide pour retirer tout le solde disponible. Le versement est
-                exécuté par pawaPay sur votre compte mobile money.
+                exécuté sur votre compte mobile money.
               </p>
             </form>
 
@@ -433,7 +433,7 @@ export default function ReversementsPage() {
               <h3 className="text-[15px] font-bold text-[#0F2150]">Mes coordonnées</h3>
               <p className="mt-1 text-[12.5px] leading-5 text-[#5F7396]">
                 Les séjours payés en ligne créditent votre solde une fois terminés.
-                Le retrait est ensuite versé par pawaPay sur ce compte mobile money.
+                Le retrait est ensuite versé sur ce compte mobile money.
               </p>
 
               <div

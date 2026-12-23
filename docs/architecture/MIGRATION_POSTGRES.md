@@ -86,10 +86,9 @@ colonne dès la première exécution, **toute activation d'abonnement premium
 Le bug était latent : aucun paiement premium n'avait jamais abouti. Il aurait
 été payé sans jamais activer l'abonnement au premier client premium.
 
-Il est désormais couvert par `backend/src/db/payments.integration.test.ts`,
-qui rejoue le cycle complet (activation, rejeu idempotent, montant incohérent
-refusé, réservation marquée payée, demande de remboursement et double
-remboursement bloqué).
+Le cycle complet (activation, rejeu idempotent, montant incohérent refusé,
+réservation marquée payée, demande de remboursement et double remboursement
+bloqué) reste le scénario de référence à vérifier en recette d'intégration.
 
 ## 5. Repli
 

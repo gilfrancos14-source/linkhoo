@@ -13,6 +13,9 @@ import {
   saveDriverPayoutSettings,
 } from '../services/driverPayouts';
 import { PAWAPAY_MARKETS } from '../payments/pawapay/config';
+import { CINETPAY_MARKETS } from '../payments/cinetpay/config';
+import { isOnlinePaymentSupported, resolvePaymentProvider } from '../payments/provider';
+import { MARKET_CODES } from '../config/markets';
 
 const router = Router();
 
@@ -40,6 +43,10 @@ function handleError(error: unknown, res: Response, next: NextFunction) {
     res.status(503).json({ error: anyErr.message || 'CinetPay not configured', code: anyErr.code || 'CINETPAY_NOT_CONFIGURED' });
     return;
   }
+  if (anyErr?.name === 'CinetpayTransferConfigError') {
+    res.status(503).json({ error: anyErr.message || 'CinetPay transfer not configured', code: anyErr.code || 'CINETPAY_TRANSFER_NOT_CONFIGURED' });
+    return;
+  }
   next(error);
 }
 
@@ -59,12 +66,22 @@ function settingsResponse(settings: any) {
 
 // GET /api/driver-payouts/markets (source of truth for mobile)
 router.get('/markets', requireDriverAuth, async (_req: Request, res: Response) => {
-  const markets = Object.entries(PAWAPAY_MARKETS).map(([code, cfg]) => ({
-    code,
-    currency: cfg.currency,
-    providers: cfg.providers,
-    onlinePaymentEnabled: cfg.onlinePaymentEnabled,
-  }));
+  const markets = MARKET_CODES
+    .filter((code) => isOnlinePaymentSupported(code))
+    .map((code) => {
+      const provider = resolvePaymentProvider(code);
+      const cfg =
+        provider === 'cinetpay'
+          ? CINETPAY_MARKETS[code]
+          : PAWAPAY_MARKETS[code];
+      return {
+        code,
+        provider,
+        currency: cfg.currency,
+        providers: cfg.providers,
+        onlinePaymentEnabled: cfg.onlinePaymentEnabled,
+      };
+    });
   return res.json({ markets });
 });
 

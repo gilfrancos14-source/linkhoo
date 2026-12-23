@@ -54,6 +54,7 @@ interface RetryRefundRow {
   attempts: number | string | null;
   next_retry_at: string | null;
   policy_snapshot: Record<string, unknown> | null;
+  provider_refund_id?: string | null;
 }
 
 export interface RetryFailedRefundsResult {
@@ -122,14 +123,19 @@ export async function retryFailedRefunds(
   const nowIso = now.toISOString();
   const updatedCutoff = new Date(now.getTime() - REFUND_RETRY_BASE_GRACE_MS).toISOString();
 
+  // Les remboursements restés `processing` SANS identifiant provider (crash
+  // entre la réservation et l'envoi) sont aussi repris. Ceux qui ont un
+  // identifiant provider restent du ressort de la réconciliation / du webhook.
+  const dueFilter = `next_retry_at.is.null,next_retry_at.lte.${nowIso}`;
   const { data, error } = await dbAdmin
     .from('payment_refunds')
     .select(
-      'id, payment_id, reservation_id, mission_id, reason, reason_details, status, attempts, next_retry_at, policy_snapshot',
+      'id, payment_id, reservation_id, mission_id, reason, reason_details, status, attempts, next_retry_at, policy_snapshot, provider_refund_id',
     )
-    .in('status', ['failed', 'manual_required'])
+    .in('status', ['failed', 'manual_required', 'processing'])
     .lt('updated_at', updatedCutoff)
     .lt('attempts', REFUND_RETRY_MAX_ATTEMPTS)
+    .or(dueFilter)
     .order('updated_at', { ascending: true })
     .limit(REFUND_RETRY_BATCH_SIZE);
   if (error) throw error;
@@ -141,6 +147,9 @@ export async function retryFailedRefunds(
 
   for (const row of rows) {
     if (row.status === 'succeeded') continue; // défensif : jamais retenter un succès
+    // Un remboursement `processing` avec identifiant provider est en vol :
+    // la réconciliation ou le webhook le clôt, jamais une nouvelle demande.
+    if (row.status === 'processing' && row.provider_refund_id) continue;
 
     const attempts = Number(row.attempts ?? 0);
     if (attempts >= REFUND_RETRY_MAX_ATTEMPTS) continue;
@@ -159,8 +168,9 @@ export async function retryFailedRefunds(
       missionId: row.mission_id,
     };
 
-    // Libérer l'ancien remboursement manuel avant d'en demander un nouveau.
-    if (row.status === 'manual_required') {
+    // Libérer l'ancien remboursement (manuel ou bloqué sans identifiant
+    // provider) avant d'en demander un nouveau.
+    if (row.status === 'manual_required' || row.status === 'processing') {
       const { error: cancelError } = await dbAdmin.rpc('payment_cancel_refund', {
         p_refund_id: row.id,
       });

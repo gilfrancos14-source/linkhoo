@@ -187,7 +187,10 @@ export async function resolvePawapayConfig(env: NodeJS.ProcessEnv = process.env)
       };
     }
   } catch (error) {
+    // Une config DB explicitement invalide ou une erreur de lecture DB remonte :
+    // ne jamais retomber silencieusement sur l'environnement.
     if (error instanceof PawapayConfigError) throw error;
+    throw error;
   }
   return getPawapayConfig(env);
 }

@@ -25,7 +25,6 @@ import { isMarketCode } from '../config/markets';
 import {
   calculateTaxiFare,
   computeTaxiFare,
-  DistanceUnavailableError,
   estimateRouteLeg,
   getTaxiFareConfigAsync,
   isValidLatLng,

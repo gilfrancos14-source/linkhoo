@@ -3,12 +3,12 @@ import { useUser } from '@clerk/clerk-react';
 import { useHomePath } from '../../hooks/useHomePath';
 import { useClientUnread } from '../../hooks/useClientUnread';
 import useClientNotifications from '../client-compte/useClientNotifications';
-import ClientMessagesMaq from './ClientMessagesMaq';
+import ClientMessagesContent from './ClientMessagesContent';
 
 /**
  * Espace messages du client — conversion de la maquette
  * habici-mes-messages.html : liste des conversations + fil sélectionné.
- * ClientMessagesMaq embarque déjà la sidebar et son contenu principal, on se
+ * ClientMessagesContent embarque déjà la sidebar et son contenu principal, on se
  * contente donc de lui transmettre les données.
  */
 export default function ClientMessagesPage() {
@@ -21,7 +21,7 @@ export default function ClientMessagesPage() {
   const { items: clientNotifs, markRead } = useClientNotifications(30_000);
 
   return (
-    <ClientMessagesMaq
+    <ClientMessagesContent
       basePath={basePath}
       conversationId={conversationId}
       homePath={homePath}

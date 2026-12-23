@@ -256,12 +256,6 @@ Pour exécuter le serveur en mode développement :
 npm run dev
 ```
 
-Pour exécuter les tests :
-
-```bash
-npm test
-```
-
 Pour vérifier la qualité du code :
 
 ```bash

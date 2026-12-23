@@ -13,9 +13,13 @@ import { logger } from '../../lib/logger';
 import { PaymentServiceError } from '../errors';
 import { applyRefundProviderStatus } from '../service/refund';
 import { markPayoutPaid, markPayoutFailed } from '../service/payout';
-import { resolveCinetpayConfig } from './config';
-import { getProviderConfig } from '../../config/paymentProviders';
-import { CinetpayTransferClient } from './transferClient';
+import {
+  applyDriverPayoutProviderStatus,
+  findDriverPayoutByProviderTransferIds,
+  type DriverPayoutRow,
+} from '../../services/driverPayouts';
+import { resolveCinetpayTransferConfig } from './transferConfig';
+import { CinetpayTransferClient, isCinetpayTransferNotFoundError } from './transferClient';
 import { extractTransferStatus, extractSendingStatus, mapCinetpayTransferStatus, TERMINAL_TRANSFER_STATUSES } from './transfers';
 
 interface RefundRow {
@@ -72,67 +76,108 @@ export async function processCinetpayTransferNotify(
     return { handled: false, reason: 'missing_identifier' };
   }
 
-  await resolveCinetpayConfig();
-  const dbCfg = await getProviderConfig<Record<string, any>>('cinetpay', true);
-  const transfer = (dbCfg?.transfer as any) || {};
-  const client = new (CinetpayTransferClient as any)({
-    apiKey: transfer.apiKey || process.env.CINETPAY_TRANSFER_API_KEY || '',
-    password: transfer.password || process.env.CINETPAY_TRANSFER_PASSWORD || '',
-    baseUrl: transfer.baseUrl || process.env.CINETPAY_TRANSFER_BASE_URL || 'https://client.cinetpay.com',
-    timeoutMs: Number(transfer.timeoutMs || process.env.CINETPAY_TRANSFER_TIMEOUT_MS || 15000),
-  });
-  
+  const client = new (CinetpayTransferClient as any)(
+    await resolveCinetpayTransferConfig(),
+  );
+
+  // Vérifie le statut du transfert.
+  // Les erreurs techniques (réseau, config, API) sont volontairement propagees
+  // au routeur qui repond 500/502 pour que CinetPay rejoue la notification.
+  // Seuls les cas metier idempotents (identifiant absent, transfert inconnu,
+  // statut invalide, verification non concluante) renvoient un 200 explicite.
+  let check;
   try {
-    // Vérifie le statut du transfert
-    const check = await client.checkTransfer({
+    check = await client.checkTransfer({
       transaction_id: transactionId || undefined,
       client_transaction_id: transactionId ? undefined : lot,
       lot: lot || undefined,
     });
-
-    if (String(check.code) !== '00' || !check.data || check.data.length === 0) {
-      logger.warn('Vérification CinetPay Transfer non concluante', {
+  } catch (error) {
+    // Transfert inconnu chez CinetPay (code 723) : cas métier idempotent,
+    // inutile de faire rejouer la notification.
+    if (isCinetpayTransferNotFoundError(error)) {
+      logger.warn('Vérification CinetPay Transfer : transfert introuvable', {
         transactionId,
         lot,
-        code: check.code,
-        message: check.message,
       });
       return { handled: false, reason: 'check_failed' };
     }
+    throw error;
+  }
 
-    const transferData = check.data[0];
-    const treatmentStatus = extractTransferStatus(check);
-    const sendingStatus = extractSendingStatus(check);
-    const mappedStatus = treatmentStatus ? mapCinetpayTransferStatus(treatmentStatus) : null;
-    const now = new Date().toISOString();
-
-    // Vérifie si c'est un remboursement
-    const refund = await findRefundByProviderId(transferData.transaction_id);
-    if (refund) {
-      return await processRefundNotification(refund, treatmentStatus, sendingStatus, mappedStatus, now);
-    }
-
-    // Vérifie si c'est un reversement
-    const payout = await findPayoutByProviderId(transferData.transaction_id);
-    if (payout) {
-      return await processPayoutNotification(payout, treatmentStatus, sendingStatus, mappedStatus, now);
-    }
-
-    logger.warn('Notification CinetPay Transfer non identifiée', {
+  const checkCode = String(check.code);
+  if ((checkCode !== '0' && checkCode !== '00') || !check.data || check.data.length === 0) {
+    logger.warn('Vérification CinetPay Transfer non concluante', {
       transactionId,
       lot,
+      code: check.code,
+      message: check.message,
+    });
+    return { handled: false, reason: 'check_failed' };
+  }
+
+  const transferData = check.data[0];
+  const treatmentStatus = extractTransferStatus(check);
+  const sendingStatus = extractSendingStatus(check);
+  const mappedStatus = treatmentStatus ? mapCinetpayTransferStatus(treatmentStatus) : null;
+  const now = new Date().toISOString();
+
+  // Vérifie si c'est un remboursement. Si notre mise à jour post-envoi n'a pas
+  // encore eu lieu, le provider_refund_id stocké est notre client id (REF-).
+  const providerTransactionId = transferData.transaction_id?.trim() || null;
+  const clientTransactionId = transferData.client_transaction_id?.trim() || null;
+  let refund = providerTransactionId ? await findRefundByProviderId(providerTransactionId) : null;
+  if (!refund && clientTransactionId) {
+    refund = await findRefundByProviderId(clientTransactionId);
+  }
+  if (refund) {
+    return await processRefundNotification(
+      { ...refund, provider_refund_id: providerTransactionId || refund.provider_refund_id },
       treatmentStatus,
       sendingStatus,
-    });
-    return { handled: false, reason: 'transfer_not_found' };
-  } catch (error) {
-    logger.error('Erreur lors du traitement de la notification CinetPay Transfer', {
-      error: error instanceof Error ? error.message : String(error),
-      transactionId,
-      lot,
-    });
-    return { handled: false, reason: 'processing_error' };
+      mappedStatus,
+      now,
+    );
   }
+
+  // Vérifie si c'est un reversement. Si notre mise à jour post-envoi n'a pas
+  // encore eu lieu, le provider_transfer_id stocké est notre client id.
+  let payout = providerTransactionId ? await findPayoutByProviderId(providerTransactionId) : null;
+  if (!payout && clientTransactionId) {
+    payout = await findPayoutByProviderId(clientTransactionId);
+  }
+  if (payout) {
+    return await processPayoutNotification(
+      { ...payout, provider_transfer_id: providerTransactionId || payout.provider_transfer_id },
+      treatmentStatus,
+      sendingStatus,
+      mappedStatus,
+      now,
+    );
+  }
+
+  // Vérifie si c'est un retrait chauffeur (driver_payouts, table postgres).
+  const driverPayout = await findDriverPayoutByProviderTransferIds([
+    providerTransactionId,
+    clientTransactionId,
+  ]);
+  if (driverPayout) {
+    return await processDriverPayoutNotification(
+      driverPayout,
+      providerTransactionId ?? driverPayout.provider_transfer_id ?? '',
+      treatmentStatus,
+      sendingStatus,
+      mappedStatus,
+    );
+  }
+
+  logger.warn('Notification CinetPay Transfer non identifiée', {
+    transactionId,
+    lot,
+    treatmentStatus,
+    sendingStatus,
+  });
+  return { handled: false, reason: 'transfer_not_found' };
 }
 
 async function processRefundNotification(
@@ -151,10 +196,15 @@ async function processRefundNotification(
     return { handled: false, reason: 'invalid_status' };
   }
 
+  // Un remboursement déjà réussi n'est jamais rétrogradé par un événement tardif.
+  if (refund.status === 'succeeded') {
+    return { handled: true };
+  }
+
   // Si le statut est terminal, on met à jour le remboursement
   if (TERMINAL_TRANSFER_STATUSES.has(treatmentStatus as any)) {
     if (mappedStatus === 'succeeded') {
-      await applyRefundProviderStatus(refund.id, 'COMPLETED');
+      await applyRefundProviderStatus(refund.id, 'COMPLETED', refund.provider_refund_id);
       logger.info('Remboursement CinetPay Transfer réussi', {
         refundId: refund.id,
         treatmentStatus,
@@ -162,7 +212,7 @@ async function processRefundNotification(
       });
       return { handled: true };
     } else if (mappedStatus === 'failed') {
-      await applyRefundProviderStatus(refund.id, 'REJECTED');
+      await applyRefundProviderStatus(refund.id, 'REJECTED', refund.provider_refund_id);
       logger.info('Remboursement CinetPay Transfer échoué', {
         refundId: refund.id,
         treatmentStatus,
@@ -176,6 +226,7 @@ async function processRefundNotification(
   const { error } = await dbAdmin
     .from('payment_refunds')
     .update({
+      provider_refund_id: refund.provider_refund_id,
       provider_status: treatmentStatus,
       updated_at: now,
     })
@@ -213,7 +264,9 @@ async function processPayoutNotification(
   // Si le statut est terminal, on met à jour le reversement
   if (TERMINAL_TRANSFER_STATUSES.has(treatmentStatus as any)) {
     if (mappedStatus === 'succeeded') {
-      await markPayoutPaid(payout as any, { id: payout.provider_transfer_id });
+      await markPayoutPaid(payout as any, {
+        id: payout.provider_transfer_id || payout.reference,
+      });
       logger.info('Reversement CinetPay Transfer réussi', {
         payoutId: payout.id,
         treatmentStatus,
@@ -251,6 +304,57 @@ async function processPayoutNotification(
   }
 
   logger.info('Reversement CinetPay Transfer en cours', {
+    payoutId: payout.id,
+    treatmentStatus,
+    sendingStatus,
+  });
+  return { handled: true };
+}
+
+async function processDriverPayoutNotification(
+  payout: DriverPayoutRow,
+  providerTransferId: string,
+  treatmentStatus: string | null,
+  sendingStatus: string | null,
+  mappedStatus: string | null,
+): Promise<{ handled: boolean; reason?: string }> {
+  if (!treatmentStatus || !mappedStatus) {
+    logger.warn('Statut de retrait chauffeur CinetPay Transfer invalide', {
+      payoutId: payout.id,
+      treatmentStatus,
+      sendingStatus,
+    });
+    return { handled: false, reason: 'invalid_status' };
+  }
+
+  if (TERMINAL_TRANSFER_STATUSES.has(treatmentStatus as any)) {
+    if (mappedStatus === 'succeeded') {
+      await applyDriverPayoutProviderStatus(payout.id, 'paid', { providerTransferId });
+      logger.info('Retrait chauffeur CinetPay Transfer réussi', {
+        payoutId: payout.id,
+        treatmentStatus,
+        sendingStatus,
+      });
+      return { handled: true };
+    }
+    if (mappedStatus === 'failed') {
+      await applyDriverPayoutProviderStatus(payout.id, 'failed', {
+        providerTransferId: providerTransferId || undefined,
+        failureCode: treatmentStatus.toLowerCase(),
+        failureMessage: `Retrait chauffeur refusé par CinetPay: ${treatmentStatus}`,
+      });
+      logger.info('Retrait chauffeur CinetPay Transfer échoué', {
+        payoutId: payout.id,
+        treatmentStatus,
+        sendingStatus,
+      });
+      return { handled: true };
+    }
+  }
+
+  // Statut en cours : simple heartbeat pour laisser la réconciliation ouverte.
+  await applyDriverPayoutProviderStatus(payout.id, 'processing');
+  logger.info('Retrait chauffeur CinetPay Transfer en cours', {
     payoutId: payout.id,
     treatmentStatus,
     sendingStatus,

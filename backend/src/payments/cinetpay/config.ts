@@ -183,8 +183,11 @@ export async function resolveCinetpayConfig(env: NodeJS.ProcessEnv = process.env
       };
     }
   } catch (error) {
-    // If DB config is explicitly invalid/misconfigured, surface it; otherwise fallback to env.
+    // Une config DB explicitement invalide doit remonter ; une erreur de
+    // lecture DB n'est pas un « pas de config » et ne doit pas retomber
+    // silencieusement sur l'environnement.
     if (error instanceof CinetpayConfigError) throw error;
+    throw error;
   }
   return getCinetpayConfig(env);
 }

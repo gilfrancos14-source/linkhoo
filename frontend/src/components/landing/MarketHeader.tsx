@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useMarket } from '../../contexts/MarketContext';
-import { MAQUETTE_NAV_ITEMS } from '../../maquette/nav';
+import { HOME_NAV_ITEMS } from '../../home/nav';
 import LandingHeader from './LandingHeader';
 
 /**
@@ -10,7 +10,7 @@ import LandingHeader from './LandingHeader';
  *
  * Sur l'accueil, les entrées pointent vers des sections de la page : on fait
  * défiler directement. Depuis une autre page, on revient sur l'accueil du
- * marché en confiant l'intention à MaquettePage (location.state), qui attend
+ * marché en confiant l'intention à HomePage (location.state), qui attend
  * que les sections issues de l'API soient montées.
  */
 export default function MarketHeader() {
@@ -60,7 +60,7 @@ export default function MarketHeader() {
   return (
     <header className="acc-header acc-header--market">
       <LandingHeader
-        items={MAQUETTE_NAV_ITEMS}
+        items={HOME_NAV_ITEMS}
         onItemClick={onItemClick}
         brandTo="/"
         showActions={false}

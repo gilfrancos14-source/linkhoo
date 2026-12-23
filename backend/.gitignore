@@ -3,3 +3,6 @@ dist/
 .env
 *.log
 data/geoip.mmdb
+
+# Artefact généré (npm run docs:export) — régénéré à la demande, pas commité.
+openapi.json

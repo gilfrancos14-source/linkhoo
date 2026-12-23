@@ -50,14 +50,6 @@ Exécutez le script pour créer la table des messages :
 node src/scripts/init-messages-table.js
 ```
 
-### Test du WebSocket
-
-Exécutez le script de test pour vérifier le fonctionnement du chat :
-
-```bash
-node src/scripts/test-chat-websocket.js
-```
-
 ### Connexion WebSocket
 
 Les clients doivent se connecter au WebSocket avec un token d'authentification :
@@ -146,8 +138,7 @@ Pour ajouter de nouvelles fonctionnalités :
 
 1. Ajouter de nouveaux types de messages dans le service WebSocket
 2. Mettre à jour le schéma de la base de données si nécessaire
-3. Mettre à jour les tests unitaires et d'intégration
-4. Mettre à jour la documentation
+3. Mettre à jour la documentation
 
 ## Dépannage
 

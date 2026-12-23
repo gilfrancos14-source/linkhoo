@@ -23,7 +23,7 @@ export const CinetpayConfigSchema = z.object({
   transfer: z.object({
     apiKey: z.string().optional().default(''),
     password: z.string().optional().default(''),
-    baseUrl: z.string().url('URL de transfert invalide').default('https://client.cinetpay.com'),
+    baseUrl: z.string().url('URL de transfert invalide').default('https://client.cinetpay.com/v1'),
     timeoutMs: z.coerce.number().min(1000).max(60000).default(15000),
   }).optional(),
 });
@@ -208,7 +208,7 @@ export async function testProviderConnection(
           const client: any = new (CinetpayTransferClient as any)({
             apiKey: validated.transfer!.apiKey!,
             password: validated.transfer!.password!,
-            baseUrl: validated.transfer?.baseUrl || 'https://client.cinetpay.com',
+            baseUrl: validated.transfer?.baseUrl || 'https://client.cinetpay.com/v1',
             timeoutMs: validated.transfer?.timeoutMs || 15000,
           });
           if (typeof client.auth === 'function') {

@@ -2,8 +2,8 @@
  * Déclaration globale unique des propriétés métier attachées à `Request`.
  *
  * Ce fichier est un module (il exporte), le `declare global` ci-dessous étend donc
- * `Express.Request` pour l'ensemble du programme compilé (tsconfig.json et
- * tsconfig.test.json incluent tous les fichiers de `src`). Aucune autre
+ * `Express.Request` pour l'ensemble du programme compilé (tsconfig.json
+ * inclut tous les fichiers de `src`). Aucune autre
  * déclaration globale ne doit être ajoutée ailleurs (sinon risque de conflit
  * TS2717).
  */

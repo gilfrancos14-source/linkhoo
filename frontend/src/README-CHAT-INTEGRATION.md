@@ -517,51 +517,14 @@ export const handleChatError = (error: any) => {
 4. **Notifications push** - Intégrer les notifications pour les nouveaux messages
 5. **Mode hors ligne** - Gérer la connexion hors ligne et la synchronisation
 
-## Tests
+## Vérification
 
-```typescript
-// src/components/__tests__/ChatContainer.test.tsx
-import { render, screen, waitFor } from '@testing-library/react';
-import { ChatContainer } from '../ChatContainer';
+Avant modification, vérifier manuellement les scénarios clés :
 
-describe('ChatContainer', () => {
-  it('should render chat interface', () => {
-    render(
-      <ChatContainer
-        token="test-token"
-        missionId="test-mission"
-        userId="test-user"
-        userType="client"
-      />
-    );
-    
-    expect(screen.getByText('Discussion avec l\'autre utilisateur')).toBeInTheDocument();
-  });
-
-  it('should handle sending messages', async () => {
-    const mockOnSendMessage = vi.fn();
-    
-    render(
-      <ChatContainer
-        token="test-token"
-        missionId="test-mission"
-        userId="test-user"
-        userType="client"
-      />
-    );
-    
-    const input = screen.getByPlaceholderText('Tapez votre message...');
-    const sendButton = screen.getByText('Envoyer');
-    
-    fireEvent.change(input, { target: { value: 'Hello!' } });
-    fireEvent.click(sendButton);
-    
-    await waitFor(() => {
-      expect(mockOnSendMessage).toHaveBeenCalledWith('Hello!');
-    });
-  });
-});
-```
+- ouverture d'une conversation existante ;
+- envoi/réception d'un message en temps réel ;
+- reconnexion après perte du WebSocket ;
+- refus d'accès sur une conversation non autorisée.
 
 ## Déploiement
 

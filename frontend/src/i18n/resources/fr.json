@@ -375,7 +375,7 @@
         },
         {
           "question": "Comment se règle le loyer ?",
-          "answer": "Le séjour se règle en ligne au moment de la demande, par mobile money via notre prestataire pawaPay. Linkehoo encaisse le montant et le reverse au gérant après le séjour. En cas de refus du gérant ou d’annulation, le remboursement est effectué à 97 % du montant (frais d’annulation de 3 %, partagés entre la plateforme et le gérant)."
+          "answer": "Le séjour se règle en ligne au moment de la demande, par mobile money via notre prestataire de paiement mobile money. Linkehoo encaisse le montant et le reverse au gérant après le séjour. En cas de refus du gérant ou d’annulation, le remboursement est effectué à 97 % du montant (frais d’annulation de 3 %, partagés entre la plateforme et le gérant)."
         },
         {
           "question": "Comment publier mon logement en tant que gérant ?",
@@ -896,7 +896,7 @@
     "defaultAlt": "Offre partenaire",
     "slide1": "Linkehoo Voyages — Des séjours tout compris",
     "slide2": "Assurance Voyage — Partez l’esprit tranquille",
-    "slide3": "PawaPay — Payez en toute simplicité",
+    "slide3": "Mobile money — Payez en toute simplicité",
     "discover": "En savoir plus"
   },
   "equipments": {

@@ -17,9 +17,16 @@
 
 import { dbAdmin } from '../../config/db';
 import { PawapayConfigError, resolvePawapayConfig } from '../pawapay/config';
-import { CinetpayConfigError, resolveCinetpayConfig } from '../cinetpay/config';
-import { CinetpayTransferClient } from '../cinetpay/transferClient';
-import { CinetpayTransferApiError } from '../cinetpay/transferClient';
+import {
+  CinetpayTransferConfigError,
+  resolveCinetpayTransferConfig,
+} from '../cinetpay/transferConfig';
+import {
+  CinetpayTransferClient,
+  CinetpayTransferApiError,
+  isCinetpayTransferNotFoundError,
+  type CinetpayTransferCheckResponse,
+} from '../cinetpay/transferClient';
 import { PaymentServiceError } from '../errors';
 import { PawapayApiError, PawapayClient } from '../pawapay/client';
 import { createRefundId } from '../pawapay/utils';
@@ -31,8 +38,16 @@ import {
   reconcileMissionRefundState,
   reconcileReservationRefundState,
 } from './refundReconcile';
-import { scheduleCancellationFeePayout } from './payout';
-import { validateTransferAmount, formatPhoneNumberForTransfer, generateClientTransactionId, handleTokenRefresh } from '../cinetpay/transfers';
+import { cancelCancellationFeePayout, scheduleCancellationFeePayout } from './payout';
+import {
+  validateTransferAmount,
+  formatPhoneNumberForTransfer,
+  generateClientTransactionId,
+  handleTokenRefresh,
+  extractTransferStatus,
+  mapCinetpayTransferStatus,
+} from '../cinetpay/transfers';
+import { cinetpayTransferNotifyUrl } from '../returnUrl';
 import type { MarketCode } from '../../config/markets';
 
 export type RefundReason =
@@ -371,12 +386,22 @@ async function resolveCinetpayRefundContact(
   );
 }
 
+interface CinetpayRefundContext {
+  reservationId?: string | null;
+  missionId?: string | null;
+  platformFee?: number;
+  gerantFee?: number;
+  cancellation?: boolean;
+  /** Garde-fou : un seul rafraîchissement de token par remboursement. */
+  tokenRetried?: boolean;
+}
+
 async function processCinetpayRefund(
   payment: RefundablePayment,
   refundAmount: number,
   _reason: string,
   refundId: string,
-  context: { reservationId?: string | null; missionId?: string | null } = {},
+  context: CinetpayRefundContext = {},
 ): Promise<RefundOutcome> {
   let transferClient: any = null;
   void _reason;
@@ -407,16 +432,10 @@ async function processCinetpayRefund(
       throw new PaymentServiceError('PAYOUT_DETAILS_INCOMPLETE', `Formatage du numéro de téléphone échoué : ${phoneError}`, 400);
     }
 
-    // Récupère la configuration CinetPay
-    await resolveCinetpayConfig();
-    const dbCfg = await (await import('../../config/paymentProviders')).getProviderConfig<Record<string, any>>('cinetpay', true);
-    const tr = (dbCfg?.transfer as any) || {};
-    transferClient = new (CinetpayTransferClient as any)({
-      apiKey: tr.apiKey || process.env.CINETPAY_TRANSFER_API_KEY || '',
-      password: tr.password || process.env.CINETPAY_TRANSFER_PASSWORD || '',
-      baseUrl: tr.baseUrl || process.env.CINETPAY_TRANSFER_BASE_URL || 'https://client.cinetpay.com',
-      timeoutMs: Number(tr.timeoutMs || process.env.CINETPAY_TRANSFER_TIMEOUT_MS || 15000),
-    });
+    // Récupère la configuration transfert CinetPay (DB/env, avec /v1)
+    transferClient = new (CinetpayTransferClient as any)(
+      await resolveCinetpayTransferConfig(),
+    );
 
     // Ajoute le contact si nécessaire
     await transferClient.addContact([{
@@ -427,18 +446,65 @@ async function processCinetpayRefund(
       email: contact.clientEmail,
     }]);
 
+    // Le client_transaction_id est généré et persisté AVANT l'appel réseau :
+    // si la réponse est perdue, la réconciliation et le webhook retrouvent la
+    // ligne via ce client id sans risquer d'émettre un second remboursement.
+    // En cas de retry (token expiré), on réutilise l'identifiant déjà réservé.
+    let clientTransactionId: string | null = null;
+    const { data: existingRefund, error: existingError } = await dbAdmin
+      .from('payment_refunds')
+      .select('provider_refund_id')
+      .eq('id', refundId)
+      .maybeSingle();
+    if (existingError) {
+      throw new PaymentServiceError(
+        'PAYMENT_REFUND_FAILED',
+        `Impossible de relire le remboursement CinetPay : ${existingError.message}`,
+        500,
+        { refundId },
+      );
+    }
+    const existingProviderRefundId = (
+      existingRefund as { provider_refund_id?: string | null } | null
+    )?.provider_refund_id;
+    if (existingProviderRefundId && existingProviderRefundId.startsWith('REF-')) {
+      clientTransactionId = existingProviderRefundId;
+    }
+
+    if (!clientTransactionId) {
+      clientTransactionId = generateClientTransactionId('REF');
+      const { error: persistError } = await dbAdmin
+        .from('payment_refunds')
+        .update({
+          provider_refund_id: clientTransactionId,
+          status: 'processing',
+          provider_status: 'INITIATED',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', refundId);
+      if (persistError) {
+        throw new PaymentServiceError(
+          'PAYMENT_REFUND_FAILED',
+          `Impossible de réserver le remboursement CinetPay : ${persistError.message}`,
+          500,
+          { refundId },
+        );
+      }
+    }
+
     // Envoie le remboursement
     const sendResponse = await transferClient.sendMoney({
       contacts: [{
         prefix,
         phone,
         amount: refundAmount,
-        client_transaction_id: generateClientTransactionId('REF'),
+        notify_url: cinetpayTransferNotifyUrl(),
+        client_transaction_id: clientTransactionId,
       }],
     });
 
-    // Extrait l'ID de transaction provider
-    const providerRefundId = sendResponse.data[0]?.transaction_id || '';
+    // Extrait l'ID de transaction provider (à défaut, garde le client id)
+    const providerRefundId = sendResponse.data[0]?.transaction_id || clientTransactionId;
 
     // Met à jour le remboursement dans la base de données
     await updateRefundWithProviderRefund(
@@ -448,22 +514,57 @@ async function processCinetpayRefund(
       sendResponse.data[0]?.treatment_status || 'NEW',
     );
 
+    // Comme pour pawaPay, la part gérant de la retenue d'annulation lui est
+    // reversée via un payout dédié, uniquement après acceptation du provider.
+    const gerantFee = Number(context.gerantFee ?? 0);
+    if (context.cancellation && gerantFee > 0) {
+      const reservationId = context.reservationId ?? payment.reservation_id ?? null;
+      if (!reservationId || !payment.gerant_clerk_user_id) {
+        console.warn('[refund] part gérant non reversée : cible inconnue', {
+          refundId,
+          reservationId,
+          missionId: context.missionId ?? payment.mission_id ?? null,
+        });
+      } else {
+        try {
+          await scheduleCancellationFeePayout({
+            refundId,
+            reservationId,
+            paymentId: payment.id,
+            gerantClerkUserId: payment.gerant_clerk_user_id,
+            market: payment.market as Parameters<typeof scheduleCancellationFeePayout>[0]['market'],
+            currency: payment.currency,
+            amount: gerantFee,
+          });
+        } catch (payoutError) {
+          console.error('[refund] payout part gérant impossible :', payoutError);
+        }
+      }
+    }
+
     // Retourne le statut de traitement
     return {
       requested: true,
       status: 'processing',
       refundId,
-      platformFee: 0,
-      gerantFee: 0,
+      platformFee: Number(context.platformFee ?? 0),
+      gerantFee,
       clientAmount: refundAmount,
     };
   } catch (error) {
-    // Si c'est une erreur CinetPay, on gère le rafraîchissement du token
-    if (error instanceof CinetpayTransferApiError) {
+    // Si c'est une erreur CinetPay, on gère le rafraîchissement du token.
+    // Un seul nouvel essai : sans borne, un token continuellement refusé
+    // relancerait `processCinetpayRefund` indéfiniment.
+    if (
+      error instanceof CinetpayTransferApiError &&
+      !context.tokenRetried
+    ) {
       const shouldRetry = await handleTokenRefresh(transferClient, error);
       if (shouldRetry) {
-        // On retente une fois
-        return processCinetpayRefund(payment, refundAmount, _reason, refundId, context);
+        return processCinetpayRefund(payment, refundAmount, _reason, refundId, {
+          ...context,
+          tokenRetried: true,
+        });
       }
     }
 
@@ -483,12 +584,14 @@ async function processCinetpayRefund(
       };
     }
 
+    // Une configuration CinetPay indisponible n'est pas un refus du provider :
+    // le remboursement reste en vol pour être repris (ne jamais l'annuler).
     const definitive =
-      error instanceof CinetpayConfigError ||
-      (error instanceof CinetpayTransferApiError &&
-        error.statusCode !== null &&
-        error.statusCode >= 400 &&
-        error.statusCode < 500);
+      error instanceof CinetpayTransferApiError &&
+      error.statusCode !== null &&
+      error.statusCode >= 400 &&
+      error.statusCode < 500 &&
+      error.statusCode !== 408;
 
     if (!definitive) {
       await updateRefund(refundId, {
@@ -508,6 +611,16 @@ async function processCinetpayRefund(
     });
     if (cancelError) {
       console.error('[refund] compensation impossible:', cancelError.message);
+    } else {
+      await updateRefund(refundId, {
+        status: 'failed',
+        provider_status: 'REJECTED',
+      });
+      try {
+        await cancelCancellationFeePayout(refundId, 'provider_refused');
+      } catch (payoutError) {
+        console.error('[refund] annulation payout part gérant impossible :', payoutError);
+      }
     }
 
     return {
@@ -681,6 +794,9 @@ export async function requestPaymentRefund(
     return await processCinetpayRefund(payment, clientAmount, details, refundId, {
       reservationId,
       missionId,
+      platformFee,
+      gerantFee,
+      cancellation,
     });
   }
 
@@ -780,7 +896,8 @@ export async function requestPaymentRefund(
       (error instanceof PawapayApiError &&
         error.statusCode !== null &&
         error.statusCode >= 400 &&
-        error.statusCode < 500);
+        error.statusCode < 500 &&
+        error.statusCode !== 408);
 
     if (!definitive) {
       await updateRefund(refundId, {
@@ -800,6 +917,16 @@ export async function requestPaymentRefund(
     });
     if (cancelError) {
       console.error('[refund] compensation impossible:', cancelError.message);
+    } else {
+      await updateRefund(refundId, {
+        status: 'failed',
+        provider_status: 'REJECTED',
+      });
+      try {
+        await cancelCancellationFeePayout(refundId, 'provider_refused');
+      } catch (payoutError) {
+        console.error('[refund] annulation payout part gérant impossible :', payoutError);
+      }
     }
 
     return {
@@ -874,10 +1001,17 @@ export type RefundProviderStatus = 'COMPLETED' | 'REJECTED' | 'FAILED' | 'ACCEPT
 export async function applyRefundProviderStatus(
   paymentRefundId: string,
   providerStatus: RefundProviderStatus,
+  providerRefundId?: string | null,
 ): Promise<void> {
+  const providerIdPatch =
+    typeof providerRefundId === 'string' && providerRefundId.trim()
+      ? { provider_refund_id: providerRefundId }
+      : {};
+
   switch (providerStatus) {
     case 'COMPLETED': {
       await updateRefund(paymentRefundId, {
+        ...providerIdPatch,
         status: 'succeeded',
         provider_status: providerStatus,
         completed_at: new Date().toISOString(),
@@ -886,24 +1020,23 @@ export async function applyRefundProviderStatus(
       return;
     }
 
-    case 'REJECTED': {
+    case 'REJECTED':
+    case 'FAILED': {
+      // Un remboursement refusé/échoué libère la réserve : sans
+      // `payment_cancel_refund`, la réservation/mission resterait marquée
+      // remboursée alors que l'argent n'est jamais reparti.
       const { error } = await dbAdmin.rpc('payment_cancel_refund', {
         p_refund_id: paymentRefundId,
       });
       if (error) throw error;
       await updateRefund(paymentRefundId, {
+        ...providerIdPatch,
         status: 'failed',
         provider_status: providerStatus,
       });
-      await reconcileFromRefundId(paymentRefundId);
-      return;
-    }
-
-    case 'FAILED': {
-      await updateRefund(paymentRefundId, {
-        status: 'failed',
-        provider_status: providerStatus,
-      });
+      // Le remboursement client n'a pas eu lieu : la part gérant de la
+      // retenue d'annulation ne doit pas être versée.
+      await cancelCancellationFeePayout(paymentRefundId, providerStatus);
       await reconcileFromRefundId(paymentRefundId);
       return;
     }
@@ -911,6 +1044,7 @@ export async function applyRefundProviderStatus(
     case 'ACCEPTED':
     default: {
       await updateRefund(paymentRefundId, {
+        ...providerIdPatch,
         status: 'processing',
         provider_status: providerStatus,
       });
@@ -941,4 +1075,163 @@ export async function applyPawapayRefundEvent(
     (event.data.status ?? 'ACCEPTED') as RefundProviderStatus,
   );
   return { handled: true };
+}
+
+/** Délai minimal avant de relire un remboursement CinetPay en vol. */
+export const REFUND_RECONCILE_MIN_AGE_MS = 10 * 60 * 1000;
+export const REFUND_RECONCILE_BATCH_SIZE = 50;
+
+export interface CinetpayRefundCheck {
+  readonly outcome: 'succeeded' | 'failed' | 'processing' | 'not_found';
+  readonly treatmentStatus: string | null;
+  readonly providerTransferId: string | null;
+}
+
+/**
+ * Relit l'état réel d'un remboursement chez CinetPay.
+ *
+ * `provider_refund_id` peut être l'identifiant CinetPay (après réponse) ou
+ * notre `client_transaction_id` (préfixe REF-, réponse perdue) : on interroge
+ * avec le bon paramètre.
+ */
+export async function checkCinetpayRefundTransfer(
+  providerRefundId: string,
+  client?: CinetpayTransferClient,
+): Promise<CinetpayRefundCheck> {
+  const transferClient =
+    client ?? new CinetpayTransferClient(await resolveCinetpayTransferConfig());
+  const isClientTransactionId = providerRefundId.startsWith('REF-');
+
+  let checkResponse: CinetpayTransferCheckResponse;
+  try {
+    checkResponse = await transferClient.checkTransfer(
+      isClientTransactionId
+        ? { client_transaction_id: providerRefundId }
+        : { transaction_id: providerRefundId },
+    );
+  } catch (error) {
+    if (isCinetpayTransferNotFoundError(error)) {
+      return { outcome: 'not_found', treatmentStatus: null, providerTransferId: null };
+    }
+    throw error;
+  }
+
+  const treatmentStatus = extractTransferStatus(checkResponse);
+  const mapped = treatmentStatus ? mapCinetpayTransferStatus(treatmentStatus) : null;
+  const transferData = checkResponse.data?.[0];
+  return {
+    outcome:
+      mapped === 'succeeded'
+        ? 'succeeded'
+        : mapped === 'failed'
+          ? 'failed'
+          : 'processing',
+    treatmentStatus,
+    providerTransferId: transferData?.transaction_id ?? null,
+  };
+}
+
+export interface ReconcileCinetpayRefundsResult {
+  readonly skipped: boolean;
+  readonly checked: number;
+  readonly updated: number;
+}
+
+interface ReconcileRefundRow {
+  id: string;
+  payment_id: string;
+  provider_refund_id: string | null;
+}
+
+/**
+ * Clôt les remboursements CinetPay restés `processing` (webhook perdu ou
+ * réponse d'envoi perdue). Les lignes sans `provider_refund_id` sont prises en
+ * charge par le job de reprise (`retryFailedRefunds`).
+ */
+export async function reconcileProcessingCinetpayRefunds(
+  now: Date = new Date(),
+): Promise<ReconcileCinetpayRefundsResult> {
+  const cutoff = new Date(now.getTime() - REFUND_RECONCILE_MIN_AGE_MS).toISOString();
+  const { data, error } = await dbAdmin
+    .from('payment_refunds')
+    .select('id, payment_id, provider_refund_id')
+    .eq('status', 'processing')
+    .not('provider_refund_id', 'is', null)
+    .lt('updated_at', cutoff)
+    .order('updated_at', { ascending: true })
+    .limit(REFUND_RECONCILE_BATCH_SIZE);
+  if (error) throw error;
+
+  const rows = ((data as ReconcileRefundRow[] | null) ?? []).filter(
+    (row) => typeof row.provider_refund_id === 'string' && row.provider_refund_id.trim().length > 0,
+  );
+  if (rows.length === 0) return { skipped: false, checked: 0, updated: 0 };
+
+  // Le provider est porté par `payments` (pas d'embed PostgREST).
+  const paymentIds = [...new Set(rows.map((row) => row.payment_id).filter(Boolean))];
+  const { data: paymentData, error: paymentError } = await dbAdmin
+    .from('payments')
+    .select('id, provider')
+    .in('id', paymentIds);
+  if (paymentError) throw paymentError;
+
+  const providerByPayment = new Map<string, string>();
+  for (const payment of (paymentData as { id: string; provider: string | null }[] | null) ?? []) {
+    providerByPayment.set(payment.id, String(payment.provider ?? '').toLowerCase());
+  }
+  const cinetpayRows = rows.filter(
+    (row) => providerByPayment.get(row.payment_id) === 'cinetpay',
+  );
+  if (cinetpayRows.length === 0) return { skipped: false, checked: 0, updated: 0 };
+
+  let client: CinetpayTransferClient;
+  try {
+    client = new CinetpayTransferClient(await resolveCinetpayTransferConfig());
+  } catch (err) {
+    if (err instanceof CinetpayTransferConfigError) {
+      return { skipped: true, checked: 0, updated: 0 };
+    }
+    throw err;
+  }
+
+  let updated = 0;
+  for (const refund of cinetpayRows) {
+    const providerRefundId = refund.provider_refund_id as string;
+    try {
+      const check = await checkCinetpayRefundTransfer(providerRefundId, client);
+
+      if (check.outcome === 'succeeded') {
+        await applyRefundProviderStatus(refund.id, 'COMPLETED', check.providerTransferId);
+        updated += 1;
+      } else if (check.outcome === 'failed' || check.outcome === 'not_found') {
+        // Refusé ou inconnu chez CinetPay : l'argent n'est pas parti, on
+        // libère la réserve pour que la reprise puisse relancer.
+        await applyRefundProviderStatus(refund.id, 'REJECTED', check.providerTransferId);
+        updated += 1;
+      } else {
+        await updateRefund(refund.id, {
+          ...(check.providerTransferId &&
+          check.providerTransferId !== providerRefundId
+            ? { provider_refund_id: check.providerTransferId }
+            : {}),
+          ...(check.treatmentStatus ? { provider_status: check.treatmentStatus } : {}),
+        });
+        updated += 1;
+      }
+    } catch (err) {
+      console.error(
+        '[refund:reconcile:cinetpay]',
+        refund.id,
+        err instanceof Error ? err.message : err,
+      );
+      // Heartbeat best-effort : évite de re-sélectionner la ligne à chaque tour.
+      try {
+        await updateRefund(refund.id, {});
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  return { skipped: false, checked: cinetpayRows.length, updated };
 }

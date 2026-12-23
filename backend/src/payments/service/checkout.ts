@@ -10,7 +10,7 @@ import {
   createPawapayCheckout,
   resolveFxRate as resolvePawapayFxRate,
 } from '../pawapay/checkouts';
-import { getMarketPaymentConfig, resolvePawapayConfig } from '../pawapay/config';
+import { PawapayConfigError, getMarketPaymentConfig, resolvePawapayConfig } from '../pawapay/config';
 import { PawapayApiError } from '../pawapay/client';
 import {
   CinetpayConfigError,
@@ -22,7 +22,11 @@ import {
   createCinetpayCheckout,
   resolveFxRate as resolveCinetpayFxRate,
 } from '../cinetpay/checkouts';
-import { resolvePaymentProvider, isOnlinePaymentSupported } from '../provider';
+import {
+  resolvePaymentProvider,
+  isOnlinePaymentSupported,
+  type PaymentProviderName,
+} from '../provider';
 import { paymentReturnBaseUrl } from '../returnUrl';
 import type { CheckoutSession, PayerType, PaymentPurpose } from '../types';
 
@@ -78,6 +82,7 @@ interface PendingPaymentRow {
 
 async function findReusablePayment(
   input: CreateCheckoutInput,
+  provider: PaymentProviderName,
 ): Promise<CheckoutSession | null> {
   if (!input.reusePendingPayment) return null;
   if (!input.reservationId && !input.gerantClerkUserId && !input.missionId) return null;
@@ -87,6 +92,8 @@ async function findReusablePayment(
     .select('reference, checkout_url, amount, currency, amount_xof, fx_rate, expires_at')
     .eq('purpose', input.purpose)
     .eq('amount_xof', input.amountXof)
+    // Ne jamais réutiliser un checkout émis par un autre agrégateur.
+    .eq('provider', provider)
     .in('status', ['created', 'pending', 'requires_action'])
     .gt('expires_at', new Date().toISOString());
 
@@ -121,7 +128,12 @@ async function findReusablePayment(
 function checkoutFailureCode(error: unknown): string {
   if (error instanceof PawapayApiError) return 'PAWAPAY_ERROR';
   if (error instanceof CinetpayApiError) return 'CINETPAY_ERROR';
-  if (error instanceof CinetpayConfigError) return `CINETPAY_${error.code}`;
+  if (error instanceof PawapayConfigError) {
+    return error.code.startsWith('PAWAPAY_') ? error.code : `PAWAPAY_${error.code}`;
+  }
+  if (error instanceof CinetpayConfigError) {
+    return error.code.startsWith('CINETPAY_') ? error.code : `CINETPAY_${error.code}`;
+  }
   if (error instanceof Error) return error.name;
   return 'PROVIDER_ERROR';
 }
@@ -147,10 +159,11 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Checko
     );
   }
 
-  const reusable = await findReusablePayment(input);
+  const provider = resolvePaymentProvider(input.market);
+
+  const reusable = await findReusablePayment(input, provider);
   if (reusable) return reusable;
 
-  const provider = resolvePaymentProvider(input.market);
   if (provider === 'pawapay') await resolvePawapayConfig();
   else await resolveCinetpayConfig();
 
@@ -201,7 +214,7 @@ export async function createCheckout(input: CreateCheckoutInput): Promise<Checko
   if (insertError) {
     // Capture de la course sur l'index unique partiel.
     if ((insertError as { code?: string }).code === '23505') {
-      const winner = await findReusablePayment(input);
+      const winner = await findReusablePayment(input, provider);
       if (winner) return winner;
       throw new PaymentServiceError(
         'PAYMENT_CREATE_FAILED',

@@ -202,7 +202,7 @@ export default function TaxiBookingPage() {
 
   // Suivi de la course après création : on attend que le chauffeur accepte
   // (le prix définitif est alors calculé avec sa position réelle), puis on
-  // prépare automatiquement la session de paiement PawaPay.
+  // prépare automatiquement la session de paiement mobile money.
   useEffect(() => {
     if (step !== 'payment' || !missionId) return;
     if (payment?.state === 'checkout' || payment?.state === 'paid') return;
@@ -838,11 +838,11 @@ export default function TaxiBookingPage() {
                   <div className="mt-6 space-y-4">
                     <div className="flex items-start gap-3 rounded-2xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-slate-700">
                       <CreditCard className="mt-0.5 h-4 w-4 shrink-0 text-[#FF6A13]" />
-                      <span>Paiement sécurisé via <strong>PawaPay</strong> du prix définitif confirmé par le chauffeur.</span>
+                      <span>Paiement sécurisé du prix définitif confirmé par le chauffeur.</span>
                     </div>
                     <Button onClick={handlePay} className="h-13 w-full rounded-2xl bg-[#FF6A13] py-6 text-base font-semibold text-white shadow-lg shadow-orange-200 hover:bg-[#E04F08]">
                       <CreditCard className="mr-2 h-5 w-5" />
-                      Payer {estimatedPrice !== null ? `${formatPrice(estimatedPrice)} XOF` : ''} avec PawaPay
+                      Payer {estimatedPrice !== null ? `${formatPrice(estimatedPrice)} XOF` : ''}
                     </Button>
                     <p className="text-center text-xs text-slate-500">Le chauffeur démarrera la course dès confirmation du paiement.</p>
                   </div>
@@ -956,7 +956,7 @@ export default function TaxiBookingPage() {
               <p className="text-sm font-semibold">Voyagez sereinement</p>
               <ul className="mt-4 space-y-3 text-sm text-slate-200">
                 <li className="flex gap-2.5"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-orange-300" /><span>Chauffeurs vérifiés et véhicules contrôlés.</span></li>
-                <li className="flex gap-2.5"><CreditCard className="mt-0.5 h-4 w-4 shrink-0 text-orange-300" /><span>Paiement mobile money sécurisé par PawaPay.</span></li>
+                <li className="flex gap-2.5"><CreditCard className="mt-0.5 h-4 w-4 shrink-0 text-orange-300" /><span>Paiement mobile money sécurisé.</span></li>
                 <li className="flex gap-2.5"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-orange-300" /><span>Suivi de votre chauffeur en temps réel après confirmation.</span></li>
               </ul>
             </div>

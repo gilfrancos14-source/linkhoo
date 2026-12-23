@@ -25,11 +25,14 @@ WORKDIR /app
 ENV NODE_ENV=production
 
 # curl sert au healthcheck du conteneur.
+# chromium + polices : génération PDF des reçus (Puppeteer).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends curl ca-certificates \
+ && apt-get install -y --no-install-recommends curl ca-certificates chromium fonts-liberation fonts-noto-color-emoji \
  && rm -rf /var/lib/apt/lists/*
 
 COPY package.json package-lock.json ./
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=build /app/dist ./dist
@@ -48,10 +51,10 @@ RUN mkdir -p /app/data && npm run geo:update
 RUN mkdir -p /app/storage && chown -R node:node /app/storage
 VOLUME ["/app/storage"]
 
-# Le worker CLIP vit dans `scripts/` (hors `src/`, donc non compilé par tsc) :
-# sans cette copie, `fork('/app/scripts/clipWorker.mjs')` échoue et TOUS les
-# uploads d'images gérant répondent 503 en mode strict.
-COPY scripts ./scripts
+# Scripts runtime uniquement (hors `src/`, donc non compilés par tsc).
+# Sans `clipWorker.mjs`, `fork('/app/scripts/clipWorker.mjs')` échoue et TOUS
+# les uploads d'images gérant répondent 503 en mode strict.
+COPY scripts/clipWorker.mjs scripts/modelPreload.mjs scripts/i18nModelPreload.mjs scripts/translationWorker.mjs ./scripts/
 
 # Le modèle est préchargé dans l'image : aucune dépendance réseau au runtime,
 # aucun volume à initialiser, pas de 503 pendant le premier téléversement.

@@ -171,26 +171,20 @@ const DriverMissionPage = () => {
 };
 ```
 
-## Tests
+## Vérification
 
-### Tests unitaires
-- API REST des messages
-- Service WebSocket
-- Gestionnaire de salles
-- Middlewares d'authentification et de limitation de taux
+Le projet n'embarque plus de suite de tests automatisés. Avant une contribution :
 
-### Tests d'intégration
-- Communication WebSocket
-- Gestion des erreurs
-- Performance sous charge
-
-### Exécution des tests
 ```bash
-# Backend
-npm run test:chat
-
 # Frontend
-npm test -- ChatContainer.test.tsx
+cd frontend
+npm run lint
+npm run build
+
+# Backend
+cd backend
+npm run lint
+npm run typecheck
 ```
 
 ## Déploiement
