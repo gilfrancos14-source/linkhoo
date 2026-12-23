@@ -68,6 +68,15 @@ export const JOBS: JobConfig[] = [
       (process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'development') &&
       process.env.TAXI_REDISPATCH_ENABLED !== 'false',
   },
+  {
+    name: 'receiptRetry',
+    interval: 5 * 60 * 1000, // Toutes les 5 minutes
+    handler: async () => {
+      const { retryPendingReceipts } = await import('../jobs/receiptRetry');
+      await retryPendingReceipts();
+    },
+    enabled: process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'development',
+  },
 ];
 
 /**

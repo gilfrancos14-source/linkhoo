@@ -11,6 +11,15 @@ async function getBrowser(): Promise<Browser> {
         executablePath,
         args: ['--no-sandbox', '--disable-setuid-sandbox', '--font-render-hinting=none'],
       })
+      .then((browser) => {
+        // Si le navigateur partagé meurt (crash, OOM…), on remet le
+        // singleton à null pour que le prochain appel relance Chromium au
+        // lieu de rester bloqué sur une instance morte jusqu'au redémarrage.
+        browser.on('disconnected', () => {
+          browserPromise = null;
+        });
+        return browser;
+      })
       .catch((err) => {
         browserPromise = null;
         throw err;

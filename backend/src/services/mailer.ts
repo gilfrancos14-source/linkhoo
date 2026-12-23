@@ -293,10 +293,21 @@ export async function sendClientNotificationEmail(
   }
 }
 
-/** E-mail de confirmation de paiement avec le lien du reçu PDF. Non bloquant. */
-export async function sendReceiptEmail(input: ReceiptEmailInput): Promise<void> {
+export type ReceiptEmailSendResult = 'sent' | 'skipped';
+
+/**
+ * Envoie l'e-mail de confirmation de paiement avec le lien du reçu PDF.
+ * - Retourne `'skipped'` si RESEND_API_KEY est absent (pas d'envoi possible).
+ * - Retourne `'sent'` en cas de succès.
+ * - Lève une erreur en cas d'échec (HTTP non-2xx, timeout, réseau) pour que
+ *   l'appelant puisse marquer le reçu comme à retenter.
+ */
+export async function sendReceiptEmail(input: ReceiptEmailInput): Promise<ReceiptEmailSendResult> {
   const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) return;
+  if (!apiKey) {
+    console.warn('[mailer] RESEND_API_KEY absent : e-mail de reçu ignoré');
+    return 'skipped';
+  }
 
   const from = process.env.MAIL_FROM ?? 'Linkehoo <no-reply@linkehoo.com>';
   const { subject, html, text } = buildReceiptEmail(input);
@@ -332,10 +343,9 @@ export async function sendReceiptEmail(input: ReceiptEmailInput): Promise<void> 
     });
     if (!res.ok) {
       const detail = await res.text().catch(() => '');
-      console.warn(`[mailer] Échec e-mail reçu ${res.status} : ${detail.slice(0, 180)}`);
+      throw new Error(`Resend ${res.status}: ${detail.slice(0, 180)}`);
     }
-  } catch (err) {
-    console.warn('[mailer] Échec e-mail reçu :', err instanceof Error ? err.message : err);
+    return 'sent';
   } finally {
     clearTimeout(timer);
   }
