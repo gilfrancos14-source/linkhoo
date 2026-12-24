@@ -50,7 +50,7 @@ export default function TaxiPage() {
         <div className="mx-auto max-w-6xl px-4 py-8 sm:py-12 lg:px-6">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-start">
             {/* Colonne informative */}
-            <section className="flex flex-col gap-6 lg:sticky lg:top-8">
+            <section className="flex flex-col gap-6 lg:sticky lg:top-8 min-w-0">
               <div className="flex flex-col gap-3">
                 <span className="inline-flex items-center gap-2 w-fit px-3 py-1 rounded-full bg-light-secondary-container text-light-secondary font-label text-label-md">
                   <ClientIcon name="local_taxi" className="text-title-sm" />
@@ -59,7 +59,7 @@ export default function TaxiPage() {
                 <h1 className="font-headline text-headline-md text-light-primary-container">
                   Réserver un taxi
                 </h1>
-                <p className="text-body-md text-light-on-surface-variant">
+                <p className="text-body-md text-light-on-surface-variant break-words">
                   Déplacez-vous en toute simplicité : réservez un taxi pour un trajet
                   aéroport, une visite ou un rendez-vous, sans passer par une
                   réservation de logement.
@@ -79,7 +79,7 @@ export default function TaxiPage() {
                       <h2 className="font-headline text-title-sm text-light-on-surface">
                         {item.title}
                       </h2>
-                      <p className="text-body-sm text-light-on-surface-variant">
+                      <p className="text-body-sm text-light-on-surface-variant break-words">
                         {item.text}
                       </p>
                     </div>
@@ -87,7 +87,7 @@ export default function TaxiPage() {
                 ))}
               </div>
 
-              <p className="text-body-sm text-light-on-surface-variant">
+              <p className="text-body-sm text-light-on-surface-variant break-words">
                 En réservant depuis votre espace « Mes séjours », la destination de
                 votre logement est pré-remplie automatiquement. Ici, vous êtes libre
                 de choisir n'importe quel trajet.
@@ -95,7 +95,7 @@ export default function TaxiPage() {
             </section>
 
             {/* Formulaire de réservation */}
-            <section className="w-full">
+            <section className="w-full min-w-0">
               <TaxiBookingFlow mode="standalone" />
             </section>
           </div>

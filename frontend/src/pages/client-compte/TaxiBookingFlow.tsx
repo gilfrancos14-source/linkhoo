@@ -615,11 +615,11 @@ export default function TaxiBookingFlow({
     <div className="rounded-lg bg-light-surface-container-lowest border border-light-surface-variant shadow-xl">
       {/* En-tête */}
       <div className="flex items-center justify-between px-gutter-md sm:px-gutter-lg py-4 border-b border-light-surface-variant bg-light-surface rounded-t-lg">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <span className="w-10 h-10 rounded-full bg-light-secondary-container text-light-secondary flex items-center justify-center shrink-0">
             <ClientIcon name="local_taxi" className="text-title-lg" />
           </span>
-          <div>
+          <div className="min-w-0">
             <h2 id="taxi-modal-title" className="font-headline text-title-lg text-light-primary-container">
               {step === 'details' ? 'Détails du taxi' : 'Réserver un taxi'}
             </h2>
