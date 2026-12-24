@@ -1,0 +1,23 @@
+Test des suggestions d'adresses avec "carrefour tankpe"
+
+Objectif :
+Vérifier que les suggestions d'adresses fonctionnent correctement lorsque l'utilisateur saisit "carrefour tankpe" dans le formulaire de réservation de taxi.
+
+Étapes de test :
+
+1. Accéder à la page taxi (/taxi)
+2. S'authentifier si nécessaire
+3. Dans le champ "Adresse ou point de départ", saisir "carrefour tankpe"
+4. Vérifier que les suggestions d'adresses s'affichent après 3 caractères
+5. Sélectionner une adresse parmi les suggestions
+6. Vérifier que les coordonnées sont stockées
+7. Dans le champ "Destination", saisir une adresse de destination
+8. Vérifier que les véhicules disponibles s'affichent automatiquement
+
+Comportement attendu :
+- Lors de la saisie de "carrefour tankpe", le système devrait afficher des suggestions d'adresses correspondantes
+- Après sélection d'une adresse, les coordonnées devraient être stockées
+- Lorsque tous les champs sont remplis, les véhicules disponibles devraient s'afficher automatiquement
+
+Note :
+Le test devrait fonctionner pour tous les marchés (CI, BJ, SN, etc.) car le code du marché est maintenant correctement passé à l'API de géocodage.
