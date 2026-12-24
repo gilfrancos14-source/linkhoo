@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@clerk/clerk-react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useMarket } from '../../contexts/MarketContext';
 import { apiClients, ApiError, type ClientProfileData } from '../../lib/api';
 import { formatPrice } from '../../lib/roomDisplay';
@@ -96,10 +97,13 @@ export default function TaxiBookingFlow({
 }: TaxiBookingFlowProps) {
   const { market } = useMarket();
   const { isLoaded, isSignedIn } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
   const open = true;
 
   const [step, setStep] = useState<ModalStep>(mission ? 'details' : 'form');
   const [client, setClient] = useState<ClientProfileData | null>(null);
+  const [clientLoading, setClientLoading] = useState(false);
 
   // Formulaire trajet
   const [pickup, setPickup] = useState('');
@@ -156,7 +160,13 @@ export default function TaxiBookingFlow({
 
   // Profil client (téléphone pré-rempli)
   useEffect(() => {
-    if (!open || !isLoaded || !isSignedIn) return;
+    if (!open || !isLoaded || !isSignedIn) {
+      setClient(null);
+      setClientLoading(false);
+      return;
+    }
+    
+    setClientLoading(true);
     let alive = true;
     apiClients
       .getMe()
@@ -165,7 +175,9 @@ export default function TaxiBookingFlow({
         setClient(c);
         setPhone((prev) => prev || c.telephone || '');
       })
-      .catch(() => { if (alive) setClient(null); });
+      .catch(() => { if (alive) setClient(null); })
+      .finally(() => { if (alive) setClientLoading(false); });
+      
     return () => { alive = false; };
   }, [open, isLoaded, isSignedIn]);
 
@@ -456,7 +468,17 @@ export default function TaxiBookingFlow({
 
   const handleConfirm = async () => {
     setError(null);
-    if (!client) { setError('Votre profil client est en cours de chargement. Réessayez dans un instant.'); return; }
+    if (!isSignedIn) {
+      // Redirection vers la page de login si non connecté
+      sessionStorage.setItem('taxiRedirect', '/taxi');
+      const market = location.pathname.split('/')[1] || 'ci';
+      navigate(`/${market}/login`, { replace: true });
+      return;
+    }
+    if (clientLoading) { 
+      setError('Votre profil client est en cours de chargement. Réessayez dans un instant.'); 
+      return; 
+    }
     if (!pickup.trim() || !destination.trim() || !date || !time) {
       setError('Veuillez renseigner tous les champs du trajet avant de confirmer.');
       return;
@@ -471,6 +493,10 @@ export default function TaxiBookingFlow({
     }
     if (!phone.trim()) {
       setError('Indiquez le numéro de téléphone du chauffeur.');
+      return;
+    }
+    if (!client) {
+      setError('Votre profil client n\'est pas disponible. Veuillez réessayer.');
       return;
     }
     setSubmitting(true);
@@ -808,7 +834,7 @@ export default function TaxiBookingFlow({
               </div>
               <button
                 type="submit"
-                disabled={submitting || !client}
+                disabled={submitting || clientLoading}
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-lg hover:opacity-95 transition-colors duration-state-change disabled:opacity-60"
               >
                 <ClientIcon name="check_circle" className="text-title-sm" />

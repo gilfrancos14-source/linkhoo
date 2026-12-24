@@ -1,6 +1,5 @@
 import ClientIcon from '../components/client/ClientIcon';
 import TaxiBookingFlow from './client-compte/TaxiBookingFlow';
-import TaxiAuthGuard from '../components/TaxiAuthGuard';
 import LandingTopBar from '../components/landing/LandingTopBar';
 import LandingHeader from '../components/landing/LandingHeader';
 import { LANDING_NAV_ITEMS } from '../hooks/useLandingNavItems';
@@ -46,8 +45,7 @@ export default function TaxiPage() {
         showMenu
       />
       
-      <TaxiAuthGuard>
-        <div className="mx-auto max-w-6xl px-4 py-8 sm:py-12 lg:px-6 flex-1">
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:py-12 lg:px-6 flex-1">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-start">
             {/* Colonne informative */}
             <section className="flex flex-col gap-6 lg:sticky lg:top-8 min-w-0">
@@ -100,7 +98,6 @@ export default function TaxiPage() {
             </section>
           </div>
         </div>
-      </TaxiAuthGuard>
       
       <LandingFooter />
       <LandingBackToTop />
