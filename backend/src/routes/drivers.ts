@@ -1,12 +1,22 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import { body } from 'express-validator';
+import type { PoolClient } from 'pg';
 import { validateRequest } from '../utils/validateRequest';
+import { validateDriverProfileUpdate } from '../services/driverProfileRules';
+import {
+  DRIVER_DOCUMENT_MIME_TYPES,
+  DRIVER_DOCUMENT_TYPES,
+  documentObjectPath,
+  isDriverDocumentType,
+  shouldRequeueSuspendedDriver,
+  signedDocumentUrl,
+  type DriverDocumentType,
+} from '../services/driverVerification';
 import { hashPassword, comparePassword } from '../utils/password';
 import { createToken } from '../utils/jwt';
 import { issueDriverRefreshToken, rotateDriverRefreshToken, revokeDriverRefreshToken } from '../services/driverRefreshTokens';
-import { uploadFiles } from '../utils/upload';
+import { uploadFiles, deleteFile } from '../utils/upload';
 import { pool } from '../db/pool';
-import { getSignedObjectUrl } from '../db/storage';
 import { sendNotification } from '../services/notifications';
 import { sendNotification as sendPushDirect } from '../utils/pushNotifications';
 import { getTrackingService } from '../services/locationTracking';
@@ -20,6 +30,7 @@ import {
   getDriverLocationMaxAgeMs,
   getDriverLocationRefetchTimeoutMs,
   isValidLatLng,
+  missionPricingSourceToLegSource,
   parseDriverLocation,
   type TaxiFareQuote,
 } from '../services/taxiPricing';
@@ -35,6 +46,7 @@ export const clientRouter = Router();
 /** Surface chauffeur canonique */
 export const chauffeurAuthRouter = Router();
 export const chauffeurProfileRouter = Router();
+export const chauffeurDocumentsRouter = Router();
 export const chauffeurMissionsRouter = Router();
 
 const regAuth = (method: 'get'|'post'|'patch'|'put'|'delete', path: string, ...handlers: any[]) => {
@@ -186,13 +198,20 @@ regAuth('post', '/register-step-2',
       const driverLicensePath = files.driverLicense[0].path;
       const carteGrisePath = files.carteGrise[0].path;
       
-      // Save verification documents
+      // Save verification documents (upsert : un seul document par type)
       await pool.query(
         `INSERT INTO driver_verification_documents (driver_id, type, file_path, status)
-         VALUES 
+         VALUES
          ($1, 'face_photo', $2, 'pending'),
          ($1, 'driver_license', $3, 'pending'),
-         ($1, 'carte_grise', $4, 'pending')`,
+         ($1, 'carte_grise', $4, 'pending')
+         ON CONFLICT (driver_id, type) DO UPDATE SET
+           file_path = EXCLUDED.file_path,
+           status = 'pending',
+           rejection_reason = NULL,
+           reviewed_by = NULL,
+           reviewed_at = NULL,
+           created_at = now()`,
         [driverId, facePhotoPath, driverLicensePath, carteGrisePath]
       );
       
@@ -478,7 +497,7 @@ const getProfileHandler = async (req: Request, res: Response) => {
     
     const result = await pool.query(
       `SELECT d.id, d.first_name, d.last_name, d.email, d.phone_number, d.address, 
-              d.status, d.current_step, d.balance, d.is_available, d.is_online,
+              d.status, d.suspension_source, d.current_step, d.balance, d.is_available, d.is_online,
               v.id as vehicle_id, v.brand, v.model, v.year, v.type, v.has_ac, 
               v.has_wifi, v.license_plate, v.photos, v.is_active
        FROM drivers d
@@ -493,21 +512,18 @@ const getProfileHandler = async (req: Request, res: Response) => {
     
     const driver = result.rows[0];
     
-    // Get verification documents status
+    // Get latest verification document per type (cohérent avec /documents)
     const verificationResult = await pool.query(
-      'SELECT type, status, file_path FROM driver_verification_documents WHERE driver_id = $1',
+      `SELECT DISTINCT ON (type) type, status, file_path
+       FROM driver_verification_documents
+       WHERE driver_id = $1
+       ORDER BY type, created_at DESC, id DESC`,
       [driverId]
     );
 
     // Photo de profil : document face_photo, servie via URL signée
-    let avatarUrl: string | null = null;
     const faceDoc = verificationResult.rows.find((d: any) => d.type === 'face_photo');
-    if (faceDoc?.file_path) {
-      const rel = String(faceDoc.file_path).split(/[\\/]verification-docs[\\/]/).pop();
-      if (rel && !rel.includes('/')) {
-        avatarUrl = getSignedObjectUrl('verification-docs', rel);
-      }
-    }
+    const avatarUrl = faceDoc?.file_path ? signedDocumentUrl(String(faceDoc.file_path)) : null;
     
     // Get driver ratings average (after completed missions)
     const ratingsResult = await pool.query(
@@ -532,6 +548,308 @@ const getProfileHandler = async (req: Request, res: Response) => {
 };
 router.get('/profile', requireDriverAuth, getProfileHandler);
 chauffeurProfileRouter.get('/', requireDriverAuth, getProfileHandler);
+
+// Update own profile (personal information)
+const patchProfileHandler = async (req: Request, res: Response) => {
+  try {
+    const driverId = getDriverIdentity(req)!.id;
+    const parsed = validateDriverProfileUpdate(req.body);
+    if (!parsed.ok) {
+      return res.status(400).json({ error: parsed.error });
+    }
+    const input = parsed.updates;
+
+    if (input.email) {
+      const existing = await pool.query(
+        `SELECT id::text FROM drivers WHERE lower(email) = lower($1) AND id <> $2
+         UNION
+         SELECT id::text FROM clients WHERE lower(email) = lower($1)
+         LIMIT 1`,
+        [input.email, driverId],
+      );
+      if (existing.rows.length > 0) {
+        return res.status(409).json({ error: 'Cet email est déjà utilisé.', code: 'EMAIL_ALREADY_EXISTS' });
+      }
+    }
+
+    const fieldMap: Record<keyof typeof input, string> = {
+      firstName: 'first_name',
+      lastName: 'last_name',
+      email: 'email',
+      phoneNumber: 'phone_number',
+      address: 'address',
+    };
+
+    const updates: string[] = [];
+    const values: unknown[] = [];
+    for (const [key, column] of Object.entries(fieldMap)) {
+      const value = input[key as keyof typeof input];
+      if (value === undefined) continue;
+      values.push(value);
+      updates.push(`${column} = $${values.length}`);
+    }
+
+    values.push(driverId);
+    const result = await pool.query(
+      `UPDATE drivers
+       SET ${updates.join(', ')}, updated_at = now()
+       WHERE id = $${values.length}
+       RETURNING id, first_name, last_name, email, phone_number, address, status,
+                 suspension_source, current_step, balance, is_available, is_online, updated_at`,
+      values,
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Driver not found' });
+    }
+
+    return res.json({ message: 'Profil mis à jour.', driver: result.rows[0] });
+  } catch (error: any) {
+    if (error?.code === '23505') {
+      return res.status(409).json({ error: 'Cet email est déjà utilisé.', code: 'EMAIL_ALREADY_EXISTS' });
+    }
+    console.error('Update driver profile error:', error);
+    return sendHttpError(res, error, 'Internal server error');
+  }
+};
+router.patch('/profile', requireDriverAuth, patchProfileHandler);
+chauffeurProfileRouter.patch('/', requireDriverAuth, patchProfileHandler);
+
+// ── Vérification documents chauffeur ─────────────────────────────────────────
+function toPublicDriverDocument(row: any, opts: { includeFilePath?: boolean } = {}) {
+  const doc = {
+    id: row.id,
+    type: row.type,
+    status: row.status,
+    rejection_reason: row.rejection_reason ?? null,
+    reviewed_at: row.reviewed_at ?? null,
+    created_at: row.created_at ?? null,
+    signedUrl: signedDocumentUrl(row.file_path),
+  };
+  return opts.includeFilePath ? { ...doc, file_path: row.file_path } : doc;
+}
+
+const getDriverDocumentsHandler = async (req: Request, res: Response) => {
+  try {
+    const driverId = getDriverIdentity(req)!.id;
+
+    const driverResult = await pool.query(
+      'SELECT id, status, suspension_source FROM drivers WHERE id = $1',
+      [driverId],
+    );
+    if (driverResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Driver not found' });
+    }
+
+    const result = await pool.query(
+      `SELECT DISTINCT ON (type) id, type, file_path, status, rejection_reason, reviewed_by, reviewed_at, created_at
+       FROM driver_verification_documents
+       WHERE driver_id = $1
+       ORDER BY type, created_at DESC, id DESC`,
+      [driverId],
+    );
+
+    const documents = result.rows
+      .map((row: any) => toPublicDriverDocument(row))
+      .sort(
+        (a, b) =>
+          DRIVER_DOCUMENT_TYPES.indexOf(a.type as DriverDocumentType) -
+          DRIVER_DOCUMENT_TYPES.indexOf(b.type as DriverDocumentType),
+      );
+
+    return res.json({
+      documents,
+      verificationDocuments: documents.map((doc) => ({ type: doc.type, status: doc.status })),
+      driverStatus: driverResult.rows[0].status,
+      suspensionSource: driverResult.rows[0].suspension_source ?? null,
+    });
+  } catch (error) {
+    console.error('Get driver documents error:', error);
+    return sendHttpError(res, error, 'Internal server error');
+  }
+};
+
+const validateDriverDocumentType = (req: Request, res: Response, next: NextFunction) => {
+  if (!isDriverDocumentType(req.params.type)) {
+    res.status(400).json({ error: 'Type de document invalide.' });
+    return;
+  }
+  next();
+};
+
+const driverDocumentUpload = uploadFiles('verification-docs', 1, {
+  allowedMimeTypes: DRIVER_DOCUMENT_MIME_TYPES,
+}).any();
+
+/** Convertit les erreurs multer (taille, format, nombre de fichiers) en 4xx explicites. */
+const uploadDriverDocument = (req: Request, res: Response, next: NextFunction) => {
+  driverDocumentUpload(req, res, (err: any) => {
+    if (!err) {
+      next();
+      return;
+    }
+    if (err?.code === 'LIMIT_FILE_SIZE') {
+      res.status(413).json({ error: 'Fichier trop volumineux (5 Mo maximum).', code: err.code });
+      return;
+    }
+    if (err?.name === 'MulterError') {
+      res.status(400).json({ error: 'Envoi de fichier invalide.', code: err.code });
+      return;
+    }
+    if (typeof err?.status === 'number' && err.status >= 400 && err.status < 500) {
+      res.status(err.status).json({ error: err.message || 'Fichier invalide.', code: err.code });
+      return;
+    }
+    next(err);
+  });
+};
+
+const replaceDriverDocumentHandler = async (req: Request, res: Response) => {
+  let uploadedRel: string | null = null;
+  let oldRelToDelete: string | null = null;
+  let persisted = false;
+  let client: PoolClient | null = null;
+  let saved: any = null;
+  let driverStatus: string | null = null;
+  let suspensionSource: string | null = null;
+  let responseMessage = 'Document remplacé. Il sera vérifié à nouveau.';
+
+  try {
+    const driverId = getDriverIdentity(req)!.id;
+    const type = req.params.type as DriverDocumentType;
+
+    const files = Array.isArray(req.files)
+      ? (req.files as Express.Multer.File[])
+      : req.file
+        ? [req.file]
+        : [];
+    const file = files[0];
+    if (!file) {
+      return res.status(400).json({ error: 'Fichier requis.' });
+    }
+    uploadedRel = documentObjectPath(file.path) || file.filename;
+
+    client = await pool.connect();
+    await client.query('BEGIN');
+
+    // Verrouille la ligne chauffeur : deux remplacements simultanés sont
+    // sérialisés et la transition de statut reste cohérente avec le document.
+    const driverResult = await client.query(
+      'SELECT id, status, suspension_source FROM drivers WHERE id = $1 FOR UPDATE',
+      [driverId],
+    );
+    if (driverResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      client.release();
+      client = null;
+      await deleteFile('verification-docs', uploadedRel).catch(() => false);
+      return res.status(404).json({ error: 'Driver not found' });
+    }
+
+    const existing = await client.query(
+      `SELECT id, file_path
+       FROM driver_verification_documents
+       WHERE driver_id = $1 AND type = $2
+       ORDER BY created_at DESC, id DESC
+       LIMIT 1
+       FOR UPDATE`,
+      [driverId, type],
+    );
+
+    const oldPath = existing.rows[0]?.file_path ?? null;
+    if (existing.rows[0]) {
+      const updated = await client.query(
+        `UPDATE driver_verification_documents
+         SET file_path = $1,
+             status = 'pending',
+             rejection_reason = NULL,
+             reviewed_by = NULL,
+             reviewed_at = NULL,
+             created_at = now()
+         WHERE id = $2
+         RETURNING id, type, file_path, status, rejection_reason, reviewed_by, reviewed_at, created_at`,
+        [file.path, existing.rows[0].id],
+      );
+      saved = updated.rows[0];
+    } else {
+      const inserted = await client.query(
+        `INSERT INTO driver_verification_documents (driver_id, type, file_path, status)
+         VALUES ($1, $2, $3, 'pending')
+         RETURNING id, type, file_path, status, rejection_reason, reviewed_by, reviewed_at, created_at`,
+        [driverId, type, file.path],
+      );
+      saved = inserted.rows[0];
+    }
+
+    if (oldPath && oldPath !== file.path) {
+      oldRelToDelete = documentObjectPath(String(oldPath));
+    }
+
+    driverStatus = String(driverResult.rows[0].status);
+    suspensionSource = (driverResult.rows[0].suspension_source as string | null) ?? null;
+    const previousStatus = driverStatus;
+
+    if (shouldRequeueSuspendedDriver(driverStatus, suspensionSource)) {
+      await client.query(
+        `UPDATE drivers
+         SET status = 'pending_verification', suspension_source = NULL, updated_at = now()
+         WHERE id = $1`,
+        [driverId],
+      );
+      driverStatus = 'pending_verification';
+      suspensionSource = null;
+    }
+
+    await client.query('COMMIT');
+    persisted = true;
+
+    if (driverStatus === 'suspended') {
+      responseMessage =
+        'Document transmis. La suspension de votre compte reste active jusqu’à décision de l’équipe.';
+    } else if (shouldRequeueSuspendedDriver(previousStatus, (driverResult.rows[0].suspension_source as string | null) ?? null)) {
+      responseMessage = 'Document transmis. Votre compte est de nouveau en cours de vérification.';
+    }
+  } catch (error) {
+    if (client) {
+      await client.query('ROLLBACK').catch(() => undefined);
+    }
+    if (uploadedRel && !persisted) {
+      await deleteFile('verification-docs', uploadedRel).catch(() => false);
+    }
+    console.error('Replace driver document error:', error);
+    return sendHttpError(res, error, 'Internal server error');
+  } finally {
+    client?.release();
+  }
+
+  if (oldRelToDelete) {
+    await deleteFile('verification-docs', oldRelToDelete).catch(() => false);
+  }
+
+  return res.json({
+    message: responseMessage,
+    document: toPublicDriverDocument(saved),
+    driverStatus,
+    suspensionSource,
+  });
+};
+
+router.get('/documents', requireDriverAuth, getDriverDocumentsHandler);
+router.post(
+  '/documents/:type',
+  requireDriverAuth,
+  validateDriverDocumentType,
+  uploadDriverDocument,
+  replaceDriverDocumentHandler,
+);
+chauffeurDocumentsRouter.get('/', requireDriverAuth, getDriverDocumentsHandler);
+chauffeurDocumentsRouter.post(
+  '/:type',
+  requireDriverAuth,
+  validateDriverDocumentType,
+  uploadDriverDocument,
+  replaceDriverDocumentHandler,
+);
 
 // Save driver push/device token
 const patchDeviceTokenHandler = async (req: Request, res: Response) => {
@@ -934,7 +1252,10 @@ const acceptMissionArgs: any[] = [requireDriverAuth,
           trip: {
             distanceMeters: tripMeters,
             durationSeconds: 0,
-            source: mission.pricing_source === 'osrm' ? 'osrm' : 'fallback',
+            // Conserver la source réelle de la mission (google/ors/osrm/...) au
+            // lieu de tout replier sur 'fallback' — une course tarifiée par
+            // Google doit rester traçable comme 'google'.
+            source: missionPricingSourceToLegSource(mission.pricing_source),
           },
           market: missionMarket,
         });

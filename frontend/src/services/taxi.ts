@@ -4,6 +4,18 @@ import { request } from '../lib/api';
  * Service taxi (courses) — backend : /api/taxi-bookings.
  */
 
+/**
+ * Source du calcul tarifaire, alignée sur le backend (`TaxiFareQuote.pricingSource`).
+ *  - 'google'    : Google Routes API ;
+ *  - 'ors'       : OpenRouteService (URL actuelle api.heigit.org) ;
+ *  - 'osrm'      : valeur historique (ancien endpoint ORS / OSRM) ;
+ *  - 'fallback'  : estimation locale (aucun provider utilisé) ;
+ *  - 'mixed'     : approche et trajet issus de providers différents ;
+ *  - 'unavailable': distance indisponible (jamais pour `pricingSource` d'un devis,
+ *                   uniquement pour les jambes isolées `approachSource`/`tripSource`).
+ */
+export type TaxiPricingSource = 'google' | 'ors' | 'osrm' | 'fallback' | 'mixed' | 'unavailable';
+
 export interface TaxiPricingQuote {
   currency: 'XOF';
   price: number;
@@ -16,9 +28,9 @@ export interface TaxiPricingQuote {
   approachDurationSeconds: number;
   tripDurationSeconds: number;
   totalDurationSeconds: number;
-  pricingSource: 'osrm' | 'fallback' | 'mixed';
-  approachSource: 'osrm' | 'fallback' | 'unavailable';
-  tripSource: 'osrm' | 'fallback' | 'unavailable';
+  pricingSource: Exclude<TaxiPricingSource, 'unavailable'>;
+  approachSource: TaxiPricingSource;
+  tripSource: TaxiPricingSource;
 }
 
 export interface TaxiVehicle {

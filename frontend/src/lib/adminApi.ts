@@ -207,7 +207,10 @@ export type AdminDriverStatus =
   | 'active';
 
 /** Types de documents exigés pour la vérification chauffeur. */
-export type AdminDriverDocType = 'face_photo' | 'driver_license';
+export type AdminDriverDocType = 'face_photo' | 'driver_license' | 'carte_grise';
+
+/** Motif de suspension : rejet documentaire ou décision manuelle admin. */
+export type AdminDriverSuspensionSource = 'document_rejection' | 'admin' | null;
 
 export interface AdminDriver {
   id: string;
@@ -217,6 +220,7 @@ export interface AdminDriver {
   phone_number: string;
   address: string;
   status: AdminDriverStatus;
+  suspension_source?: AdminDriverSuspensionSource;
   current_step: string;
   balance?: number;
   is_available: boolean;
@@ -242,6 +246,18 @@ export interface AdminDriverDocument {
   created_at: string;
   /** URL signée générée par le backend (GET /api/admin/drivers/:id/documents). */
   signedUrl: string | null;
+  /** Statut chauffeur après arbitrage (si modifié par la revue). */
+  driverStatus?: AdminDriverStatus;
+}
+
+/** Document en attente dans la file globale admin (tous chauffeurs confondus). */
+export interface AdminPendingDriverDocument extends AdminDriverDocument {
+  driver_first_name: string;
+  driver_last_name: string;
+  driver_email: string;
+  driver_phone_number?: string | null;
+  driver_status: AdminDriverStatus;
+  driver_suspension_source?: AdminDriverSuspensionSource;
 }
 
 export interface AdminDriverDocumentsResponse {
@@ -607,11 +623,19 @@ export const apiAdmin = {
   getPendingDrivers: () =>
     adminRequest<AdminDriver[]>('/admin/drivers/pending'),
 
+  /** File globale des documents en attente (y compris chauffeurs actifs). */
+  getPendingDriverDocuments: () =>
+    adminRequest<{ documents: AdminPendingDriverDocument[] }>('/admin/drivers/documents/pending'),
+
+  /** Compteur de documents en attente pour le badge de navigation. */
+  getPendingDriverDocumentsCount: () =>
+    adminRequest<{ count: number }>('/admin/drivers/documents/pending/count'),
+
   /** Documents de vérification d'un chauffeur (URLs signées incluses). */
   getDriverDocuments: (driverId: string) =>
     adminRequest<AdminDriverDocumentsResponse>(`/admin/drivers/${driverId}/documents`),
 
-  /** Arbitrage individuel d'un document chauffeur (face_photo / driver_license). */
+  /** Arbitrage individuel d'un document chauffeur (face_photo / driver_license / carte_grise). */
   reviewDriverDocument: (
     driverId: string,
     docId: string,

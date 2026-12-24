@@ -1,22 +1,26 @@
 import { useEffect, useState } from 'react';
 import { apiAdmin, type AdminDriver, type AdminDriverDocument } from '../lib/adminApi';
-
-const DOC_LABELS: Record<string, string> = {
-  face_photo: 'Photo de profil',
-  driver_license: 'Permis de conduire',
-};
+import { driverDocumentLabel, isPdfDocument } from '../lib/driverDocuments';
 
 interface AdminDriverDrawerProps {
   driver: AdminDriver;
   onClose: () => void;
   onUpdated: (driver: AdminDriver) => void;
+  /** Appelé après l'arbitrage d'un document (pour rafraîchir les files). */
+  onDocumentsChanged?: () => void;
 }
 
 /**
  * Panneau latéral de vérification chauffeur : documents soumis (face_photo,
- * driver_license), leur arbitrage, puis décision globale sur le compte.
+ * driver_license, carte_grise), leur arbitrage, puis décision globale sur le
+ * compte.
  */
-export default function AdminDriverDrawer({ driver, onClose, onUpdated }: AdminDriverDrawerProps) {
+export default function AdminDriverDrawer({
+  driver,
+  onClose,
+  onUpdated,
+  onDocumentsChanged,
+}: AdminDriverDrawerProps) {
   const [documents, setDocuments] = useState<AdminDriverDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -26,6 +30,18 @@ export default function AdminDriverDrawer({ driver, onClose, onUpdated }: AdminD
   const [docRejectReason, setDocRejectReason] = useState('');
   const [showDocRejectInput, setShowDocRejectInput] = useState<string | null>(null);
   const [visible, setVisible] = useState(false);
+  const [currentStatus, setCurrentStatus] = useState(driver.status);
+  const [currentSuspensionSource, setCurrentSuspensionSource] = useState(
+    driver.suspension_source ?? null,
+  );
+  const [failedPreviews, setFailedPreviews] = useState<Record<string, boolean>>({});
+  const [details, setDetails] = useState<AdminDriver | null>(null);
+
+  useEffect(() => {
+    setCurrentStatus(driver.status);
+    setCurrentSuspensionSource(driver.suspension_source ?? null);
+    setDetails(null);
+  }, [driver.id, driver.status, driver.suspension_source]);
 
   useEffect(() => {
     let cancelled = false;
@@ -33,7 +49,14 @@ export default function AdminDriverDrawer({ driver, onClose, onUpdated }: AdminD
       setLoading(true);
       try {
         const data = await apiAdmin.getDriverDocuments(driver.id);
-        if (!cancelled) setDocuments(data.documents);
+        if (!cancelled) {
+          setDocuments(data.documents);
+          if (data.driver) {
+            setDetails(data.driver);
+            setCurrentStatus(data.driver.status);
+            setCurrentSuspensionSource(data.driver.suspension_source ?? null);
+          }
+        }
       } catch {
         if (!cancelled) setError('Erreur lors du chargement des documents');
       } finally {
@@ -46,6 +69,8 @@ export default function AdminDriverDrawer({ driver, onClose, onUpdated }: AdminD
       cancelled = true;
     };
   }, [driver.id]);
+
+  const info = details ?? driver;
 
   const allApproved = documents.every((doc) => doc.status === 'approved');
 
@@ -62,9 +87,22 @@ export default function AdminDriverDrawer({ driver, onClose, onUpdated }: AdminD
     setActionLoading(doc.id);
     try {
       const updated = await apiAdmin.reviewDriverDocument(driver.id, doc.id, status, reason);
-      setDocuments((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+      setDocuments((prev) =>
+        prev.map((d) =>
+          d.id === updated.id
+            ? { ...d, ...updated, signedUrl: updated.signedUrl ?? d.signedUrl }
+            : d,
+        ),
+      );
+      if (updated.driverStatus && updated.driverStatus !== currentStatus) {
+        setCurrentStatus(updated.driverStatus);
+        if (updated.driverStatus === 'suspended' && status === 'rejected') {
+          setCurrentSuspensionSource('document_rejection');
+        }
+      }
       setShowDocRejectInput(null);
       setDocRejectReason('');
+      onDocumentsChanged?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur');
     } finally {
@@ -144,20 +182,20 @@ export default function AdminDriverDrawer({ driver, onClose, onUpdated }: AdminD
     );
 
   const driverStatusBadge =
-    driver.status === 'pending_verification' ? (
+    currentStatus === 'pending_verification' ? (
       <span className="admin-badge admin-badge--warning">
         <span className="badge-dot" />
         En attente
       </span>
-    ) : driver.status === 'verified' ? (
+    ) : currentStatus === 'verified' || currentStatus === 'active' ? (
       <span className="admin-badge admin-badge--success">
         <span className="badge-dot" />
-        Vérifié
+        {currentStatus === 'active' ? 'Actif' : 'Vérifié'}
       </span>
     ) : (
       <span className="admin-badge admin-badge--danger">
         <span className="badge-dot" />
-        Suspendu
+        {currentSuspensionSource === 'document_rejection' ? 'Suspendu (documents)' : 'Suspendu'}
       </span>
     );
 
@@ -199,10 +237,10 @@ export default function AdminDriverDrawer({ driver, onClose, onUpdated }: AdminD
         >
           <div>
             <h2 style={{ margin: 0, fontSize: '17px', fontWeight: 700 }}>
-              {driver.first_name} {driver.last_name}
+              {info.first_name} {info.last_name}
             </h2>
             <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--admin-ink-soft)' }}>
-              {driver.email}
+              {info.email}
             </p>
             <div style={{ display: 'flex', gap: '6px', marginTop: '10px' }}>{driverStatusBadge}</div>
           </div>
@@ -229,14 +267,24 @@ export default function AdminDriverDrawer({ driver, onClose, onUpdated }: AdminD
             <dl style={{ display: 'grid', gridTemplateColumns: '150px 1fr', gap: '8px 12px', margin: '12px 0 0', fontSize: '13px' }}>
               <dt style={{ color: 'var(--admin-ink-soft)' }}>Nom complet</dt>
               <dd style={{ margin: 0 }}>
-                {`${driver.first_name} ${driver.last_name}`.trim() || '—'}
+                {`${info.first_name} ${info.last_name}`.trim() || '—'}
               </dd>
               <dt style={{ color: 'var(--admin-ink-soft)' }}>Email</dt>
-              <dd style={{ margin: 0 }}>{driver.email || '—'}</dd>
+              <dd style={{ margin: 0 }}>{info.email || '—'}</dd>
               <dt style={{ color: 'var(--admin-ink-soft)' }}>Téléphone</dt>
-              <dd style={{ margin: 0 }}>{driver.phone_number || '—'}</dd>
+              <dd style={{ margin: 0 }}>{info.phone_number || '—'}</dd>
               <dt style={{ color: 'var(--admin-ink-soft)' }}>Adresse</dt>
-              <dd style={{ margin: 0 }}>{driver.address || '—'}</dd>
+              <dd style={{ margin: 0 }}>{info.address || '—'}</dd>
+              {currentStatus === 'suspended' && (
+                <>
+                  <dt style={{ color: 'var(--admin-ink-soft)' }}>Motif de suspension</dt>
+                  <dd style={{ margin: 0 }}>
+                    {currentSuspensionSource === 'document_rejection'
+                      ? 'Rejet documentaire — retour en vérification au prochain envoi'
+                      : 'Suspension manuelle (équipe admin)'}
+                  </dd>
+                </>
+              )}
             </dl>
           </div>
 
@@ -270,17 +318,44 @@ export default function AdminDriverDrawer({ driver, onClose, onUpdated }: AdminD
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '12px' }}>
                       <h4 style={{ margin: 0, fontSize: '14px', fontWeight: 600 }}>
-                        {DOC_LABELS[doc.type] || doc.type}
+                        {driverDocumentLabel(doc.type)}
                       </h4>
                       {statusBadge(doc.status)}
                     </div>
 
-                    <div style={{ borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--admin-line)', marginBottom: '12px' }}>
+                    <div style={{ borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--admin-line)', marginBottom: '12px', background: '#f8fafc' }}>
                       {doc.signedUrl ? (
-                        <img src={doc.signedUrl} alt={doc.type} style={{ width: '100%', maxHeight: '300px', objectFit: 'contain', background: '#f8fafc' }} />
+                        isPdfDocument(doc) ? (
+                          <div>
+                            <iframe
+                              src={doc.signedUrl}
+                              title={`${driverDocumentLabel(doc.type)} — PDF`}
+                              style={{ width: '100%', height: '420px', border: 'none', display: 'block', background: '#f8fafc' }}
+                            />
+                            <div style={{ padding: '8px 12px', borderTop: '1px solid var(--admin-line)', fontSize: '12px' }}>
+                              <a href={doc.signedUrl} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--admin-primary)', fontWeight: 600 }}>
+                                Ouvrir dans un nouvel onglet
+                              </a>
+                            </div>
+                          </div>
+                        ) : failedPreviews[doc.id] ? (
+                          <div style={{ height: '120px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '6px', color: '#64748b', fontSize: '13px' }}>
+                            <span>Aperçu indisponible</span>
+                            <a href={doc.signedUrl} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--admin-primary)', fontWeight: 600 }}>
+                              Ouvrir dans un nouvel onglet
+                            </a>
+                          </div>
+                        ) : (
+                          <img
+                            src={doc.signedUrl}
+                            alt={doc.type}
+                            style={{ width: '100%', maxHeight: '300px', objectFit: 'contain', display: 'block', background: '#f8fafc' }}
+                            onError={() => setFailedPreviews((prev) => ({ ...prev, [doc.id]: true }))}
+                          />
+                        )
                       ) : (
-                        <div style={{ height: '120px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f8fafc', color: '#64748b', fontSize: '13px' }}>
-                          Document
+                        <div style={{ height: '120px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b', fontSize: '13px' }}>
+                          Document indisponible
                         </div>
                       )}
                     </div>
@@ -345,7 +420,7 @@ export default function AdminDriverDrawer({ driver, onClose, onUpdated }: AdminD
           </div>
         </div>
 
-        {driver.status === 'pending_verification' && (
+        {currentStatus === 'pending_verification' && (
           <div style={{ padding: '16px 24px', borderTop: '1px solid var(--admin-line)', flexShrink: 0 }}>
             {showRejectInput ? (
               <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
@@ -390,7 +465,7 @@ export default function AdminDriverDrawer({ driver, onClose, onUpdated }: AdminD
           </div>
         )}
 
-        {driver.status === 'verified' && (
+        {(currentStatus === 'verified' || currentStatus === 'active') && (
           <div style={{ padding: '16px 24px', borderTop: '1px solid var(--admin-line)', flexShrink: 0 }}>
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
               <button type="button" className="admin-btn admin-btn--danger admin-btn--sm" onClick={() => void handleSuspend()} disabled={actionLoading === 'suspend'}>
@@ -400,7 +475,7 @@ export default function AdminDriverDrawer({ driver, onClose, onUpdated }: AdminD
           </div>
         )}
 
-        {driver.status === 'suspended' && (
+        {currentStatus === 'suspended' && (
           <div style={{ padding: '16px 24px', borderTop: '1px solid var(--admin-line)', flexShrink: 0 }}>
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
               <button type="button" className="admin-btn admin-btn--success admin-btn--sm" onClick={() => void handleReactivate()} disabled={actionLoading === 'reactivate'}>

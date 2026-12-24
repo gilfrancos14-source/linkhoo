@@ -307,6 +307,67 @@ const paths: Record<string, unknown> = {
   },
   '/api/chauffeur/profile': {
     get: { tags: ['Chauffeur'], summary: 'Profil chauffeur connecté', security: bearerAuth, responses: { 200: okJson('Profil chauffeur'), 401: errorResponse } },
+    patch: {
+      tags: ['Chauffeur'],
+      summary: 'Mettre à jour le profil chauffeur (informations personnelles)',
+      security: bearerAuth,
+      requestBody: {
+        required: true,
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              properties: {
+                firstName: { type: 'string' },
+                lastName: { type: 'string' },
+                email: { type: 'string', format: 'email' },
+                phoneNumber: { type: 'string' },
+                address: { type: 'string' },
+              },
+            },
+          },
+        },
+      },
+      responses: { 200: okJson('Profil mis à jour'), 400: errorResponse, 409: errorResponse },
+    },
+  },
+  '/api/chauffeur/documents': {
+    get: {
+      tags: ['Chauffeur'],
+      summary: 'Lister mes documents de vérification avec URLs signées et statut détaillé',
+      description: 'Retourne aussi `driverStatus` et `suspensionSource` (`document_rejection` | `admin` | `null`) pour adapter les messages côté chauffeur.',
+      security: bearerAuth,
+      responses: { 200: okJson('Documents chauffeur'), 401: errorResponse },
+    },
+  },
+  '/api/chauffeur/documents/{type}': {
+    post: {
+      tags: ['Chauffeur'],
+      summary: 'Remplacer un document (ré-upload + re-vérification)',
+      description: 'Upload multipart (champ `file`, image ou PDF, max 5 Mo). Remplacement transactionnel : le document repasse en statut `pending` ; un chauffeur suspendu pour motif documentaire (`document_rejection`) repasse en `pending_verification`, une suspension manuelle (`admin`) reste active. Retourne `driverStatus` et `suspensionSource`.',
+      security: bearerAuth,
+      parameters: [
+        {
+          name: 'type',
+          in: 'path',
+          required: true,
+          schema: { type: 'string', enum: ['face_photo', 'driver_license', 'carte_grise'] },
+        },
+      ],
+      requestBody: {
+        required: true,
+        content: {
+          'multipart/form-data': {
+            schema: {
+              type: 'object',
+              properties: { file: { type: 'string', format: 'binary' } },
+              required: ['file'],
+            },
+          },
+        },
+      },
+      responses: { 200: okJson('Document remplacé'), 400: errorResponse, 401: errorResponse },
+    },
   },
 
   // --- Admin ---

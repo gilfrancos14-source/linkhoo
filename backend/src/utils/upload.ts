@@ -10,7 +10,11 @@ import { localStorage } from '../db/storage';
  * @param maxFiles - Maximum number of files allowed
  * @returns multer middleware
  */
-export function uploadFiles(bucket: 'images' | 'verification-docs', maxFiles: number = 1) {
+export function uploadFiles(
+  bucket: 'images' | 'verification-docs',
+  maxFiles: number = 1,
+  options?: { allowedMimeTypes?: readonly string[] },
+) {
   // Create upload directory if it doesn't exist
   const uploadDir = path.resolve(process.env.STORAGE_DIR || path.join(process.cwd(), 'storage'), bucket);
   
@@ -30,7 +34,20 @@ export function uploadFiles(bucket: 'images' | 'verification-docs', maxFiles: nu
     }
   });
   
+  const allowedMimeTypes = options?.allowedMimeTypes;
   const fileFilter = (req: any, file: any, cb: any) => {
+    if (allowedMimeTypes && allowedMimeTypes.length > 0) {
+      if (allowedMimeTypes.includes(file.mimetype)) {
+        cb(null, true);
+      } else {
+        const error = Object.assign(
+          new Error('Format de fichier non autorisé. Utilisez une image JPG, PNG, WEBP ou un PDF.'),
+          { status: 400, code: 'INVALID_FILE_TYPE' },
+        );
+        cb(error, false);
+      }
+      return;
+    }
     // Accept images for 'images' bucket
     if (bucket === 'images') {
       if (file.mimetype.startsWith('image/')) {

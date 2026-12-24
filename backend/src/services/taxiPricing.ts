@@ -34,7 +34,7 @@ export class DistanceUnavailableError extends Error {
 export interface RouteLegEstimate {
   distanceMeters: number;
   durationSeconds: number;
-  source: 'google' | 'osrm' | 'ors' | 'fallback' | 'unavailable';
+  source: 'google' | 'osrm' | 'ors' | 'mixed' | 'fallback' | 'unavailable';
 }
 
 export interface TaxiFareConfig {
@@ -166,6 +166,26 @@ export async function estimateRouteLeg(
     }
   }
   throw new DistanceUnavailableError(`Impossible de calculer la distance routière : ${lastErr?.message || 'fournisseur indisponible'}`);
+}
+
+const KNOWN_MISSION_PRICING_SOURCES = new Set(['google', 'ors', 'osrm', 'mixed']);
+
+/**
+ * Reconstitue la source d'une jambe à partir du `pricing_source` d'une mission
+ * (missions historiques non re-estimées) : on conserve la valeur réelle — une
+ * course tarifiée par Google reste `google` — et seul un inconnu/vide retombe
+ * sur `fallback`.
+ */
+export function missionPricingSourceToLegSource(
+  raw: unknown,
+): 'google' | 'ors' | 'osrm' | 'mixed' | 'fallback' {
+  const value = String(raw ?? '').trim().toLowerCase();
+  return (KNOWN_MISSION_PRICING_SOURCES.has(value) ? value : 'fallback') as
+    | 'google'
+    | 'ors'
+    | 'osrm'
+    | 'mixed'
+    | 'fallback';
 }
 
 export function computeTaxiFare(params: {

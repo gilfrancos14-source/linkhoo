@@ -40,15 +40,34 @@ async function sendFile(
   res: Response,
   absolutePath: string,
   cacheControl: string,
+  opts?: { inlinePdf?: boolean },
 ): Promise<void> {
   const info = await stat(absolutePath);
   if (!info.isFile()) {
     res.status(404).json({ error: 'Fichier introuvable' });
     return;
   }
-  res.setHeader('Content-Type', contentType(absolutePath));
+  const type = contentType(absolutePath);
+  res.setHeader('Content-Type', type);
   res.setHeader('Content-Length', String(info.size));
   res.setHeader('Cache-Control', cacheControl);
+  if (opts?.inlinePdf && type === 'application/pdf') {
+    // Aperçu intégré (iframe/embed) côté back-office sans forcer le téléchargement.
+    // Helmet pose X-Frame-Options/CSP frame-ancestors 'self' par défaut : on
+    // autorise explicitement les origines du front (ALLOWED_ORIGINS).
+    res.setHeader('Content-Disposition', 'inline');
+    res.removeHeader('X-Frame-Options');
+    const defaultOrigins =
+      process.env.NODE_ENV === 'production' ? '' : 'http://localhost:5173,http://127.0.0.1:5173';
+    const allowedOrigins = (process.env.ALLOWED_ORIGINS || defaultOrigins)
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean);
+    res.setHeader(
+      'Content-Security-Policy',
+      `frame-ancestors ${["'self'", ...allowedOrigins].join(' ')}`,
+    );
+  }
   allowCrossOrigin(res);
   createReadStream(absolutePath).pipe(res);
 }
@@ -75,7 +94,7 @@ router.get('/verification-docs/*', async (req: Request, res: Response, next: Nex
     }
 
     const absolutePath = resolveObjectPath('verification-docs', objectPath);
-    await sendFile(res, absolutePath, 'private, no-store');
+    await sendFile(res, absolutePath, 'private, no-store', { inlinePdf: true });
   } catch (error) {
     next(error);
   }

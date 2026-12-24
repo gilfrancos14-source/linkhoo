@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireActor } from '../../middleware/actor';
-import { chauffeurAuthRouter, chauffeurProfileRouter, chauffeurMissionsRouter } from '../../routes/drivers';
+import { chauffeurAuthRouter, chauffeurProfileRouter, chauffeurDocumentsRouter, chauffeurMissionsRouter } from '../../routes/drivers';
 import { chauffeurRouter as payoutsRouter } from '../../routes/driverPayouts';
 import { chauffeurRouter as trackingRouter } from '../../routes/missionTracking';
 import { chauffeurRouter as messagesRouter } from '../../routes/messages';
@@ -19,6 +19,7 @@ chauffeurSurface.use('/auth', chauffeurAuthRouter);
 const protectedRouter = Router();
 protectedRouter.use(requireActor('chauffeur'));
 protectedRouter.use('/profile', chauffeurProfileRouter);
+protectedRouter.use('/documents', chauffeurDocumentsRouter);
 protectedRouter.use('/missions', chauffeurMissionsRouter);
 protectedRouter.use('/missions', missionActionsRouter);
 protectedRouter.use('/payouts', payoutsRouter);
