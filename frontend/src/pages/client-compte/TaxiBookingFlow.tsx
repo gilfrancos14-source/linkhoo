@@ -96,7 +96,8 @@ export default function TaxiBookingFlow({
   onClose,
 }: TaxiBookingFlowProps) {
   const { market } = useMarket();
-  const { isLoaded, isSignedIn } = useAuth();
+  console.log('Marché utilisé:', market);
+  const { isLoaded, isSignedIn, getToken } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const open = true;
@@ -104,6 +105,15 @@ export default function TaxiBookingFlow({
   const [step, setStep] = useState<ModalStep>(mission ? 'details' : 'form');
   const [client, setClient] = useState<ClientProfileData | null>(null);
   const [clientLoading, setClientLoading] = useState(false);
+
+  // Configurer le getter de token d'authentification
+  useEffect(() => {
+    setAuthTokenGetter(() => getToken());
+  }, [getToken]);
+
+  // Log du marché et de l'URL
+  console.log('URL courante:', location.pathname);
+  console.log('Marché utilisé:', market);
 
   // Formulaire trajet
   const [pickup, setPickup] = useState('');
@@ -462,6 +472,20 @@ export default function TaxiBookingFlow({
       // Utiliser l'ID client réel si disponible, sinon un ID temporaire
       const clientId = client?.id || `temp_${Date.now()}`;
       console.log('Lancement de la recherche de véhicules avec clientId:', clientId);
+      console.log('Paramètres de la requête:', {
+        clientId,
+        pickupTime: dateTimeIso,
+        pickupLocation: pickup.trim(),
+        destinationLocation: destination.trim(),
+        pickupLat: pickupCoords.lat,
+        pickupLng: pickupCoords.lng,
+        destinationLat: destinationCoords?.lat,
+        destinationLng: destinationCoords?.lng,
+        roomId: mode === 'with_reservation' ? roomId : null,
+        reservationId: mode === 'with_reservation' ? reservationId : null,
+        market,
+      });
+      
       getAvailableVehicles({
         clientId,
         pickupTime: dateTimeIso,
