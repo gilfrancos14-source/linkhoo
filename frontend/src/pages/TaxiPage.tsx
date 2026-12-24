@@ -5,6 +5,7 @@ import LandingTopBar from '../components/landing/LandingTopBar';
 import LandingHeader from '../components/landing/LandingHeader';
 import { LANDING_NAV_ITEMS } from '../hooks/useLandingNavItems';
 import LandingFooter from '../components/landing/LandingFooter';
+import LandingBackToTop from '../components/landing/LandingBackToTop';
 
 const TAXI_INFO = [
   {
@@ -36,7 +37,7 @@ const TAXI_INFO = [
  */
 export default function TaxiPage() {
   return (
-    <div className="taxi-page-maq min-h-screen bg-light-surface-container-low font-body">
+    <div className="taxi-page-maq min-h-screen bg-light-surface-container-low font-body landing">
       <LandingTopBar />
       <LandingHeader
         items={LANDING_NAV_ITEMS}
@@ -102,6 +103,7 @@ export default function TaxiPage() {
       </TaxiAuthGuard>
       
       <LandingFooter />
+      <LandingBackToTop />
     </div>
   );
 }
