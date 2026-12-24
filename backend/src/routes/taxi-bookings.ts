@@ -520,6 +520,8 @@ const createMissionValidators = () => [
   body('destinationAddress').notEmpty().withMessage('Destination address is required'),
   body('pickupTime').isISO8601().withMessage('Valid pickup time is required'),
   body('clientPhoneNumber').notEmpty().withMessage('Client phone number is required'),
+  // Optionnel pour rétrocompatibilité avec les anciens clients : défaut 'with_reservation'.
+  body('mode').optional().isIn(['standalone', 'with_reservation']).withMessage('Mode must be either standalone or with_reservation'),
   body('airport').optional().isString(),
   body('flightNumber').optional().isString(),
   body('arrivalTime').optional().isISO8601(),
@@ -567,12 +569,22 @@ const createMission = async (req: Request, res: Response) => {
       market,
       roomId,
       reservationId,
+      mode,
     } = req.body;
 
+    // Validation du mode et de la réservation.
+    // Par défaut 'with_reservation' : les clients existants n'ont rien à changer.
+    const bookingMode = mode === 'standalone' ? 'standalone' : 'with_reservation';
     const reservationRef =
       typeof reservationId === 'string' && reservationId.trim() ? reservationId.trim() : null;
-    if (reservationRef && !(await reservationBelongsToClient(reservationRef, currentClient.email))) {
-      return res.status(404).json({ error: 'Réservation introuvable' });
+
+    if (bookingMode === 'with_reservation') {
+      if (!reservationRef) {
+        return res.status(400).json({ error: 'reservationId est requis en mode with_reservation' });
+      }
+      if (!(await reservationBelongsToClient(reservationRef, currentClient.email))) {
+        return res.status(404).json({ error: 'Réservation introuvable' });
+      }
     }
 
     // Get vehicle and driver details
@@ -716,14 +728,14 @@ const createMission = async (req: Request, res: Response) => {
             client_phone_number, airport, flight_number, arrival_time, status,
             pickup_lat, pickup_lng, destination_lat, destination_lng, market,
             approach_distance_m, trip_distance_m, total_distance_m, pricing_source, fare_breakdown,
-            reservation_id, vehicle_id, client_key_hash
+            reservation_id, vehicle_id, client_key_hash, mode
           ) VALUES (
             $1, $2, $3, $4,
             $5, $6, $7, $8,
             $9, $10, $11, $12, 'pending',
             $13, $14, $15, $16, $17,
             $18, $19, $20, $21, $22::jsonb,
-            $23, $24, $25
+            $23, $24, $25, $26
           ) RETURNING id`,
           [
             clientId, vehicle.driver_id, pickupAddress, destinationAddress,
@@ -731,7 +743,7 @@ const createMission = async (req: Request, res: Response) => {
             clientPhoneNumber, airport, flightNumber, arrivalTime ? new Date(arrivalTime) : null,
             pickupLatNum, pickupLngNum, destinationLatNum, destinationLngNum, missionMarket,
             fare.approachDistanceMeters, fare.tripDistanceMeters, fare.totalDistanceMeters, fare.pricingSource, JSON.stringify(fare),
-            reservationRef, vehicle.id, idempotencyKeyHash,
+            bookingMode === 'standalone' ? null : reservationRef, vehicle.id, idempotencyKeyHash, bookingMode,
           ]
         );
         return String(missionResult.rows[0].id);

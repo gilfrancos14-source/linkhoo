@@ -118,10 +118,14 @@ function condition(column: string, op: string, value: unknown, ctx: SqlContext):
     case 'ilike':
       return `${col} ILIKE ${ctx.param(value)}`;
     case 'is': {
-      if (value === null || value === undefined) return `${col} IS NULL`;
-      if (value === true || value === 'true') return `${col} IS TRUE`;
-      if (value === false || value === 'false') return `${col} IS FALSE`;
-      return `${col} IS ${ctx.param(value)}`;
+      // `.or('col.is.null')` transmet la valeur sous forme de chaîne :
+      // on la normalise avant de générer le SQL (IS NULL / IS TRUE / IS FALSE).
+      const normalized =
+        value === 'null' ? null : value === 'true' ? true : value === 'false' ? false : value;
+      if (normalized === null || normalized === undefined) return `${col} IS NULL`;
+      if (normalized === true) return `${col} IS TRUE`;
+      if (normalized === false) return `${col} IS FALSE`;
+      return `${col} IS ${ctx.param(normalized)}`;
     }
     case 'in': {
       const list = Array.isArray(value) ? value : [value];
