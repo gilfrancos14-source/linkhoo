@@ -40,6 +40,7 @@ const LANDING_NAV_ITEMS: readonly NavItem[] = [
   { id: 'accueil', label: 'navigation.home' },
   { id: 'a-propos', label: 'navigation.about', route: '/a-propos' },
   { id: 'contact', label: 'navigation.contact', route: '/contact' },
+  { id: 'taxi', label: 'navigation.taxi', route: '/taxi' },
 ];
 
 function LoginButton({ market }: { market: string }) {

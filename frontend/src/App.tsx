@@ -23,6 +23,7 @@ const MentionsLegales = lazy(() => import('./pages/MentionsLegales'));
 const PolitiqueConfidentialite = lazy(() => import('./pages/PolitiqueConfidentialite'));
 const AProposPage = lazy(() => import('./pages/AProposPage'));
 const ContactPage = lazy(() => import('./pages/ContactPage'));
+const TaxiPage = lazy(() => import('./pages/TaxiPage'));
 const RoomDetailPage = lazy(() => import('./pages/RoomDetailPage'));
 const RoomGalleryPage = lazy(() => import('./pages/RoomGalleryPage'));
 const ApartmentsPage = lazy(() => import('./pages/ApartmentsPage'));
@@ -311,6 +312,7 @@ function AppRoutes() {
             <Route path="/" element={<RootRedirect />} />
             <Route path="/a-propos" element={<AProposPage />} />
             <Route path="/contact" element={<ContactPage />} />
+            <Route path="/taxi" element={<TaxiPage />} />
             <Route path="/appartements" element={<ApartmentsPage />} />
             <Route path="/hotels" element={<HotelsPage />} />
             <Route path="/chambre/:id" element={<LegacyRoomRedirect />} />

@@ -90,6 +90,8 @@ export interface CreateTaxiMissionInput {
   roomId?: string | null;
   reservationId?: string | null;
   market?: string;
+  /** 'with_reservation' (défaut) lie la course à un séjour ; 'standalone' permet une course sans logement. */
+  mode?: 'standalone' | 'with_reservation';
 }
 
 export interface TaxiPaymentSession {

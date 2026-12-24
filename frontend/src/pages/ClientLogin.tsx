@@ -46,13 +46,25 @@ export default function ClientLogin() {
   // Après une connexion réussie, on honore l'intention « écrire au gérant »
   // enregistrée depuis la fiche chambre : création de la conversation puis
   // entrée directe dans la messagerie.
+  // Si l'utilisateur venait de la page taxi, on le redirige vers la page taxi.
   useEffect(() => {
     if (!clerkConfigured || !isLoaded || !isSignedIn) return;
 
     let cancelled = false;
     const intent = takeMessageRoom();
+    const taxiRedirect = sessionStorage.getItem('taxiRedirect');
 
     const go = async () => {
+      // Si l'utilisateur venait de la page taxi, on le redirige vers la page taxi
+      if (taxiRedirect) {
+        if (!cancelled) {
+          sessionStorage.removeItem('taxiRedirect');
+          navigate(taxiRedirect, { replace: true });
+        }
+        return;
+      }
+
+      // Sinon, on honore l'intention « écrire au gérant »
       if (intent && intent.market.toLowerCase() === currentMarket) {
         try {
           const conversation = await apiMessages.getOrCreateConversation(intent.roomId);

@@ -156,7 +156,8 @@
     "services": "Services",
     "contact": "Contact",
     "reservations": "Reservations",
-    "about": "About"
+    "about": "About",
+    "taxi": "Taxi"
   },
   "categories": {
     "title": "Apartments",

@@ -63,6 +63,14 @@ export default function RegisterRolePage() {
           return;
         }
 
+        // Si l'utilisateur venait de la page taxi, on le redirige vers la page taxi
+        const taxiRedirect = sessionStorage.getItem('taxiRedirect');
+        if (taxiRedirect) {
+          sessionStorage.removeItem('taxiRedirect');
+          navigate(taxiRedirect, { replace: true });
+          return;
+        }
+
         // Inscription client issue de « Envoyer un message à l'hôte » : on
         // ouvre directement la conversation au lieu de l'accueil du marché.
         const intent = takeMessageRoom();
