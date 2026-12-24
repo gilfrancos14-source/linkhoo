@@ -290,6 +290,7 @@ const availableVehiclesValidators = () => [
 // Get available vehicles for a client's reservation
 const listAvailableVehicles = async (req: Request, res: Response) => {
   try {
+    console.log('[listAvailableVehicles] Requête reçue:', req.query);
     const { pickupTime, pickupLocation, destinationLocation } = req.query;
 
     // Parse pickup time
@@ -334,6 +335,8 @@ const listAvailableVehicles = async (req: Request, res: Response) => {
          AND v.is_active = true
        ORDER BY d.created_at ASC`
     );
+    
+    console.log('[listAvailableVehicles] Véhicules trouvés:', availableVehicles.rowCount);
 
     const requestedMarket = typeof req.query.market === 'string' ? req.query.market : null;
     const defaultMarket = (requestedMarket || availableVehicles.rows[0]?.driver_market || 'CI').toString().toUpperCase();
@@ -410,6 +413,8 @@ const listAvailableVehicles = async (req: Request, res: Response) => {
 
     const firstFare = vehicles[0]?.pricing ?? null;
 
+    console.log('[listAvailableVehicles] Véhicules retournés:', vehicles.length);
+    
     res.json({
       vehicles,
       availableVehicles: vehicles, // compat
