@@ -37,7 +37,7 @@ const TAXI_INFO = [
  */
 export default function TaxiPage() {
   return (
-    <div className="taxi-page-maq min-h-screen bg-light-surface-container-low font-body landing">
+    <div className="taxi-page-maq min-h-screen bg-light-surface-container-low font-body landing flex flex-col">
       <LandingTopBar />
       <LandingHeader
         items={LANDING_NAV_ITEMS}
@@ -47,7 +47,7 @@ export default function TaxiPage() {
       />
       
       <TaxiAuthGuard>
-        <div className="mx-auto max-w-6xl px-4 py-8 sm:py-12 lg:px-6">
+        <div className="mx-auto max-w-6xl px-4 py-8 sm:py-12 lg:px-6 flex-1">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-start">
             {/* Colonne informative */}
             <section className="flex flex-col gap-6 lg:sticky lg:top-8 min-w-0">
