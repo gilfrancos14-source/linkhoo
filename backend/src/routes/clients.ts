@@ -3,6 +3,7 @@ import { createClerkClient } from '@clerk/backend';
 import { dbAdmin } from '../config/db';
 import { clientCreateSchema, clientUpdateSchema } from '../validations/client';
 import { requireProfile } from '../middleware/requireProfile';
+import { requireClerkAuth } from '../middleware/clerkAuth';
 import { CLIENT_COLUMNS } from '../utils/selects';
 
 const router = Router();
@@ -22,6 +23,8 @@ async function resolveClerkEmail(userId: string): Promise<string> {
 const getProfile = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const authUserId = req.auth?.userId;
+    console.log('[getProfile] AuthUserId:', authUserId);
+    
     if (!authUserId) {
       return res.status(401).json({ error: 'Non autorisé' });
     }
@@ -31,16 +34,20 @@ const getProfile = async (req: Request, res: Response, next: NextFunction) => {
       .select(CLIENT_COLUMNS)
       .eq('clerk_user_id', authUserId)
       .maybeSingle();
+    
+    console.log('[getProfile] Query result:', { data, error });
+    
     if (error) throw error;
     if (!data) return res.status(404).json({ error: 'Profil client introuvable' });
     res.json(data);
   } catch (err) {
+    console.error('[getProfile] Error:', err);
     next(err);
   }
 };
 
 router.get('/me', requireProfile('client'), getProfile);
-clientRouter.get('/', getProfile);
+clientRouter.get('/', requireClerkAuth, getProfile);
 
 const updateProfile = async (req: Request, res: Response, next: NextFunction) => {
   try {

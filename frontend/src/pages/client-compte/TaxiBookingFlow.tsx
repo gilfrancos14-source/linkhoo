@@ -181,7 +181,13 @@ export default function TaxiBookingFlow({
       })
       .catch((error) => { 
         console.error('Erreur lors du chargement du profil client:', error);
-        if (alive) setClient(null); 
+        // Ne pas mettre client à null si l'erreur est 401 (utilisateur non trouvé)
+        // On permet aux utilisateurs non-clients de voir les véhicules
+        if (error instanceof ApiError && error.status === 401) {
+          console.log('Utilisateur non trouvé dans la base clients, mais cela ne bloque pas la recherche de véhicules');
+        } else if (alive) {
+          setClient(null);
+        }
       })
       .finally(() => { 
         console.log('Fin du chargement du profil client, clientLoading:', clientLoading);
@@ -314,9 +320,11 @@ export default function TaxiBookingFlow({
       vehiclesLength: vehicles.length,
       vehiclesLoading,
       vehiclesError,
+      client: !!client,
     });
 
     // Si tous les champs sont remplis et qu'on n'a pas encore de véhicules, lancer la recherche
+    // On ne dépend plus de client pour la recherche, seulement pour la confirmation
     if (hasDestination && !vehicles.length && !vehiclesLoading && !vehiclesError) {
       console.log('Démarrage de la recherche de véhicules...', {
         hasDestination,
@@ -334,7 +342,7 @@ export default function TaxiBookingFlow({
       
       setVehiclesLoading(true);
       setVehiclesError(null);
-      // Utiliser un ID client temporaire si l'utilisateur n'est pas connecté
+      // Utiliser un ID client temporaire si l'utilisateur n'a pas de compte client
       const clientId = client?.id || `temp_${Date.now()}`;
       console.log('Utilisation du clientId:', clientId);
       
@@ -550,7 +558,9 @@ export default function TaxiBookingFlow({
       return;
     }
     if (!client) {
-      setError('Votre profil client n\'est pas disponible. Veuillez réessayer.');
+      console.log('Utilisateur connecté mais sans compte client, redirection vers inscription');
+      sessionStorage.setItem('taxiRedirect', '/taxi');
+      navigate('/inscription/client', { replace: true });
       return;
     }
     setSubmitting(true);
