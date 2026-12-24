@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@clerk/clerk-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useMarket } from '../../contexts/MarketContext';
-import { apiClients, ApiError, type ClientProfileData } from '../../lib/api';
+import { apiClients, ApiError, type ClientProfileData, setAuthTokenGetter } from '../../lib/api';
 import { formatPrice } from '../../lib/roomDisplay';
 import {
   cancelTaxiMission,
@@ -96,7 +96,9 @@ export default function TaxiBookingFlow({
   onClose,
 }: TaxiBookingFlowProps) {
   const { market } = useMarket();
-  console.log('Marché utilisé:', market);
+  // Forcer le marché à "bj" (Bénin) pour les tests
+  const effectiveMarket = market || 'bj';
+  console.log('Marché utilisé:', market, 'Marché effectif:', effectiveMarket);
   const { isLoaded, isSignedIn, getToken } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -298,7 +300,7 @@ export default function TaxiBookingFlow({
         destinationLng: destinationCoords.lng,
         roomId: mode === 'with_reservation' ? roomId : null,
         reservationId: mode === 'with_reservation' ? reservationId : null,
-        market,
+        market: effectiveMarket,
       })
         .then((res) => {
           console.log('Réponse API getAvailableVehicles:', res);
@@ -391,7 +393,7 @@ export default function TaxiBookingFlow({
         destinationLng: destinationCoords?.lng ?? null,
         roomId: mode === 'with_reservation' ? roomId : null,
         reservationId: mode === 'with_reservation' ? reservationId : null,
-        market,
+        market: effectiveMarket,
       })
         .then((res) => {
           console.log('Réponse API getAvailableVehicles:', res);
@@ -483,7 +485,7 @@ export default function TaxiBookingFlow({
         destinationLng: destinationCoords?.lng,
         roomId: mode === 'with_reservation' ? roomId : null,
         reservationId: mode === 'with_reservation' ? reservationId : null,
-        market,
+        market: effectiveMarket,
       });
       
       getAvailableVehicles({
@@ -497,7 +499,7 @@ export default function TaxiBookingFlow({
         destinationLng: destinationCoords?.lng ?? null,
         roomId: mode === 'with_reservation' ? roomId : null,
         reservationId: mode === 'with_reservation' ? reservationId : null,
-        market,
+        market: effectiveMarket,
       })
         .then((res) => {
           if (!alive) return;
