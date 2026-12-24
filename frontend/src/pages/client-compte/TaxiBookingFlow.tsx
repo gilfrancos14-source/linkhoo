@@ -439,18 +439,18 @@ export default function TaxiBookingFlow({
 
   // Déclencher la recherche lorsque la date ou l'heure change
   useEffect(() => {
-    if (!open || step !== 'form' || !client || !pickupCoords || !dateTimeIso) return;
+    if (!open || step !== 'form' || !pickupCoords || !dateTimeIso) return;
     if (destination.trim() || mode === 'with_reservation') {
       // La recherche est déjà gérée par l'effet principal, mais on peut forcer une mise à jour
       setVehicles([]);
       setVehiclesError(null);
       setVehiclesLoading(true);
     }
-  }, [dateTimeIso, open, step, client, pickupCoords, destination, mode]);
+  }, [dateTimeIso, open, step, pickupCoords, destination, mode]);
 
   // Recherche des véhicules disponibles (prix calculé par le backend via OSRM)
   useEffect(() => {
-    if (!open || step !== 'form' || !client || !pickupCoords || !dateTimeIso) return;
+    if (!open || step !== 'form' || !pickupCoords || !dateTimeIso) return;
     
     // Vérifier si on a assez d'informations pour lancer la recherche
     if (!destination.trim() && mode === 'standalone') return;
@@ -459,8 +459,11 @@ export default function TaxiBookingFlow({
     const t = window.setTimeout(() => {
       setVehiclesLoading(true);
       setVehiclesError(null);
+      // Utiliser l'ID client réel si disponible, sinon un ID temporaire
+      const clientId = client?.id || `temp_${Date.now()}`;
+      console.log('Lancement de la recherche de véhicules avec clientId:', clientId);
       getAvailableVehicles({
-        clientId: client.id,
+        clientId,
         pickupTime: dateTimeIso,
         pickupLocation: pickup.trim(),
         destinationLocation: destination.trim(),
@@ -491,7 +494,7 @@ export default function TaxiBookingFlow({
         .finally(() => { if (alive) setVehiclesLoading(false); });
     }, 400);
     return () => { alive = false; window.clearTimeout(t); };
-  }, [open, step, client, pickupCoords, destinationCoords, dateTimeIso, pickup, destination, mode, roomId, reservationId, market]);
+  }, [open, step, pickupCoords, destinationCoords, dateTimeIso, pickup, destination, mode, roomId, reservationId, market]);
 
   // Photos du véhicule réservé pour la vue "détails" (réouverture de la modale)
   useEffect(() => {
