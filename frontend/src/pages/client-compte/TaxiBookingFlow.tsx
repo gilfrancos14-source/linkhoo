@@ -291,16 +291,34 @@ export default function TaxiBookingFlow({
         market,
       })
         .then((res) => {
+          console.log('Réponse API getAvailableVehicles:', res);
+          console.log('Structure de la réponse:', {
+            hasVehicles: !!res.vehicles,
+            hasAvailableVehicles: !!res.availableVehicles,
+            hasVehicle: !!res.vehicle,
+            vehiclesArray: res.vehicles,
+            availableVehiclesArray: res.availableVehicles,
+            vehicleObject: res.vehicle,
+            estimatedPrice: res.estimatedPrice,
+            estimatedDurationMinutes: res.estimatedDurationMinutes,
+          });
+          
           const list = (res.vehicles ?? res.availableVehicles ?? (res.vehicle ? [res.vehicle] : [])) as TaxiVehicle[];
+          console.log('Véhicules extraits:', list);
+          
           if (!list.length) {
+            console.log('Aucun véhicule disponible');
             setVehicles([]);
             setVehiclesError('Aucun véhicule disponible pour ce trajet à cette heure. Essayez un autre créneau.');
             return;
           }
+          
+          console.log('Véhicules chargés:', list);
           setVehicles(list);
           setSelectedIdx(0);
         })
-        .catch(() => {
+        .catch((error) => {
+          console.error('Erreur lors de la recherche de véhicules:', error);
           setVehicles([]);
           setVehiclesError('Impossible de rechercher un véhicule. Vérifiez votre connexion et réessayez.');
         })
@@ -313,7 +331,7 @@ export default function TaxiBookingFlow({
     if (!open || step !== 'form' || !client || !pickupCoords || !dateTimeIso) return;
     
     const hasDestination = mode === 'with_reservation' || destination.trim();
-    console.log('Vérification hasDestination:', { 
+    console.log('Vérification conditions recherche:', { 
       mode, 
       destination: destination.trim(), 
       hasDestination,
@@ -321,28 +339,34 @@ export default function TaxiBookingFlow({
       vehiclesLoading,
       vehiclesError,
       client: !!client,
+      pickup: pickup.trim(),
+      pickupCoords: !!pickupCoords,
+      destinationCoords: !!destinationCoords,
+      dateTimeIso,
+      destination: destination.trim(),
     });
 
     // Si tous les champs sont remplis et qu'on n'a pas encore de véhicules, lancer la recherche
     // On ne dépend plus de client pour la recherche, seulement pour la confirmation
     if (hasDestination && !vehicles.length && !vehiclesLoading && !vehiclesError) {
-      console.log('Démarrage de la recherche de véhicules...', {
-        hasDestination,
-        vehiclesLength: vehicles.length,
-        vehiclesLoading,
-        vehiclesError,
-        client: !!client,
-        pickup: pickup.trim(),
-        destination: destination.trim(),
-        pickupCoords,
-        destinationCoords,
-        dateTimeIso,
-        market,
-      });
+      console.log('Démarrage de la recherche de véhicules...');
+      
+      // Vérifier si toutes les données nécessaires sont présentes
+      if (!pickupCoords) {
+        console.error('Coordonnées de prise en charge manquantes');
+        setVehiclesError('Veuillez sélectionner une adresse de prise en charge');
+        return;
+      }
+      
+      if (!dateTimeIso) {
+        console.error('Date/heure manquantes');
+        setVehiclesError('Veuillez sélectionner une date et une heure');
+        return;
+      }
       
       setVehiclesLoading(true);
       setVehiclesError(null);
-      // Utiliser un ID client temporaire si l'utilisateur n'a pas de compte client
+      // Utiliser l'ID client réel si disponible, sinon un ID temporaire
       const clientId = client?.id || `temp_${Date.now()}`;
       console.log('Utilisation du clientId:', clientId);
       
@@ -360,16 +384,34 @@ export default function TaxiBookingFlow({
         market,
       })
         .then((res) => {
+          console.log('Réponse API getAvailableVehicles:', res);
+          console.log('Structure de la réponse:', {
+            hasVehicles: !!res.vehicles,
+            hasAvailableVehicles: !!res.availableVehicles,
+            hasVehicle: !!res.vehicle,
+            vehiclesArray: res.vehicles,
+            availableVehiclesArray: res.availableVehicles,
+            vehicleObject: res.vehicle,
+            estimatedPrice: res.estimatedPrice,
+            estimatedDurationMinutes: res.estimatedDurationMinutes,
+          });
+          
           const list = (res.vehicles ?? res.availableVehicles ?? (res.vehicle ? [res.vehicle] : [])) as TaxiVehicle[];
+          console.log('Véhicules extraits:', list);
+          
           if (!list.length) {
+            console.log('Aucun véhicule disponible');
             setVehicles([]);
             setVehiclesError('Aucun véhicule disponible pour ce trajet à cette heure. Essayez un autre créneau.');
             return;
           }
+          
+          console.log('Véhicules chargés:', list);
           setVehicles(list);
           setSelectedIdx(0);
         })
-        .catch(() => {
+        .catch((error) => {
+          console.error('Erreur lors de la recherche de véhicules:', error);
           setVehicles([]);
           setVehiclesError('Impossible de rechercher un véhicule. Vérifiez votre connexion et réessayez.');
         })
@@ -377,11 +419,11 @@ export default function TaxiBookingFlow({
     }
   }, [pickup, destination, pickupCoords, destinationCoords, dateTimeIso, vehicles.length, vehiclesLoading, vehiclesError, open, step, client, mode, roomId, reservationId, market]);
   
-  console.log('useEffect véhicules - dépendances:', {
-    pickup,
+  console.log('useEffect véhicules exécuté avec les dépendances:', {
+    pickup: pickup.trim(),
     destination: destination.trim(),
-    pickupCoords,
-    destinationCoords,
+    pickupCoords: !!pickupCoords,
+    destinationCoords: !!destinationCoords,
     dateTimeIso,
     vehiclesLength: vehicles.length,
     vehiclesLoading,
