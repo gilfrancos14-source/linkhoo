@@ -1,29 +1,34 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@clerk/clerk-react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { apiClients } from '../lib/api';
 import { LoadingScreen } from './LoadingComponents/LoadingSpinner';
 
 /**
  * Garde d'authentification spécifique pour la page taxi.
- * Redirige vers la page de connexion/inscription si l'utilisateur n'est pas connecté.
- * Après connexion, redirige automatiquement vers la page taxi.
+ * Redirige vers la page de connexion/inscription si l'utilisateur n'est pas
+ * connecté, ou s'il n'a pas de compte client (profil `/client/profile`).
+ * Après connexion/inscription, redirige automatiquement vers la page taxi.
  */
 export default function TaxiAuthGuard({ children }: { children: React.ReactNode }) {
   const { isLoaded, isSignedIn } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [redirecting, setRedirecting] = useState(false);
+  const [profilePending, setProfilePending] = useState(false);
+  const profileCheckedRef = useRef(false);
 
   // URL de la page taxi (peut être /taxi ou /:market/taxi)
   const currentPath = location.pathname;
 
+  // Redirection si non connecté
   useEffect(() => {
     if (!isLoaded) return;
 
     if (!isSignedIn) {
       // Stocke l'URL actuelle pour le retour après connexion
       sessionStorage.setItem('taxiRedirect', currentPath);
-      
+
       // Redirige vers la page de connexion
       const market = currentPath.split('/')[1] || 'ci';
       navigate(`/${market}/login`, { replace: true });
@@ -43,9 +48,44 @@ export default function TaxiAuthGuard({ children }: { children: React.ReactNode 
     }
   }, [isLoaded, isSignedIn, currentPath, navigate, redirecting]);
 
+  // Vérification du profil client : la page taxi exige un compte client.
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn || profileCheckedRef.current) return;
+    profileCheckedRef.current = true;
+    setProfilePending(true);
+    let alive = true;
+    apiClients
+      .getMe()
+      .then(() => {
+        if (alive) setProfilePending(false);
+      })
+      .catch(() => {
+        if (!alive) return;
+        // Pas de compte client : rediriger vers la page de connexion/inscription
+        // en conservant l'URL taxi pour le retour après authentification.
+        sessionStorage.setItem('taxiRedirect', currentPath);
+        setProfilePending(false);
+        const market = currentPath.split('/')[1] || 'ci';
+        navigate(`/${market}/login`, { replace: true });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [isLoaded, isSignedIn, currentPath, navigate]);
+
   // Si on est en train de rediriger, on affiche un écran de chargement
   if (redirecting) {
     return <LoadingScreen message="Redirection..." submessage="Vous allez être redirigé vers la page taxi" />;
+  }
+
+  // Vérification du profil client en cours
+  if (profilePending) {
+    return (
+      <LoadingScreen
+        message="Vérification..."
+        submessage="Vérification de votre compte client..."
+      />
+    );
   }
 
   // Si l'authentification est en cours, on affiche un écran de chargement

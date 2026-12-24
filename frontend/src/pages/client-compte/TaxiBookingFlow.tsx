@@ -808,7 +808,7 @@ export default function TaxiBookingFlow({
               </div>
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || !client}
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-lg hover:opacity-95 transition-colors duration-state-change disabled:opacity-60"
               >
                 <ClientIcon name="check_circle" className="text-title-sm" />
