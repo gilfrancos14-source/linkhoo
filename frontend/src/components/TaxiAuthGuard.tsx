@@ -2,7 +2,20 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@clerk/clerk-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { apiClients, ApiError } from '../lib/api';
+import { marketSlugFromPath } from '../contexts/MarketContext';
 import { LoadingScreen } from './LoadingComponents/LoadingSpinner';
+
+/**
+ * Chemin de login pour un pathname donné : on extrait le segment de marché
+ * si présent (ex. /ci/taxi → /ci/login), sinon on retombe sur le marché par
+ * défaut (ci) → /ci/login. Le chemin racine (/taxi, /contact, …) n'a pas de
+ * segment de marché ; sans ce calcul, la navigation partait vers /taxi/login
+ * (aucune route) et atterriait sur le landing.
+ */
+function loginHrefFor(pathname: string): string {
+  const slug = marketSlugFromPath(pathname);
+  return `/${slug ?? 'ci'}/login`;
+}
 
 /**
  * Garde d'authentification spécifique pour la page taxi.
@@ -30,8 +43,7 @@ export default function TaxiAuthGuard({ children }: { children: React.ReactNode 
       sessionStorage.setItem('taxiRedirect', currentPath);
 
       // Redirige vers la page de connexion
-      const market = currentPath.split('/')[1] || 'ci';
-      navigate(`/${market}/login`, { replace: true });
+      navigate(loginHrefFor(currentPath), { replace: true });
     }
   }, [isLoaded, isSignedIn, navigate, currentPath]);
 
@@ -74,8 +86,7 @@ export default function TaxiAuthGuard({ children }: { children: React.ReactNode 
         // en conservant l'URL taxi pour le retour après authentification.
         sessionStorage.setItem('taxiRedirect', currentPath);
         setProfilePending(false);
-        const market = currentPath.split('/')[1] || 'ci';
-        navigate(`/${market}/login`, { replace: true });
+        navigate(loginHrefFor(currentPath), { replace: true });
       });
     return () => {
       alive = false;
