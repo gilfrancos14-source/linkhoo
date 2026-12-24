@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@clerk/clerk-react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { apiClients } from '../lib/api';
+import { apiClients, ApiError } from '../lib/api';
 import { LoadingScreen } from './LoadingComponents/LoadingSpinner';
 
 /**
@@ -59,8 +59,17 @@ export default function TaxiAuthGuard({ children }: { children: React.ReactNode 
       .then(() => {
         if (alive) setProfilePending(false);
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         if (!alive) return;
+        // Seul un 404 signifie « aucun compte client » : on redirige vers
+        // la connexion/inscription. Les autres erreurs (réseau, 500) ne
+        // sont pas des critères d'accès.
+        const isProfileMissing =
+          err instanceof ApiError && (err as ApiError).status === 404;
+        if (!isProfileMissing) {
+          setProfilePending(false);
+          return;
+        }
         // Pas de compte client : rediriger vers la page de connexion/inscription
         // en conservant l'URL taxi pour le retour après authentification.
         sessionStorage.setItem('taxiRedirect', currentPath);
