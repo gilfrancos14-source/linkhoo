@@ -1,7 +1,9 @@
 import ClientIcon from '../components/client/ClientIcon';
 import TaxiBookingFlow from './client-compte/TaxiBookingFlow';
 import TaxiAuthGuard from '../components/TaxiAuthGuard';
+import LandingTopBar from '../components/landing/LandingTopBar';
 import LandingHeader from '../components/landing/LandingHeader';
+import { LANDING_NAV_ITEMS } from '../hooks/useLandingNavItems';
 import LandingFooter from '../components/landing/LandingFooter';
 
 const TAXI_INFO = [
@@ -35,7 +37,13 @@ const TAXI_INFO = [
 export default function TaxiPage() {
   return (
     <div className="taxi-page-maq min-h-screen bg-light-surface-container-low font-body">
-      <LandingHeader />
+      <LandingTopBar />
+      <LandingHeader
+        items={LANDING_NAV_ITEMS}
+        showActions={false}
+        showSearch={false}
+        showMenu
+      />
       
       <TaxiAuthGuard>
         <div className="mx-auto max-w-6xl px-4 py-8 sm:py-12 lg:px-6">
