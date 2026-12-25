@@ -14,6 +14,7 @@ import type { ClientNotification } from '../../lib/notifications';
 import { clientNotifItems } from './clientNotifItems';
 import ReviewForm from './ReviewForm';
 import TaxiReservationModal from './TaxiReservationModal';
+import TaxiBookingFlow from './TaxiBookingFlow';
 import type { ReviewFormState } from './types';
 import ClientIcon from '../../components/client/ClientIcon';
 import ClientReservationsCalendar from './ClientReservationsCalendar';
@@ -41,6 +42,14 @@ const STATUT_BADGE: Record<StatutVisuel, string> = {
   terminee: 'bg-light-surface-container text-light-on-surface-variant',
   en_attente: 'bg-primary-95 text-light-primary-container',
   annulee: 'bg-light-error-container text-light-on-error-container',
+};
+/** Libellés + pastilles des statuts de course taxi (onglet « Taxi »). */
+const TAXI_STATUT: Record<string, { label: string; badge: string }> = {
+  pending: { label: 'En attente', badge: STATUT_BADGE.en_attente },
+  accepted: { label: 'Acceptée', badge: STATUT_BADGE.confirmee },
+  in_progress: { label: 'En cours', badge: STATUT_BADGE.en_cours },
+  completed: { label: 'Terminée', badge: STATUT_BADGE.terminee },
+  cancelled: { label: 'Annulée', badge: STATUT_BADGE.annulee },
 };
 
 function parseIsoDate(value: string): Date | null {
@@ -143,29 +152,39 @@ export default function ClientReservations({
   const [statutFilter, setStatutFilter] = useState('');
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
   const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [taxiByReservation, setTaxiByReservation] = useState<Record<string, ClientMissionRow>>({});
+  const [taxiMissions, setTaxiMissions] = useState<ClientMissionRow[]>([]);
+  const [taxiLoading, setTaxiLoading] = useState(true);
   const [taxiModalRes, setTaxiModalRes] = useState<ClientMineReservationData | null>(null);
+  const [category, setCategory] = useState<'logement' | 'taxi'>('logement');
+  const [taxiDetail, setTaxiDetail] = useState<ClientMissionRow | null>(null);
+  const [taxiBooking, setTaxiBooking] = useState(false);
 
-  // Courses taxi liées aux séjours (bandeau "Taxi réservé" + bouton "Détails")
+  // Toutes les courses taxi du client : bandeau "Taxi réservé" (onglet Logement)
+  // + liste complète de l'onglet "Taxi" (séjours liés ou courses indépendantes).
   const refreshTaxiMissions = async () => {
     try {
       const me = await apiClients.getMe();
       const rows = await getClientMissions(me.id);
-      const map: Record<string, ClientMissionRow> = {};
-      const isActive = (s: string) => s === 'pending' || s === 'accepted' || s === 'in_progress';
-      for (const row of rows) {
-        if (!row.reservation_id) continue;
-        const existing = map[row.reservation_id];
-        if (!existing || (isActive(row.status) && !isActive(existing.status))) {
-          map[row.reservation_id] = row;
-        }
-      }
-      setTaxiByReservation(map);
+      setTaxiMissions(rows);
     } catch {
       // Pas de course ou profil indisponible : on n'affiche pas le bandeau.
+    } finally {
+      setTaxiLoading(false);
     }
   };
   useEffect(() => { void refreshTaxiMissions(); }, []);
+  const taxiByReservation = useMemo(() => {
+    const map: Record<string, ClientMissionRow> = {};
+    const isActive = (s: string) => s === 'pending' || s === 'accepted' || s === 'in_progress';
+    for (const row of taxiMissions) {
+      if (!row.reservation_id) continue;
+      const existing = map[row.reservation_id];
+      if (!existing || (isActive(row.status) && !isActive(existing.status))) {
+        map[row.reservation_id] = row;
+      }
+    }
+    return map;
+  }, [taxiMissions]);
 
   useEffect(() => {
     let cancelled = false;
@@ -225,6 +244,15 @@ export default function ClientReservations({
   const recentMessages = useMemo(() => [...conversations]
     .sort((a, b) => (b.last_message_at ?? b.created_at ?? '').localeCompare(a.last_message_at ?? a.created_at ?? ''))
     .slice(0, 2), [conversations]);
+  // Courses en cours/actives d'abord, puis les plus récentes.
+  const taxiSorted = useMemo(() => {
+    const rank: Record<string, number> = { in_progress: 0, accepted: 1, pending: 2, completed: 3, cancelled: 4 };
+    return [...taxiMissions].sort((a, b) => {
+      const d = (rank[a.status] ?? 9) - (rank[b.status] ?? 9);
+      if (d !== 0) return d;
+      return (b.pickup_time || b.created_at).localeCompare(a.pickup_time || a.created_at);
+    });
+  }, [taxiMissions]);
 
   const resetFilters = () => { setTab('toutes'); setPeriode('toutes'); setVille(''); setStatutFilter(''); };
   const tabs: { id: TabId; label: string }[] = [
@@ -233,6 +261,10 @@ export default function ClientReservations({
     { id: 'encours', label: 'En cours' },
     { id: 'terminees', label: 'Terminées' },
     { id: 'annulees', label: 'Annulées' },
+  ];
+  const categoryTabs: { id: 'logement' | 'taxi'; label: string; icon: string; count: number }[] = [
+    { id: 'logement', label: 'Logement', icon: 'apartment', count: counts.toutes },
+    { id: 'taxi', label: 'Taxi', icon: 'local_taxi', count: taxiMissions.length },
   ];
   const nav = [
     { label: 'Accueil', short: 'Accueil', icon: 'home', href: `${base}/compte`, active: false },
@@ -362,6 +394,77 @@ export default function ClientReservations({
               </div>
               {showPay && <button type="button" className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-lg hover:opacity-95 transition-colors duration-state-change disabled:opacity-60" disabled={payingId === r.id} onClick={() => onPay?.(r)}><ClientIcon name="credit_card" className="text-title-sm" />{payingId === r.id ? 'Paiement…' : 'Payer maintenant'}</button>}
             </div>
+          </div>
+        </div>
+      </article>
+    );
+  };
+
+  const renderTaxiCard = (m: ClientMissionRow) => {
+    const st = TAXI_STATUT[m.status] ?? TAXI_STATUT.pending;
+    const price = Number(m.price);
+    const dt = m.pickup_time ? new Date(m.pickup_time) : new Date(m.created_at);
+    const driverName = [m.driver_first_name, m.driver_last_name].filter(Boolean).join(' ');
+    const vehicleLabel = [m.brand, m.model].filter(Boolean).join(' ') || 'Véhicule';
+    return (
+      <article key={m.id} className="rounded-lg bg-light-surface-container-lowest shadow-sm overflow-hidden">
+        <div className="p-gutter-md sm:p-gutter-lg flex flex-col gap-gutter-md">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
+              <span className="w-10 h-10 rounded-lg bg-light-secondary-container text-light-on-secondary-container flex items-center justify-center shrink-0">
+                <ClientIcon name="local_taxi" className="text-title-lg" />
+              </span>
+              <div className="flex flex-col gap-1 min-w-0">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <h2 className="font-headline text-title-lg text-light-on-surface">Course taxi</h2>
+                  <span role="status" className={`inline-flex items-center px-2.5 py-0.5 rounded-full font-label text-label-md ${st.badge}`}>{st.label}</span>
+                  {m.reservation_id && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-md">
+                      <ClientIcon name="luggage" className="text-label-md" />
+                      Liée à un séjour
+                    </span>
+                  )}
+                </div>
+                <p className="text-body-sm text-light-on-surface-variant tabular-nums">
+                  {Number.isNaN(dt.getTime())
+                    ? `Créée le ${formatShortDate(m.created_at.slice(0, 10))}`
+                    : `${dt.toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })} à ${dt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`}
+                </p>
+              </div>
+            </div>
+            <div className="sm:text-right shrink-0">
+              <p className="font-headline text-title-lg text-light-primary-container tabular-nums">
+                {Number.isFinite(price) && price > 0 ? `${formatPrice(price)} FCFA` : 'Prix à définir'}
+              </p>
+              <p className="font-label text-label-md text-light-on-surface-variant">
+                {m.is_paid ? 'Payée' : m.price_finalized_at ? 'À payer' : 'Prix estimé'}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-col gap-2 py-2.5 px-3 rounded-md bg-light-surface-container-low text-body-sm text-light-on-surface">
+            <div className="flex items-center gap-2 min-w-0">
+              <ClientIcon name="my_location" className="text-title-sm text-light-secondary shrink-0" />
+              <span className="truncate">{m.pickup_address}</span>
+            </div>
+            <div className="flex items-center gap-2 min-w-0">
+              <ClientIcon name="location_on" className="text-title-sm text-light-primary-container shrink-0" />
+              <span className="truncate">{m.destination_address}</span>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-body-sm text-light-on-surface-variant">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <span className="inline-flex items-center gap-1.5">
+                <ClientIcon name="route" className="text-title-sm text-light-primary-container" />
+                {vehicleLabel}{m.license_plate ? ` · ${m.license_plate}` : ''}
+              </span>
+              {driverName && (
+                <span className="inline-flex items-center gap-1.5">
+                  <ClientIcon name="person" className="text-title-sm text-light-secondary" />
+                  {driverName}
+                </span>
+              )}
+            </div>
+            <button type="button" onClick={() => setTaxiDetail(m)} className="inline-flex items-center justify-center px-3.5 py-2 rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-primary-container font-label text-label-md hover:bg-light-surface-container-low transition-colors duration-state-change">Voir les détails</button>
           </div>
         </div>
       </article>
@@ -539,7 +642,21 @@ export default function ClientReservations({
         </section>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
-          <div className="lg:col-span-8 flex flex-col gap-gutter-md">
+          <div className={`${category === 'logement' ? 'lg:col-span-8' : 'lg:col-span-12'} flex flex-col gap-gutter-md`}>
+            <div role="tablist" aria-label="Catégorie de réservation" className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-light-surface-container-lowest shadow-sm">
+              {categoryTabs.map((ct) => {
+                const active = category === ct.id;
+                return (
+                  <button key={ct.id} type="button" role="tab" aria-selected={active} onClick={() => setCategory(ct.id)} className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-md font-label text-label-md transition-colors duration-state-change ${active ? 'bg-light-primary-container text-light-on-primary' : 'text-light-on-surface-variant hover:bg-light-surface-container-low'}`}>
+                    <ClientIcon name={ct.icon} className="text-title-sm" />
+                    <span>{ct.label}</span>
+                    <span className={active ? 'px-1.5 py-0.5 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-md tabular-nums' : 'tabular-nums'}>{ct.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {category === 'logement' && (<>
             <div role="tablist" aria-label="Filtrer par statut de séjour" className="rounded-lg bg-light-surface-container-lowest p-1.5 shadow-sm flex items-center gap-1 overflow-x-auto">
               {tabs.map((t) => {
                 const active = tab === t.id;
@@ -627,8 +744,32 @@ export default function ClientReservations({
               </div>
             )}
             {reviewsError && <p className="rounded-lg bg-primary-95 text-light-primary-container px-4 py-3 text-body-sm" role="status">Impossible de charger vos avis.</p>}
+            </>)}
+
+            {category === 'taxi' && (
+              <div className="flex flex-col gap-gutter-md">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-body-sm text-light-on-surface-variant">Vos courses taxi — liées à un séjour ou réservées ponctuellement.</p>
+                  <button type="button" onClick={() => setTaxiBooking(true)} className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-md hover:opacity-95 transition-colors duration-state-change shrink-0">
+                    <ClientIcon name="local_taxi" className="text-title-sm" />
+                    Réserver un taxi
+                  </button>
+                </div>
+                {taxiLoading ? (
+                  <div className="rounded-lg bg-light-surface-container-lowest shadow-sm p-8 text-center text-body-sm text-light-on-surface-variant">Chargement de vos courses…</div>
+                ) : taxiSorted.length === 0 ? (
+                  <div className="rounded-lg bg-light-surface-container-lowest shadow-sm p-8 text-center">
+                    <ClientIcon name="local_taxi" className="text-[40px] text-light-secondary" />
+                    <p className="font-headline text-title-md text-light-on-surface mt-2">Aucune course pour le moment</p>
+                    <p className="text-body-sm text-light-on-surface-variant mt-1">Réservez un taxi pour vos déplacements, avec ou sans séjour.</p>
+                    <button type="button" onClick={() => setTaxiBooking(true)} className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-md">Réserver un taxi</button>
+                  </div>
+                ) : taxiSorted.map(renderTaxiCard)}
+              </div>
+            )}
           </div>
 
+          {category === 'logement' && (
           <aside aria-label="Récapitulatif et actions rapides" className="lg:col-span-4 flex flex-col gap-gutter-md">
             <section className="rounded-lg bg-light-primary-container text-light-on-primary p-gutter-md flex flex-col gap-3 shadow-md">
               <div className="flex items-center justify-between">
@@ -704,6 +845,7 @@ export default function ClientReservations({
               <Link to={`${base}/contact`} className="w-full inline-flex items-center justify-center px-4 py-2 rounded-full bg-light-primary-container text-light-on-primary font-label text-label-md hover:bg-primary-20 transition-colors duration-state-change">Contacter le support</Link>
             </section>
           </aside>
+          )}
         </div>
       </main>
 
@@ -722,6 +864,46 @@ export default function ClientReservations({
           mission={taxiByReservation[taxiModalRes.id] ?? null}
           onMissionCreated={() => { void refreshTaxiMissions(); }}
         />
+      )}
+
+      {taxiDetail && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Détails de la course taxi"
+          className="cdash-maq fixed inset-0 z-50 bg-light-primary/60 flex items-start sm:items-center justify-center p-4 overflow-y-auto font-body"
+          onKeyDown={(e) => { if (e.key === 'Escape') { setTaxiDetail(null); void refreshTaxiMissions(); } }}
+        >
+          <div className="w-full max-w-2xl my-auto">
+            <TaxiBookingFlow
+              mode="standalone"
+              reservationId={null}
+              mission={taxiDetail}
+              onMissionCreated={() => { void refreshTaxiMissions(); }}
+              onClose={() => { setTaxiDetail(null); void refreshTaxiMissions(); }}
+            />
+          </div>
+        </div>
+      )}
+
+      {taxiBooking && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Réserver un taxi"
+          className="cdash-maq fixed inset-0 z-50 bg-light-primary/60 flex items-start sm:items-center justify-center p-4 overflow-y-auto font-body"
+          onKeyDown={(e) => { if (e.key === 'Escape') { setTaxiBooking(false); void refreshTaxiMissions(); } }}
+        >
+          <div className="w-full max-w-2xl my-auto">
+            <TaxiBookingFlow
+              mode="standalone"
+              reservationId={null}
+              mission={null}
+              onMissionCreated={() => { void refreshTaxiMissions(); }}
+              onClose={() => { setTaxiBooking(false); void refreshTaxiMissions(); }}
+            />
+          </div>
+        </div>
       )}
     </div>
   );

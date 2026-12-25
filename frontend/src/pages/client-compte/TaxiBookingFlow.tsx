@@ -32,6 +32,24 @@ import ClientIcon from '../../components/client/ClientIcon';
  * prix définitif et du paiement PawaPay.
  */
 
+/** Date du jour (YYYY-MM-DD) dans le fuseau horaire local — défaut du formulaire. */
+function localTodayIso(): string {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+/**
+ * Formate la distance d'une course en kilomètres (séparateur décimal
+ * français), ou `null` si la distance est inconnue / nulle (trajet non
+ * géocodé ou provider indisponible).
+ */
+function formatDistanceKm(meters: number | null | undefined): string | null {
+  if (meters == null || !Number.isFinite(meters) || meters <= 0) return null;
+  const km = meters / 1000;
+  const value = km >= 10 ? Math.round(km) : Math.round(km * 10) / 10;
+  return `${String(value).replace('.', ',')} km`;
+}
+
 type ModalStep = 'form' | 'confirm' | 'details';
 
 export type TaxiBookingMode = 'standalone' | 'with_reservation';
@@ -128,7 +146,9 @@ export default function TaxiBookingFlow({
   const [destinationSuggestions, setDestinationSuggestions] = useState<GeocodeResult[]>([]);
   const [destinationSuggestOpen, setDestinationSuggestOpen] = useState(false);
   const [destinationSearching, setDestinationSearching] = useState(false);
-  const [date, setDate] = useState(defaultDate);
+  // Date par défaut = aujourd'hui : sans cela `dateTimeIso` restait `null`
+  // (champ date vide) et la recherche de véhicules n'était jamais déclenchée.
+  const [date, setDate] = useState(() => defaultDate || localTodayIso());
   const [time, setTime] = useState('14:00');
   const [phone, setPhone] = useState('');
 
@@ -157,6 +177,8 @@ export default function TaxiBookingFlow({
     route: string;
     datetime: string;
     phone: string;
+    /** Distance de la course (prise en charge → destination) en mètres. */
+    tripDistanceMeters?: number | null;
   } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -232,7 +254,7 @@ export default function TaxiBookingFlow({
       setDestination(defaultDestination);
       setDestinationCoords(null);
       setDestinationSuggestions([]);
-      setDate(defaultDate);
+      setDate(defaultDate || localTodayIso());
       setVehicles([]);
       setSelectedIdx(0);
       setConfirmInfo(null);
@@ -241,19 +263,29 @@ export default function TaxiBookingFlow({
 
   // Géocodage de la prise en charge (suggestions)
   useEffect(() => {
-    if (!open || pickupCoords) { setSuggestions([]); return; }
+    if (!open) return;
     const q = pickup.trim();
     if (q.length < 3) { setSuggestions([]); return; }
     let alive = true;
     const t = window.setTimeout(() => {
       setPickupSearching(true);
       searchGeocode(q, market)
-        .then((res) => { if (alive) setSuggestions(res); })
+        .then((res) => {
+          if (!alive) return;
+          setSuggestions(res);
+          // La simple saisie clavier doit suffire pour déclencher la recherche
+          // de véhicules : on pré-sélectionne la meilleure suggestion (les
+          // coordonnées ne sont écrasées que si elles sont encore nulles — un
+          // clic sur une suggestion ou une nouvelle frappe garde la main).
+          if (res.length > 0) {
+            setPickupCoords((prev) => prev ?? { lat: res[0].lat, lng: res[0].lng });
+          }
+        })
         .catch(() => { if (alive) setSuggestions([]); })
         .finally(() => { if (alive) setPickupSearching(false); });
     }, 350);
     return () => { alive = false; window.clearTimeout(t); };
-  }, [open, pickup, pickupCoords, market]);
+  }, [open, pickup, market]);
 
   // Géocodage de la destination en mode indépendant (suggestions)
   useEffect(() => {
@@ -355,7 +387,6 @@ export default function TaxiBookingFlow({
       pickupCoords: !!pickupCoords,
       destinationCoords: !!destinationCoords,
       dateTimeIso,
-      destination: destination.trim(),
     });
 
     // Si tous les champs sont remplis et qu'on n'a pas encore de véhicules, lancer la recherche
@@ -661,6 +692,7 @@ export default function TaxiBookingFlow({
         route: `${pickup.trim()} → ${destination.trim()}`,
         datetime: `${date} · ${time}`,
         phone: phone.trim(),
+        tripDistanceMeters: res.tripDistanceMeters ?? null,
       });
       setStep('confirm');
       onMissionCreated?.(res.missionId);
@@ -816,6 +848,7 @@ export default function TaxiBookingFlow({
                   {vehicles.map((v, i) => {
                     const active = i === selectedIdx;
                     const label = [v.brand, v.model].filter(Boolean).join(' ') || 'Véhicule';
+                    const tripKm = formatDistanceKm(v.tripDistanceMeters ?? v.pricing?.tripDistanceMeters);
                     return (
                       <button
                         key={v.id}
@@ -832,6 +865,12 @@ export default function TaxiBookingFlow({
                         <div className="flex flex-col gap-0.5">
                           <span className="font-headline text-title-sm text-light-on-surface truncate">{label}</span>
                           <span className="text-body-sm text-light-on-surface-variant truncate">{v.driverName || 'Chauffeur vérifié'}</span>
+                          {tripKm && (
+                            <span className="inline-flex items-center gap-1 text-body-sm text-light-on-surface-variant tabular-nums">
+                              <ClientIcon name="route" className="text-label-md shrink-0" />
+                              Course d’environ {tripKm}
+                            </span>
+                          )}
                           <span className={`font-label text-label-md tabular-nums pt-0.5 ${active ? 'text-light-secondary' : 'text-light-primary-container'}`}>
                             {v.estimatedPrice != null ? `${formatPrice(v.estimatedPrice)} FCFA` : 'Prix au trajet'}
                           </span>
@@ -1000,6 +1039,12 @@ export default function TaxiBookingFlow({
                 <span className="text-light-on-surface-variant">Trajet</span>
                 <span className="font-label text-label-md text-light-on-surface text-right break-all">{confirmInfo.route}</span>
               </div>
+              {formatDistanceKm(confirmInfo.tripDistanceMeters) && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-light-on-surface-variant">Distance</span>
+                  <span className="font-label text-label-md text-light-on-surface tabular-nums">≈ {formatDistanceKm(confirmInfo.tripDistanceMeters)}</span>
+                </div>
+              )}
               <div className="flex items-center justify-between gap-2">
                 <span className="text-light-on-surface-variant">Date et heure</span>
                 <span className="font-label text-label-md text-light-on-surface tabular-nums">{confirmInfo.datetime}</span>
@@ -1171,6 +1216,15 @@ export default function TaxiBookingFlow({
                   {summary?.destinationAddress || destination}
                 </span>
               </div>
+              {(() => {
+                const km = formatDistanceKm(summary?.tripDistanceMeters);
+                return km ? (
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-light-on-surface-variant shrink-0">Distance</span>
+                    <span className="font-label text-label-md text-light-on-surface tabular-nums">≈ {km}</span>
+                  </div>
+                ) : null;
+              })()}
               <div className="flex items-center justify-between gap-3">
                 <span className="text-light-on-surface-variant shrink-0">Date et heure</span>
                 <span className="font-label text-label-md text-light-on-surface tabular-nums">
