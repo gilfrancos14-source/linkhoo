@@ -32,7 +32,7 @@ cd "$REPO_ROOT"
 step "3/5 Déploiement de l'API (migrations + redémarrage des conteneurs)"
 ./deploy/deploy.sh
 
-step "4/5 Nginx (HSTS + CSP corrigés : clerk.linkehoo.com, cdn.protect.clerk.com, worker-src, style-src)"
+step "4/5 Nginx (HSTS + CSP corrigés : clerk.linkehoo.com, protect.clerk.com, challenges.cloudflare.com, worker-src, style-src)"
 sudo cp deploy/nginx/ilehya.conf /etc/nginx/sites-available/ilehya
 sudo ln -sf /etc/nginx/sites-available/ilehya /etc/nginx/sites-enabled/ilehya
 sudo nginx -t
