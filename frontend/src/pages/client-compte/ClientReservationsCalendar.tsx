@@ -27,13 +27,10 @@ function statutOf(r: ClientMineReservationData): string {
   return 'en_attente';
 }
 function totalOf(r: ClientMineReservationData): number | null {
-  if (!r.montant) return null;
-  const a = new Date(r.date_debut);
-  const b = new Date(r.date_fin);
-  const nights = Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())
-    ? 1
-    : Math.max(1, Math.round((b.getTime() - a.getTime()) / DAY));
-  return r.montant * nights;
+  // `montant` est déjà le total facturé par le backend (prix × durée,
+  // promo déduite) : ne pas le recomplacer par le nombre de nuits.
+  if (typeof r.montant !== 'number' || r.montant <= 0) return null;
+  return r.montant;
 }
 
 interface Props {
@@ -132,7 +129,14 @@ export default function ClientReservationsCalendar({ reservations, todayIso, onD
       {selected && (() => {
         const canPay = !!onPay && canPayReservation(selected.payment_status, selected.statut);
         const deadline = selected.cancellation_deadline ? new Date(selected.cancellation_deadline) : null;
-        const cancellable = !deadline || Number.isNaN(deadline.getTime()) ? true : deadline.getTime() >= Date.now();
+        // Seules les réservations confirmées sont soumises à la fenêtre 24 h
+        // (règle serveur identique) : une demande `en_attente` reste annulable
+        // librement, même après sa date d'arrivée.
+        const cancellable =
+          selected.statut !== 'confirmee' ||
+          !deadline ||
+          Number.isNaN(deadline.getTime()) ||
+          deadline.getTime() >= Date.now();
         const showCancel = !canPay && !!onCancel && selected.statut !== 'annulee' && cancellable;
         const isCancelling = cancellingId === selected.id;
         return (

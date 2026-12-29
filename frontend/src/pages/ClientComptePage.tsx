@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback, type FormEvent } from 'react';
 import { motion } from 'framer-motion';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useUser, useAuth } from '@clerk/clerk-react';
 import { useHomePath } from '../hooks/useHomePath';
 import { useClientUnread } from '../hooks/useClientUnread';
 import { useFavorites } from '../contexts/FavoritesContext';
-import { setAuthTokenGetter, apiClients, apiReviews, type ClientMineReservationData, type ReservationPaymentStatus, type ReviewData } from '../lib/api';
+import { setAuthTokenGetter, apiClients, apiReviews, apiMessages, ApiError, type ClientMineReservationData, type ReservationPaymentStatus, type ReviewData } from '../lib/api';
 import { getMyReservations, cancelMyReservation, startReservationPayment } from '../lib/reservations';
 import { redirectTo } from '../lib/navigation';
 import { marketByCode, type MarketCode } from '../config/markets';
@@ -22,6 +22,7 @@ import ClientTaxiNotificationToast from './client-compte/ClientTaxiNotificationT
 
 export default function ClientComptePage() {
     const homePath = useHomePath();
+    const navigate = useNavigate();
     const unreadMessages = useClientUnread();
     const { user } = useUser();
     const { getToken, isLoaded } = useAuth();
@@ -110,12 +111,44 @@ export default function ClientComptePage() {
   );
 
   const handleCancel = async (id: string) => {
-    if (
-      !window.confirm(
-        "Annuler cette réservation ? Le remboursement vous sera versé à 97 % du montant (frais d'annulation de 3 %).",
-      )
-    )
-      return;
+    const reservation = reservations.find((r) => r.id === id);
+    // En cas de refus serveur (fenêtre 24 h dépassée), proposer d'écrire au
+    // gérant plutôt que de laisser le client sans issue.
+    const contactGerant = async () => {
+      if (reservation?.room_id) {
+        try {
+          const conversation = await apiMessages.getOrCreateConversation(reservation.room_id);
+          navigate(`${homePath}/messages/${conversation.id}`);
+          return;
+        } catch {
+          // Repli ci-dessous : boîte de réception.
+        }
+      }
+      navigate(`${homePath}/messages`);
+    };
+    // Dialog de confirmation informatif : même règle serveur que le backend
+    // (frais 3 % plafonnés au montant pour une confirmée ; demande en attente
+    // annulable librement, sans frais).
+    let confirmMessage = 'Annuler cette réservation ?';
+    if (reservation?.statut === 'confirmee') {
+      const montant = reservation.montant;
+      if (montant != null && montant > 0) {
+        const fee = Math.min(montant, Math.round((montant * 3) / 100));
+        const refund = montant - fee;
+        confirmMessage =
+          `Annuler cette réservation ? Remboursement estimé : ` +
+          `${refund.toLocaleString('fr-FR')} FCFA` +
+          (fee > 0
+            ? ` (frais d'annulation : ${fee.toLocaleString('fr-FR')} FCFA).`
+            : '.');
+      } else {
+        confirmMessage =
+          "Annuler cette réservation ? Le remboursement vous sera versé à 97 % du montant (frais d'annulation de 3 %).";
+      }
+    } else if (reservation?.statut === 'en_attente') {
+      confirmMessage = 'Annuler cette demande ? Annulation libre, sans frais.';
+    }
+    if (!window.confirm(confirmMessage)) return;
     setCancellingId(id);
     setError('');
     setCancelNotice('');
@@ -162,7 +195,16 @@ export default function ClientComptePage() {
         );
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Impossible d\'annuler la réservation.');
+      const message = err instanceof Error ? err.message : "Impossible d'annuler la réservation.";
+      // Fenêtre dépassée (403 CANCELLATION_DEADLINE_PASSED) : proposer le
+      // contact du gérant comme alternative à l'annulation bloquée.
+      if (err instanceof ApiError && err.status === 403) {
+        if (window.confirm(`${message}\n\nVoulez-vous écrire au gérant pour trouver un arrangement ?`)) {
+          void contactGerant();
+          return;
+        }
+      }
+      setError(message);
     } finally {
       setCancellingId(null);
     }

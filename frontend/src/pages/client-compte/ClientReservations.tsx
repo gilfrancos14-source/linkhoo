@@ -158,6 +158,7 @@ export default function ClientReservations({
   const [category, setCategory] = useState<'logement' | 'taxi'>('logement');
   const [taxiDetail, setTaxiDetail] = useState<ClientMissionRow | null>(null);
   const [taxiBooking, setTaxiBooking] = useState(false);
+  const [messageOpeningId, setMessageOpeningId] = useState<string | null>(null);
 
   // Toutes les courses taxi du client : bandeau "Taxi réservé" (onglet Logement)
   // + liste complète de l'onglet "Taxi" (séjours liés ou courses indépendantes).
@@ -214,6 +215,25 @@ export default function ClientReservations({
   const todayIso = new Date().toISOString().slice(0, 10);
 
   const handleSignOut = async () => { clearSessionCaches(); await signOut({ redirectUrl: base }); };
+
+  // « Écrire au gérant » depuis une réservation : ouvre (ou récupère) la
+  // conversation liée à la chambre, comme sur la fiche logement. Repli sur la
+  // boîte de réception si la chambre ou la conversation est injoignable.
+  const contactGerant = async (r: ClientMineReservationData) => {
+    if (!r.room_id) {
+      navigate(`${base}/messages`);
+      return;
+    }
+    setMessageOpeningId(r.id);
+    try {
+      const conversation = await apiMessages.getOrCreateConversation(r.room_id);
+      navigate(`${base}/messages/${conversation.id}`);
+    } catch {
+      navigate(`${base}/messages`);
+    } finally {
+      setMessageOpeningId(null);
+    }
+  };
 
   const towns = useMemo(() => {
     const seen = new Set<string>();
@@ -279,8 +299,9 @@ export default function ClientReservations({
   const renderCard = (r: ClientMineReservationData) => {
     const statut = visualStatut(r, todayIso);
     const style = STATUT_STYLES[statut];
-    const nights = nightsOf(r);
-    const total = r.montant ? r.montant * nights : null;
+    // `montant` est déjà le total facturé par le backend (prix × durée,
+    // promo déduite) : ne pas le recomplacer par le nombre de nuits.
+    const total = typeof r.montant === 'number' && r.montant > 0 ? r.montant : null;
     const paymentLabel = r.payment_status ? paymentLabels[r.payment_status] : null;
     const canReview = !reviewsError && reviewable.some((x) => x.id === r.id);
     // Modale encore ouverte sur cet après envoi réussi, ou avis déjà publié.
@@ -296,7 +317,14 @@ export default function ClientReservations({
     const showSuivi = statut === 'en_cours';
     const showPay = !showSuivi && canPay;
     const deadline = r.cancellation_deadline ? new Date(r.cancellation_deadline) : null;
-    const cancellable = !deadline || Number.isNaN(deadline.getTime()) ? true : deadline.getTime() >= Date.now();
+    // Seules les réservations confirmées sont soumises à la fenêtre 24 h (règle
+    // serveur identique) : une demande `en_attente` reste annulable librement,
+    // même après sa date d'arrivée. Sans deadline exploitable, on ne bloque pas.
+    const cancellable =
+      r.statut !== 'confirmee' ||
+      !deadline ||
+      Number.isNaN(deadline.getTime()) ||
+      deadline.getTime() >= Date.now();
     const showCancel = !showPay && r.statut !== 'annulee';
     const detailPath = r.room_id ? `${base}/chambre/${r.room_id}` : `${base}/recherche`;
     const taxiMission = taxiByReservation[r.id] ?? null;
@@ -388,8 +416,21 @@ export default function ClientReservations({
                     {reviewLabel}
                   </button>
                 )}
-                {showCancel && !cancellable && <p className="basis-full text-body-sm text-light-on-surface-variant">Annulation impossible : elle doit être faite au moins 24 h avant la date d'arrivée.</p>}
-                {showSuivi && <button type="button" className="inline-flex items-center justify-center px-3.5 py-2 rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-primary-container font-label text-label-md hover:bg-light-surface-container-low transition-colors duration-state-change disabled:opacity-60" disabled={cancellingId === r.id} onClick={() => onCancel(r.id)}>{cancellingId === r.id ? 'Annulation…' : 'Annuler'}</button>}
+                {showCancel && !cancellable && (
+                  <div className="basis-full flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5 px-3 rounded-md bg-light-surface-container-low text-body-sm text-light-on-surface-variant">
+                    <span>Annulation impossible : elle doit être faite au moins 24 h avant la date d'arrivée. Écrivez au gérant pour trouver un arrangement.</span>
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1.5 font-label text-label-md text-light-primary-container underline hover:opacity-80 disabled:opacity-60"
+                      disabled={messageOpeningId === r.id}
+                      onClick={() => void contactGerant(r)}
+                    >
+                      <ClientIcon name="chat_bubble" className="text-title-sm" />
+                      {messageOpeningId === r.id ? 'Ouverture…' : 'Écrire au gérant'}
+                    </button>
+                  </div>
+                )}
+                {showSuivi && cancellable && <button type="button" className="inline-flex items-center justify-center px-3.5 py-2 rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-primary-container font-label text-label-md hover:bg-light-surface-container-low transition-colors duration-state-change disabled:opacity-60" disabled={cancellingId === r.id} onClick={() => onCancel(r.id)}>{cancellingId === r.id ? 'Annulation…' : 'Annuler'}</button>}
                 {showCancel && !showSuivi && cancellable && <button type="button" className="inline-flex items-center justify-center px-3.5 py-2 rounded-full border border-light-outline-variant bg-light-surface-container-lowest text-light-primary-container font-label text-label-md hover:bg-light-surface-container-low transition-colors duration-state-change disabled:opacity-60" disabled={cancellingId === r.id} onClick={() => onCancel(r.id)}>{cancellingId === r.id ? 'Annulation…' : 'Annuler la réservation'}</button>}
               </div>
               {showPay && <button type="button" className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-light-secondary text-light-on-secondary font-label text-label-lg hover:opacity-95 transition-colors duration-state-change disabled:opacity-60" disabled={payingId === r.id} onClick={() => onPay?.(r)}><ClientIcon name="credit_card" className="text-title-sm" />{payingId === r.id ? 'Paiement…' : 'Payer maintenant'}</button>}
@@ -821,7 +862,7 @@ export default function ClientReservations({
                 <h2 className="font-headline text-title-md text-light-on-surface">Actions rapides</h2>
               </div>
               {upcoming.slice(0, 2).map((r) => {
-                const total = r.montant ? r.montant * nightsOf(r) : null;
+                const total = typeof r.montant === 'number' && r.montant > 0 ? r.montant : null;
                 const canPay = !!onPay && canPayReservation(r.payment_status, r.statut);
                 if (!canPay || total === null) return null;
                 return (
