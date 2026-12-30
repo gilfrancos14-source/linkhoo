@@ -1271,7 +1271,9 @@ router.post(
 
       try {
         const outcome = await createAdminRefund(parsed.data, req.admin!.adminId);
-        res.status(201).json({ outcome });
+        // 201 uniquement si une ligne de remboursement a été créée ; un
+        // « déjà remboursé » ou un motif non payé reste un 200 informatif.
+        res.status(outcome.requested ? 201 : 200).json({ outcome });
       } catch (err) {
         if (!sendRefundError(res, err)) throw err;
       }
