@@ -11,6 +11,7 @@ import {
   getAvailableVehicles,
   getTaxiMissionSummary,
   getTaxiVehicleDetail,
+  resolveMapLink,
   searchGeocode,
 } from '../../services/taxi';
 import type {
@@ -48,6 +49,13 @@ function formatDistanceKm(meters: number | null | undefined): string | null {
   const km = meters / 1000;
   const value = km >= 10 ? Math.round(km) : Math.round(km * 10) / 10;
   return `${String(value).replace('.', ',')} km`;
+}
+
+/** Détecte un lien Google Maps (URL longue ou lien court maps.app.goo.gl). */
+const MAP_LINK_RE = /https?:\/\/(www\.)?(google\.[^/\s]+\/maps|maps\.app\.goo\.gl|goo\.gl\/maps)/i;
+
+function isMapLink(value: string): boolean {
+  return MAP_LINK_RE.test(value.trim());
 }
 
 type ModalStep = 'form' | 'confirm' | 'details';
@@ -144,6 +152,9 @@ export default function TaxiBookingFlow({
   const [destinationSuggestions, setDestinationSuggestions] = useState<GeocodeResult[]>([]);
   const [destinationSuggestOpen, setDestinationSuggestOpen] = useState(false);
   const [destinationSearching, setDestinationSearching] = useState(false);
+  // Résolution d'un lien Google Maps collé à la place d'une saisie d'adresse
+  const [mapLinkBusy, setMapLinkBusy] = useState(false);
+  const [mapLinkError, setMapLinkError] = useState<string | null>(null);
   // Date par défaut = aujourd'hui : sans cela `dateTimeIso` restait `null`
   // (champ date vide) et la recherche de véhicules n'était jamais déclenchée.
   const [date, setDate] = useState(() => defaultDate || localTodayIso());
@@ -242,6 +253,8 @@ export default function TaxiBookingFlow({
       setPickup('');
       setPickupCoords(null);
       setSuggestions([]);
+      setMapLinkBusy(false);
+      setMapLinkError(null);
       setDestination(defaultDestination);
       setDestinationCoords(null);
       setDestinationSuggestions([]);
@@ -252,11 +265,39 @@ export default function TaxiBookingFlow({
     }
   }, [open, mission, defaultDestination, defaultDate]);
 
+  /**
+   * Résout un lien Google Maps collé dans un champ de lieu : le backend en
+   * extrait les coordonnées puis le nom du lieu (reverse geocoding ORS /
+   * Google / Nominatim). Retourne `true` si la valeur est bien un lien
+   * (résolution lancée), `false` sinon.
+   */
+  const resolveMapLinkIfNeeded = (raw: string, apply: (r: GeocodeResult) => void): boolean => {
+    const v = raw.trim();
+    if (!isMapLink(v)) return false;
+    setMapLinkBusy(true);
+    setMapLinkError(null);
+    resolveMapLink(v)
+      .then((r) => {
+        if (r) {
+          apply(r);
+        } else {
+          setMapLinkError('Lien Google Maps non reconnu. Dans Google Maps, utilize « Partager » → « Copier le lien », puis collez-le ici.');
+        }
+      })
+      .catch(() => {
+        setMapLinkError('Impossible de résoudre ce lien Google Maps. Vérifiez le lien ou saisissez l’adresse manuellement.');
+      })
+      .finally(() => setMapLinkBusy(false));
+    return true;
+  };
+
   // Géocodage de la prise en charge (suggestions)
   useEffect(() => {
     if (!open) return;
     const q = pickup.trim();
-    if (q.length < 3) { setSuggestions([]); return; }
+    // Un lien Google Maps collé est résolu à part (resolveMapLinkIfNeeded) :
+    // chercher le texte de l'URL ne ramènerait que du bruit.
+    if (q.length < 3 || isMapLink(q)) { setSuggestions([]); return; }
     let alive = true;
     const t = window.setTimeout(() => {
       setPickupSearching(true);
@@ -288,7 +329,7 @@ export default function TaxiBookingFlow({
       return;
     }
     const q = destination.trim();
-    if (q.length < 3) { setDestinationSuggestions([]); return; }
+    if (q.length < 3 || isMapLink(q)) { setDestinationSuggestions([]); return; }
     let alive = true;
     const t = window.setTimeout(() => {
       setDestinationSearching(true);
@@ -695,9 +736,21 @@ export default function TaxiBookingFlow({
                     <input
                       type="text"
                       value={pickup}
-                      onChange={(e) => { setPickup(e.target.value); setPickupCoords(null); }}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setPickup(v);
+                        setPickupCoords(null);
+                        if (!resolveMapLinkIfNeeded(v, (r) => {
+                          setPickup(r.label);
+                          setPickupCoords({ lat: r.lat, lng: r.lng });
+                          setSuggestions([]);
+                          setSuggestOpen(false);
+                        })) {
+                          setSuggestions([]);
+                        }
+                      }}
                       onFocus={() => setSuggestOpen(true)}
-                      placeholder="Adresse ou point de départ"
+                      placeholder="Adresse ou point de départ (ou collez un lien Google Maps)"
                       className="w-full border-0 p-0 bg-transparent text-body-sm text-light-on-surface focus:ring-0"
                     />
                     {pickupSearching && <ClientIcon name="progress_activity" className="text-title-sm text-light-on-surface-variant animate-spin" />}
@@ -732,11 +785,20 @@ export default function TaxiBookingFlow({
                       type="text"
                       value={destination}
                       onChange={(e) => {
-                        setDestination(e.target.value);
+                        const v = e.target.value;
+                        setDestination(v);
                         setDestinationCoords(null);
+                        if (!resolveMapLinkIfNeeded(v, (r) => {
+                          setDestination(r.label);
+                          setDestinationCoords({ lat: r.lat, lng: r.lng });
+                          setDestinationSuggestions([]);
+                          setDestinationSuggestOpen(false);
+                        })) {
+                          setDestinationSuggestions([]);
+                        }
                       }}
                       onFocus={() => mode === 'standalone' && setDestinationSuggestOpen(true)}
-                      placeholder="Adresse de destination"
+                      placeholder="Adresse de destination (ou lien Google Maps)"
                       className="w-full border-0 p-0 bg-transparent text-body-sm text-light-on-surface focus:ring-0"
                     />
                     {destinationSearching && <ClientIcon name="progress_activity" className="text-title-sm text-light-on-surface-variant animate-spin" />}
@@ -779,6 +841,15 @@ export default function TaxiBookingFlow({
                   </div>
                 </label>
               </div>
+
+              {(mapLinkBusy || mapLinkError) && (
+                <p
+                  className={mapLinkError ? 'text-body-sm text-light-error' : 'text-body-sm text-light-on-surface-variant'}
+                  role={mapLinkError ? 'alert' : 'status'}
+                >
+                  {mapLinkBusy ? 'Résolution du lien Google Maps…' : mapLinkError}
+                </p>
+              )}
 
               <label className="flex flex-col gap-1">
                 <span className="font-label text-label-md text-light-on-surface-variant">Numéro de téléphone</span>
