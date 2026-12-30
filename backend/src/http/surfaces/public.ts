@@ -14,6 +14,7 @@ import newsletterRouter from '../../routes/newsletter';
 import contactRouter from '../../routes/contact';
 import translationsRouter from '../../routes/translations';
 import publicConfigRouter from '../../routes/publicConfig';
+import { publicRouter as taxiPublicRouter } from '../../routes/taxi-bookings';
 
 /**
  * Surface publique — aucune authentification requise.
@@ -39,4 +40,5 @@ export const publicSurface = createSurface(null, [
   { path: '/contact', router: contactRouter },
   { path: '/translations', router: translationsRouter },
   { path: '/config', router: publicConfigRouter },
+  { path: '/taxi', router: taxiPublicRouter },
 ]);

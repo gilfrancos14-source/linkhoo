@@ -40,6 +40,8 @@ import { getResolvedOpenRouteServiceConfig } from '../config/distanceProvider';
 import type { LatLng } from '../services/routing/types';
 
 const router = Router();
+/** Surface publique (`/api/public/taxi`) : aucune authentification requise. */
+export const publicRouter = Router();
 /** Surface client (`/api/client/taxi`) : acteur déjà résolu par la surface. */
 export const clientRouter = Router();
 export const chauffeurRouter = Router();
@@ -287,10 +289,10 @@ const availableVehiclesValidators = () => [
   validateRequest,
 ];
 
-// Get available vehicles for a client's reservation
+// Get available vehicles for a trip (public : la consultation ne dépend pas
+// d'un compte client, seule la création de mission en exige un).
 const listAvailableVehicles = async (req: Request, res: Response) => {
   try {
-    console.log('[listAvailableVehicles] Requête reçue:', req.query);
     const { pickupTime, pickupLocation, destinationLocation } = req.query;
 
     // Parse pickup time
@@ -318,7 +320,17 @@ const listAvailableVehicles = async (req: Request, res: Response) => {
       });
     }
 
-    // Get available vehicles (drivers who are available and not on a mission)
+    // Get available vehicles (drivers who are available and not on a mission).
+    // NB : `drivers.is_online` n'est jamais alimenté par l'application (défaut
+    // `false`, la disponibilité réelle passe par `is_available`, cf. création
+    // de mission) : filtrer dessus masquait tous les chauffeurs.
+    // Le marché n'est filtré que s'il est explicitement demandé (segment de
+    // marché dans l'URL) ; sur `/taxi` sans marché, tous les chauffeurs
+    // disponibles sont proposés et tarifés selon leur propre marché.
+    const requestedMarket =
+      typeof req.query.market === 'string' && req.query.market.trim()
+        ? req.query.market.trim().toUpperCase()
+        : null;
     const availableVehicles = await pool.query(
       `SELECT v.id as vehicle_id, d.id as driver_id, d.first_name, d.last_name, 
               d.last_location, d.market as driver_market,
@@ -329,16 +341,14 @@ const listAvailableVehicles = async (req: Request, res: Response) => {
        JOIN vehicles v ON d.id = v.driver_id
        LEFT JOIN missions m ON d.id = m.driver_id AND m.status IN ('pending', 'accepted', 'in_progress')
        WHERE d.status = 'active' 
-         AND d.is_available = true 
-         AND d.is_online = true
+         AND d.is_available = true
          AND m.id IS NULL
          AND v.is_active = true
-       ORDER BY d.created_at ASC`
+         AND ($1::text IS NULL OR UPPER(COALESCE(d.market, 'CI')) = $1::text)
+       ORDER BY d.created_at ASC`,
+      [requestedMarket],
     );
-    
-    console.log('[listAvailableVehicles] Véhicules trouvés:', availableVehicles.rowCount);
 
-    const requestedMarket = typeof req.query.market === 'string' ? req.query.market : null;
     const defaultMarket = (requestedMarket || availableVehicles.rows[0]?.driver_market || 'CI').toString().toUpperCase();
 
     // Le trajet prise en charge → destination est commun à tous les chauffeurs.
@@ -384,7 +394,7 @@ const listAvailableVehicles = async (req: Request, res: Response) => {
     // approche (position du chauffeur → client) + trajet (client → destination).
     const vehicles = await Promise.all(
       availableVehicles.rows.map(async (vehicle) => {
-        const market = (requestedMarket || vehicle.driver_market || defaultMarket).toString().toUpperCase();
+        const market = (vehicle.driver_market || 'CI').toString().toUpperCase();
         const driverIdKey = String(vehicle.driver_id);
         const driverLocation = parseDriverLocation(vehicle.last_location);
         const approachLeg =
@@ -406,6 +416,7 @@ const listAvailableVehicles = async (req: Request, res: Response) => {
           licensePlate: vehicle.license_plate,
           photos: Array.isArray(vehicle.photos) ? vehicle.photos : [],
           currentMissionId: vehicle.current_mission_id ?? null,
+          market,
           ...pricingFieldsFromFare(fare),
         };
       })
@@ -413,8 +424,6 @@ const listAvailableVehicles = async (req: Request, res: Response) => {
 
     const firstFare = vehicles[0]?.pricing ?? null;
 
-    console.log('[listAvailableVehicles] Véhicules retournés:', vehicles.length);
-    
     res.json({
       vehicles,
       availableVehicles: vehicles, // compat
@@ -435,6 +444,7 @@ const listAvailableVehicles = async (req: Request, res: Response) => {
 };
 
 router.get('/available-vehicles', availableVehiclesValidators(), listAvailableVehicles);
+publicRouter.get('/vehicles', availableVehiclesValidators(), listAvailableVehicles);
 clientRouter.get('/vehicles', availableVehiclesValidators(), listAvailableVehicles);
 
 const vehicleDetailValidators = () => [

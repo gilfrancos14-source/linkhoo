@@ -46,6 +46,8 @@ export interface TaxiVehicle {
   licensePlate: string;
   photos: string[];
   currentMissionId: string | null;
+  /** Marché (pays) du chauffeur : détermine le marché de la mission créée. */
+  market?: string | null;
   estimatedPrice?: number | null;
   estimatedDurationMinutes?: number | null;
   pricing?: TaxiPricingQuote | null;
@@ -177,21 +179,27 @@ function appendJourneyParams(qs: URLSearchParams, params: TaxiJourneyParams) {
   if (params.market) qs.set('market', params.market);
 }
 
-/** Véhicules disponibles pour une course (client + créneau + trajet). */
+/**
+ * Véhicules disponibles pour une course (créneau + trajet).
+ * Endpoint public : la page `/taxi` permet de choisir un véhicule avant
+ * connexion (le compte client n'est requis qu'à la création de la mission).
+ */
 export async function getAvailableVehicles(params: {
-  clientId: string;
+  clientId?: string;
   pickupTime: string;
   pickupLocation: string;
   destinationLocation: string;
 } & TaxiJourneyParams): Promise<AvailableVehiclesResponse> {
   const qs = new URLSearchParams({
-    clientId: params.clientId,
     pickupTime: params.pickupTime,
     pickupLocation: params.pickupLocation,
     destinationLocation: params.destinationLocation,
   });
+  if (params.clientId) qs.set('clientId', params.clientId);
   appendJourneyParams(qs, params);
-  return request<AvailableVehiclesResponse>(`/client/taxi/vehicles?${qs.toString()}`);
+  return request<AvailableVehiclesResponse>(`/public/taxi/vehicles?${qs.toString()}`, {
+    public: true,
+  });
 }
 
 /** Crée une mission de taxi (et initie le paiement PawaPay purpose `taxi`). */

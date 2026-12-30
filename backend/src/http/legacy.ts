@@ -475,7 +475,7 @@ const LEGACY_ALIASES: readonly LegacyAlias[] = [
     router: taxiBookingsRouter,
     rules: [
       {
-        successor: '/api/client/taxi/vehicles',
+        successor: '/api/public/taxi/vehicles',
         applies: isGetOn('/available-vehicles'),
       },
       {
