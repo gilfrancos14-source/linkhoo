@@ -103,14 +103,29 @@ export function validateTransferAmount(market: MarketCode, amount: number): { va
   }
 
   // Les montants doivent être des multiples de 5
-  if (amount % 5 !== 0) {
+  if (amount % TRANSFER_AMOUNT_STEP !== 0) {
     return { 
       valid: false, 
-      error: 'Le montant doit être un multiple de 5' 
+      error: `Le montant doit être un multiple de ${TRANSFER_AMOUNT_STEP}` 
     };
   }
 
   return { valid: true };
+}
+
+/** Pas des montants acceptés par l'API de transfert CinetPay. */
+export const TRANSFER_AMOUNT_STEP = 5;
+
+/**
+ * Arrondit un montant AU PLUS BAS au multiple de 5 accepté par CinetPay.
+ *
+ * Utilisé avant l'enregistrement d'un remboursement pour que la ligne
+ * `payment_refunds` reflète le montant réellement transféré : le reliquat
+ * (0 à 4 unités) est absorbé par la plateforme, le client n'est jamais surpayé.
+ */
+export function floorTransferAmount(amount: number): number {
+  if (!Number.isFinite(amount) || amount <= 0) return 0;
+  return Math.floor(amount / TRANSFER_AMOUNT_STEP) * TRANSFER_AMOUNT_STEP;
 }
 
 /**

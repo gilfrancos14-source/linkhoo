@@ -18,6 +18,7 @@ import { CinetpayTransferConfigError } from '../cinetpay/transferConfig';
 import {
   applyRefundProviderStatus,
   checkCinetpayRefundTransfer,
+  requestPaymentRefund,
   requestReservationRefund,
   type RefundOutcome,
   type RefundProviderStatus,
@@ -353,6 +354,115 @@ export async function listAdminRefunds(
   });
 
   return { items, counts };
+}
+
+/** Motifs qu'un administrateur peut invoquer pour initier un remboursement. */
+export type AdminRefundReason = Extract<RefundReason, 'dispute' | 'goodwill' | 'other'>;
+
+export const ADMIN_REFUND_REASONS: readonly AdminRefundReason[] = [
+  'dispute',
+  'goodwill',
+  'other',
+];
+
+export interface CreateAdminRefundInput {
+  /** Cible : exactement un des trois identifiants doit être fourni. */
+  paymentId?: string;
+  reservationId?: string;
+  missionId?: string;
+  /** Montant partiel optionnel (borné au restant remboursable par la RPC). */
+  amount?: number;
+  reason: AdminRefundReason;
+  reasonDetails?: string | null;
+}
+
+/**
+ * Initie un remboursement depuis le back-office (litige, geste commercial…).
+ *
+ * Aucune retenue d'annulation n'est appliquée : seuls les services existants
+ * (`requestPaymentRefund` / `requestReservationRefund` /
+ * `requestTaxiMissionRefund`) sont appelés et la RPC verrouillée
+ * `payment_request_refund` plafonne le montant au restant remboursable. Un
+ * double clic ou deux admins simultanés se heurtent donc au verrou SQL.
+ */
+export async function createAdminRefund(
+  input: CreateAdminRefundInput,
+  adminId: string,
+): Promise<RefundOutcome> {
+  if (!ADMIN_REFUND_REASONS.includes(input.reason)) {
+    throw new PaymentServiceError(
+      'REFUND_REASON_INVALID',
+      'Motif de remboursement non autorisé depuis le back-office.',
+      400,
+    );
+  }
+
+  const targets = [input.paymentId, input.reservationId, input.missionId].filter(
+    (value): value is string => Boolean(value),
+  );
+  if (targets.length !== 1) {
+    throw new PaymentServiceError(
+      'REFUND_TARGET_INVALID',
+      'Indiquez exactement un identifiant : paiement, réservation ou mission.',
+      400,
+    );
+  }
+
+  if (
+    input.amount !== undefined &&
+    (!Number.isFinite(input.amount) || !Number.isInteger(input.amount) || input.amount <= 0)
+  ) {
+    throw new PaymentServiceError(
+      'REFUND_AMOUNT_INVALID',
+      'Le montant doit être un entier strictement positif.',
+      400,
+    );
+  }
+
+  const requestedBy = `admin:${adminId}`;
+  const reasonDetails = input.reasonDetails?.trim() || null;
+
+  if (input.reservationId) {
+    return requestReservationRefund({
+      reservationId: input.reservationId,
+      amount: input.amount,
+      reason: input.reason,
+      reasonDetails,
+      requestedBy,
+    });
+  }
+
+  if (input.missionId) {
+    return requestTaxiMissionRefund(input.missionId, {
+      amount: input.amount,
+      reason: input.reason,
+      reasonDetails,
+      requestedBy,
+    });
+  }
+
+  const paymentId = input.paymentId as string;
+  const payment = await fetchPaymentRow(paymentId);
+  if (!payment) {
+    throw new PaymentServiceError('PAYMENT_NOT_FOUND', 'Paiement introuvable.', 404);
+  }
+  if (payment.status !== 'succeeded') {
+    throw new PaymentServiceError(
+      'PAYMENT_NOT_REFUNDABLE',
+      "Le paiement source n'est pas remboursable.",
+      409,
+      { paymentStatus: payment.status },
+    );
+  }
+
+  return requestPaymentRefund({
+    paymentId,
+    amount: input.amount,
+    reason: input.reason,
+    reasonDetails,
+    requestedBy,
+    applyCancellationFee: false,
+  });
 }
 
 /**

@@ -33,6 +33,7 @@ import { saveCorrection } from '../i18n/corrections';
 import { setPayoutVerification } from '../payments/service/payout';
 import { setDriverPayoutVerification } from '../services/driverPayouts';
 import {
+  createAdminRefund,
   listAdminRefunds,
   retryAdminRefund,
   syncAdminRefund,
@@ -1195,6 +1196,17 @@ const adminRefundsQuerySchema = z
   })
   .strict();
 
+const adminRefundCreateSchema = z
+  .object({
+    paymentId: z.string().trim().min(1).max(200).optional(),
+    reservationId: z.string().trim().min(1).max(200).optional(),
+    missionId: z.string().trim().min(1).max(200).optional(),
+    amount: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+    reason: z.enum(['dispute', 'goodwill', 'other']),
+    reasonDetails: z.string().trim().max(500).optional().nullable(),
+  })
+  .strict();
+
 /**
  * Répond aux erreurs du domaine paiement avec leur `code` stable : le
  * back-office distingue « remboursement manuel requis » d'une panne réseau.
@@ -1240,6 +1252,29 @@ router.get(
 
       const result = await listAdminRefunds(parsed.data);
       res.json({ ...result, total: result.items.length });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+router.post(
+  '/refunds',
+  requireAdminAuth,
+  requirePermission('reservations'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const parsed = adminRefundCreateSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: 'Données invalides' });
+      }
+
+      try {
+        const outcome = await createAdminRefund(parsed.data, req.admin!.adminId);
+        res.status(201).json({ outcome });
+      } catch (err) {
+        if (!sendRefundError(res, err)) throw err;
+      }
     } catch (err) {
       next(err);
     }

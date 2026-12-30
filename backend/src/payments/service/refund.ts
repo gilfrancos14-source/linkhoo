@@ -40,7 +40,9 @@ import {
 } from './refundReconcile';
 import { cancelCancellationFeePayout, scheduleCancellationFeePayout } from './payout';
 import {
+  TRANSFER_AMOUNT_LIMITS,
   validateTransferAmount,
+  floorTransferAmount,
   formatPhoneNumberForTransfer,
   generateClientTransactionId,
   handleTokenRefresh,
@@ -384,6 +386,59 @@ async function resolveCinetpayRefundContact(
     'Le numéro de téléphone client est requis pour un remboursement CinetPay.',
     400,
   );
+}
+
+/**
+ * Résout le marché d'un remboursement CinetPay AVANT la RPC
+ * `payment_request_refund`, afin d'arrondir le montant au multiple de 5 exigé
+ * par l'API de transfert. Même ordre de résolution que
+ * `resolveCinetpayRefundContact` : réservation, puis mission, puis paiement.
+ */
+async function resolveCinetpayRefundMarket(
+  payment: RefundablePayment,
+  reservationId: string | null,
+  missionId: string | null,
+): Promise<MarketCode> {
+  if (reservationId) {
+    const { data } = await dbAdmin
+      .from('reservations')
+      .select('market_code')
+      .eq('id', reservationId)
+      .maybeSingle();
+    const market = (data as { market_code?: string | null } | null)?.market_code?.trim();
+    if (market) return market as MarketCode;
+  }
+  if (missionId) {
+    const { data } = await dbAdmin
+      .from('missions')
+      .select('market')
+      .eq('id', missionId)
+      .maybeSingle();
+    const market = (data as { market?: string | null } | null)?.market?.trim();
+    if (market) return market as MarketCode;
+  }
+  return payment.market as MarketCode;
+}
+
+/**
+ * Arrondit au multiple de 5 un remboursement CinetPay avant la RPC.
+ *
+ * Retourne `amount` inchangé si le marché n'a pas de transfert configuré
+ * (NE/CG/GA) ou si l'arrondi passe sous le minimum du marché : dans ces cas,
+ * `processCinetpayRefund` lèvera `PAYOUT_AMOUNT_INVALID` et la ligne partira
+ * en `manual_required` via le chemin existant.
+ */
+async function snapCinetpayRefundAmount(
+  payment: RefundablePayment,
+  amount: number,
+  reservationId: string | null,
+  missionId: string | null,
+): Promise<number> {
+  const market = await resolveCinetpayRefundMarket(payment, reservationId, missionId);
+  const limits = TRANSFER_AMOUNT_LIMITS[market];
+  if (!limits || (limits.min === 0 && limits.max === 0)) return amount;
+  const snapped = floorTransferAmount(amount);
+  return snapped >= limits.min ? snapped : amount;
 }
 
 interface CinetpayRefundContext {
@@ -742,14 +797,33 @@ export async function requestPaymentRefund(
   // prélevée : elle ne s'applique qu'aux séjours réellement effectués.
   const cancellation =
     input.applyCancellationFee ?? CANCELLATION_REFUND_REASONS.has(input.reason);
-  const { platformFee, gerantFee, clientAmount } = cancellation
+  const fees = cancellation
     ? splitCancellationFee(requestedAmount)
     : { platformFee: 0, gerantFee: 0, clientAmount: requestedAmount };
+  const { platformFee, gerantFee } = fees;
+  let { clientAmount } = fees;
   const reservationId = input.reservationId ?? payment.reservation_id ?? null;
   const missionId = input.missionId ?? payment.mission_id ?? null;
 
   if (clientAmount <= 0) {
     return { requested: false, status: null, refundId: null, reason: 'already_refunded' };
+  }
+
+  // CinetPay (API de transfert) n'accepte que des montants multiples de 5.
+  // On arrondit AVANT la RPC pour que `payment_refunds.amount` — et donc
+  // `alreadyRefundedAmount`, la réservation et la réconciliation — porte sur
+  // le montant réellement envoyé. Le reliquat (0 à 4 unités) est absorbé par
+  // la plateforme : le client n'est jamais surpayé. Si l'arrondi passe sous le
+  // minimum du marché (ou marché sans transfert : NE/CG/GA), le montant est
+  // laissé tel quel : `processCinetpayRefund` lèvera `PAYOUT_AMOUNT_INVALID`
+  // et la ligne partira en `manual_required`.
+  if (payment.provider === 'cinetpay') {
+    clientAmount = await snapCinetpayRefundAmount(
+      payment,
+      clientAmount,
+      reservationId,
+      missionId,
+    );
   }
 
   const { data, error } = await dbAdmin.rpc('payment_request_refund', {
@@ -949,6 +1023,8 @@ export async function requestReservationRefund(input: {
   reason: RefundReason;
   requestedBy: string;
   reasonDetails?: string | null;
+  /** Montant partiel optionnel (borné au restant par `requestPaymentRefund`). */
+  amount?: number;
 }): Promise<RefundOutcome> {
   const reservation = await fetchReservation(input.reservationId);
   if (!reservation) {
@@ -965,6 +1041,7 @@ export async function requestReservationRefund(input: {
 
   return requestPaymentRefund({
     paymentId: payment.id,
+    amount: input.amount,
     reason: input.reason,
     requestedBy: input.requestedBy,
     reasonDetails: input.reasonDetails,
